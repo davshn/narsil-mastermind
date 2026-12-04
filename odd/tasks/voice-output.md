@@ -23,7 +23,7 @@ Assumptions:
 | --- | --- | --- | --- | --- |
 | T1 | S1, S3, S4 | inline | done (RED module missing; GREEN window 115; verifier: no blockers) | see L4, L5 |
 | T2 | S1, S2, S3, S5 | inline | done (RED module missing, helpers missing; GREEN window 125; end to end 13/13 against the real window) | see L6 |
-| T3 | S1 | inline | pending | |
+| T3 | S1 | inline | done (structural readback; every suite green) | see L7 |
 
 - T1 main process: the Gemini speech client (`app/voice/speech.cjs`), the `voice.say` call through the preload, answered only for the page.
 - T2 the page: what to read (reports with the decision first, answers without code, new warnings), the speaker (a queue that fetches the next piece while one plays, stop, mute), the speaker button, and a dictation stopping it.
@@ -49,3 +49,4 @@ Route evidence: T2 needs T1's call, so no parallel writers; inline. Forecast abo
   - End to end (`e2e-speech.mjs`, scratch): a scratch hub, a stand-in speech server on `127.0.0.1` answering real WAVs, a quiet stand-in ear, the real window: 13/13. What was there at the start is not read; a new answer is read as "Hola mundo. Ver."; Gemini got the key in its header, `gemini-3.8-flash-tts` and `Sulafat`; a report is read "e2e necesita una decisión. ¿Sigo con el paso 9? (Sí / No). El paso 8 está listo."; a new warning is read once; muted, nothing is asked and it is kept; reading, the speaker glows, and the microphone stops it; the key is nowhere in the page. The voice (16/16), panels (11/11), cards (10/10) and warnings (10/10) end to ends still pass.
   - RED: the page module missing (and the button's helpers); GREEN: window 125.
   - Risk: none (drawing and playing; the text goes out only through T1's checked call).
+- **L7** T3: the README is at the eighth step; The voice section gains "Reading aloud" (what is read and how, the decision first, what is not read, the speaker button, a dictation stopping it), the key's line covers reading too (and refuses redirects), `voice.say` and the three `MASTERMIND_TTS_*` variables; the layout row and the chat line name the voice out. It also repairs step 7's key line, whose `%LOCALAPPDATA%\narsil-mastermind` had been broken by a `\n` turned into a line break when it was written.
