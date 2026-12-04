@@ -20,7 +20,7 @@ Assumptions: the panels Brief, Files, Ideas, Plan, Next steps, Warnings and Conc
 | T1 | S4, S5, S6 | inline | done (RED 5 fail, GREEN 34 pass); verifier pending with T6 | see L5 |
 | T2 | S4, S6 | inline | done (RED 10 fail against the previous mod, GREEN 42 pass, tsc clean) | see L6 |
 | T3 | S3, S5 | inline | done (RED: modules missing; GREEN 10 pass; Electron smoke screenshot) | see L7 |
-| T4 | S1, S2, S4 | inline | pending | |
+| T4 | S1, S2, S4 | inline | done (RED: modules missing; GREEN 12 pass, 22 in the window suite) | see L8 |
 | T5 | S1, S2, S6 | inline | pending | |
 | T6 | S3 | inline | pending | |
 | T7 | S1 | inline | pending | |
@@ -54,4 +54,5 @@ Route evidence: the units depend on each other in order (hub contract, then the 
   - **Screenshot mode.** `MASTERMIND_SCREENSHOT=<png>` draws the window, saves it and quits, without a beat.
   - **Checks.** 10 tests pass (6 against a real hub). A smoke screenshot against a scratch hub showed "Sesiones: 0".
   - Risk: item 2 (the page's way to permission replies); the verifier covers it with T6.
-- Next: T4.
+- **L8** T4: `app/renderer/map/` holds narsil-check's `draw.ts`, `stations.ts` and `words.ts` compiled to JavaScript (tsc, comments and lot-map headers kept), `model.js` (`shortModel` alone, so the renderer carries none of the classification), `narsil.js` and `board.js`. Narsil's eight pictures are files in `app/renderer/narsil/` instead of data URIs, so a drawing stays far under `SVG_LIMIT`. `board.js` applies the mod's operations as narsil-check's board does (caps 80, 16 and 12, a 1 h expiry), timed by each event's `at`, and drops what makes no sense (an unknown station or status, a repeated id); `createBoards` keeps one board per session from the hub's events and starts over when the hub does. `app/package.json` is `type: module` so the tests import the page's modules; `main.cjs` sets `nativeTheme.themeSource = 'dark'`. Risk: none (a pure reducer and a drawing, no input reaches the engine).
+- Next: T5.

@@ -1,0 +1,153 @@
+// The window's board: the mod's map operations applied as narsil-check's board applies them.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { BACKGROUND_MAX_MS, apply, createBoards, emptyBoard } from '../renderer/map/board.js'
+import { SVG_LIMIT, drawMap } from '../renderer/map/draw.js'
+import { narsilFor } from '../renderer/map/narsil.js'
+
+const run = (ops, board = emptyBoard()) => ops.reduce((b, op, i) => apply(b, { at: op.at ?? 1000 + i, ...op }), board)
+const entry = (board, id) => board.entries.find(e => e.id === id)
+
+test('a tool begins, counts on its station and finishes', () => {
+  const b = run([
+    { kind: 'begin', id: 'a', station: 'files', label: 'lee app.js', from: 'core', at: 10 },
+    { kind: 'finish', id: 'a', status: 'ok', context: 42, at: 20 },
+  ])
+  assert.deepEqual(entry(b, 'a'), { id: 'a', station: 'files', label: 'lee app.js', from: 'core', startedAt: 10, status: 'ok', endedAt: 20 })
+  assert.deepEqual(b.counts, { files: 1 })
+  assert.equal(b.context, 42)
+})
+
+test('a finished moment, a model switch and the main loop step', () => {
+  const b = run([
+    { kind: 'begin', id: 's', station: 'model', label: 'opus 5 → opus 5.5', status: 'ok', mark: 'switch', uncounted: true, at: 5 },
+    { kind: 'begin', id: 'm', station: 'model', label: 'opus 5.5 · paso 3', from: 'core', model: 'claude-opus-5-5', step: 3, at: 6 },
+  ])
+  assert.equal(entry(b, 's').endedAt, 5)
+  assert.equal(entry(b, 's').mark, 'switch')
+  assert.equal(b.switchedAt, 5)
+  assert.equal(b.model, 'claude-opus-5-5')
+  assert.equal(b.step, 3)
+  assert.deepEqual(b.counts, { model: 1 })
+})
+
+test('faults count errors and refusals, not an interrupted turn, until cleared', () => {
+  let b = run([
+    { kind: 'begin', id: 'a', station: 'shell', label: 'npm test' },
+    { kind: 'finish', id: 'a', status: 'err' },
+    { kind: 'begin', id: 'b', station: 'files', label: 'edita x', status: 'block' },
+    { kind: 'begin', id: 'c', station: 'you', label: 'turno interrumpido', status: 'err' },
+  ])
+  assert.deepEqual(b.faults, { shell: 1, files: 1 })
+  b = run([{ kind: 'clear-faults' }], b)
+  assert.deepEqual(b.faults, {})
+})
+
+test('memory a hook brought unasked counts as pushed', () => {
+  const b = run([
+    { kind: 'begin', id: 'a', station: 'memory', label: 'contexto', from: 'inbound', status: 'ok' },
+    { kind: 'begin', id: 'b', station: 'memory', label: 'nota', from: 'inbound', status: 'ok', uncounted: true },
+  ])
+  assert.equal(b.pushed, 1)
+  assert.deepEqual(b.counts, { memory: 1 })
+})
+
+test('a subagent joins the crew and leaves it, closing its open entries and its task', () => {
+  let b = run([
+    { kind: 'begin', id: 'launch', station: 'agents', label: 'explora' },
+    { kind: 'background', id: 'launch', task: 'ag1' },
+    { kind: 'begin', id: 'a', station: 'files', label: 'lee', from: 'agents', agentId: 'ag1' },
+  ])
+  assert.deepEqual(b.agents, ['ag1'])
+  b = run([{ kind: 'agent-done', agentId: 'ag1', at: 99 }], b)
+  assert.deepEqual(b.agents, [])
+  assert.equal(entry(b, 'a').status, 'ok')
+  assert.equal(entry(b, 'launch').status, 'ok')
+  assert.equal(entry(b, 'launch').endedAt, 99)
+})
+
+test('a background task stays open past its call and settles, a failure as a fault', () => {
+  let b = run([
+    { kind: 'begin', id: 'a', station: 'shell', label: 'npm run dev' },
+    { kind: 'background', id: 'a', task: 'b1' },
+    { kind: 'turn-end' },
+  ])
+  assert.equal(entry(b, 'a').status, 'run')
+  assert.equal(entry(b, 'a').task, 'b1')
+  b = run([{ kind: 'settle', task: 'b1', status: 'err' }], b)
+  assert.equal(entry(b, 'a').status, 'err')
+  assert.deepEqual(b.faults, { shell: 1 })
+})
+
+test('a turn end closes the core entries left open and background tasks an hour old', () => {
+  const b = run([
+    { kind: 'begin', id: 'core', station: 'files', label: 'lee', at: 0 },
+    { kind: 'begin', id: 'sub', station: 'files', label: 'lee', from: 'agents', agentId: 'x', at: 0 },
+    { kind: 'begin', id: 'old', station: 'shell', label: 'watch', at: 0 },
+    { kind: 'background', id: 'old', task: 't1', at: 0 },
+    { kind: 'begin', id: 'new', station: 'shell', label: 'watch', at: BACKGROUND_MAX_MS - 10 },
+    { kind: 'background', id: 'new', task: 't2', at: BACKGROUND_MAX_MS - 10 },
+    { kind: 'turn-end', at: BACKGROUND_MAX_MS },
+  ])
+  assert.equal(entry(b, 'core').status, 'ok')
+  assert.equal(entry(b, 'sub').status, 'run')
+  assert.equal(entry(b, 'old').status, 'ok')
+  assert.equal(entry(b, 'new').status, 'run')
+})
+
+test('a typed skill counts once while the same skill runs', () => {
+  const b = run([
+    { kind: 'skill', label: 'review' },
+    { kind: 'begin', id: 'r', station: 'skills', label: 'deploy' },
+    { kind: 'skill', label: 'deploy' },
+  ])
+  assert.deepEqual(b.counts, { skills: 2 })
+  assert.equal(b.entries.length, 2)
+  assert.equal(b.entries[0].status, 'ok')
+})
+
+test('the board keeps the newest 80 entries and the background tasks still going', () => {
+  const ops = [{ kind: 'begin', id: 'bg', station: 'shell', label: 'dev' }, { kind: 'background', id: 'bg', task: 't' }]
+  for (let i = 0; i < 100; i++) ops.push({ kind: 'begin', id: `e${i}`, station: 'files', label: 'lee', status: 'ok' })
+  const b = run(ops)
+  assert.equal(b.entries.length, 81)
+  assert.equal(b.entries[0].id, 'bg')
+  assert.equal(b.entries[1].id, 'e20')
+})
+
+test('a reset starts over, and what does not make sense changes nothing', () => {
+  const before = run([{ kind: 'begin', id: 'a', station: 'files', label: 'lee' }])
+  assert.deepEqual(run([{ kind: 'reset' }], before), emptyBoard())
+  for (const op of [{ kind: 'nope' }, { kind: 'begin', id: 'z', station: 'nowhere', label: 'x' }, { kind: 'begin', station: 'files', label: 'x' }, { kind: 'begin', id: 'a', station: 'files', label: 'again' }, { kind: 'finish', id: 'missing', status: 'ok' }, { kind: 'finish', id: 'a', status: 'maybe' }]) {
+    assert.deepEqual(run([op], before), before, JSON.stringify(op))
+  }
+})
+
+test('the boards follow each session from the hub events, once each', () => {
+  const boards = createBoards()
+  boards.take([
+    { seq: 1, sessionId: 's1', kind: 'begin', id: 'a', station: 'files', label: 'lee', at: 1 },
+    { seq: 2, sessionId: 's2', kind: 'begin', id: 'b', station: 'shell', label: 'npm test', at: 2 },
+  ])
+  boards.take([{ seq: 2, sessionId: 's2', kind: 'begin', id: 'c', station: 'shell', label: 'again', at: 3 }])
+  assert.equal(boards.since, 2)
+  assert.deepEqual(boards.of('s1').counts, { files: 1 })
+  assert.deepEqual(boards.of('s2').counts, { shell: 1 })
+  assert.deepEqual(boards.of('s3'), emptyBoard())
+  boards.restart()
+  assert.equal(boards.since, 0)
+  assert.deepEqual(boards.of('s1'), emptyBoard())
+})
+
+test('the map draws Narsil from her files, awake while work runs', () => {
+  const idle = emptyBoard()
+  const busy = run([{ kind: 'begin', id: 'a', station: 'shell', label: 'npm test' }])
+  assert.match(narsilFor(idle)[0].dark.src, /^narsil\/animada-parada-oscuro\.webp$/)
+  assert.match(narsilFor(busy)[0].dark.src, /^narsil\/animada-trabajando-oscuro\.webp$/)
+  const svg = drawMap(busy, 2000, narsilFor(busy))
+  assert.ok(svg.startsWith('<svg'))
+  assert.ok(svg.length <= SVG_LIMIT)
+  assert.match(svg, /narsil\/animada-trabajando-oscuro\.webp/)
+  assert.ok(!svg.includes('data:image'))
+})

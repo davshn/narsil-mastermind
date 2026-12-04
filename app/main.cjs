@@ -4,7 +4,7 @@
 // mods wait for your reply to a permission or a question.
 'use strict'
 
-const { app, BrowserWindow, ipcMain } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -66,5 +66,7 @@ function openWindow() {
   window.on('closed', () => clearInterval(beat))
 }
 
+// The concept is dark only; the map's drawing follows the page's color scheme.
+nativeTheme.themeSource = 'dark'
 app.whenReady().then(openWindow)
 app.on('window-all-closed', () => app.quit())
