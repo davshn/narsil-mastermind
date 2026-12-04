@@ -19,7 +19,7 @@ Assumptions: the panels Brief, Files, Ideas, Plan, Next steps, Warnings and Conc
 | --- | --- | --- | --- | --- |
 | T1 | S4, S5, S6 | inline | done (RED 5 fail, GREEN 34 pass); verifier pending with T6 | see L5 |
 | T2 | S4, S6 | inline | done (RED 10 fail against the previous mod, GREEN 42 pass, tsc clean) | see L6 |
-| T3 | S3, S5 | inline | pending | |
+| T3 | S3, S5 | inline | done (RED: modules missing; GREEN 10 pass; Electron smoke screenshot) | see L7 |
 | T4 | S1, S2, S4 | inline | pending | |
 | T5 | S1, S2, S6 | inline | pending | |
 | T6 | S3 | inline | pending | |
@@ -48,4 +48,10 @@ Route evidence: the units depend on each other in order (hub contract, then the 
   - The tests now give each hub a temporary state folder.
   - Risk: item 2 (the token on disk, in the user's own folder).
 - **L6** T2: `hooks/map/` brings narsil-check's `classify.ts`, `stations.ts` and `words.ts` (less the pane's toggle and tone) with lot-map's license, and `feed.ts`, the logic of narsil-check's `hooks.ts` and `board.ts` turned into board operations: `reset`, `begin`, `finish`, `background`, `settle`, `skill`, `clear-faults`, `agent-done`, `turn-end`. The mod sends them one at a time through a queue, so a quick tool's `finish` never arrives before its `begin`; at most 200 wait. `reset` goes once the first report has registered the session. Hooks added: `turn.step`, `classic.PreToolUse`, `prompt.submit`, `classic.UserPromptSubmit`, `classic.SessionStart`, `skill.prompt`, `session.compact`. The chat gets your main-loop messages (not task notifications) and Claude's answers (not interrupted ones). `toolLabel` is gone (the labels are `classify`'s). The six pure classification tests are ported. RED: written after the code, then run against the previous `register.tsx`: 10 fail. GREEN 42 pass, tsc clean. Untested: `skill.prompt`, `session.compact` and the hook-context notes, which are one call each into `feed.ts`. `claude plugin validate .` shows 4 type warnings in `hooks/hub.ts` (step 3, unchanged): its type set lacks `store.set` options and `timeoutMs`, which this build's types (tsc) have. Risk: none (read-only reports; every hook passes its event on unchanged).
-- Next: T3.
+- **L7** T3:
+  - **Main process.** `app/hub-client.cjs` re-reads `hub.json` on every request and checks a new port and token pair with `/health` before sending the token. `app/bridge.cjs` gives the page six calls (`sessions`, `events`, `chat`, `asks`, `prompt`, `reply`), and each checks its input: session and ask ids, prompt text, and a reply that is exactly an allow, a deny with an optional reason, or text answers, never `updatedPermissions`.
+  - **Window.** `app/main.cjs` answers IPC only from its own page. It blocks navigation and new windows, and beats every 3 s while the window is open. `app/preload.cjs` exposes `window.mastermind`, and the page moved to `app/renderer/`.
+  - **Screenshot mode.** `MASTERMIND_SCREENSHOT=<png>` draws the window, saves it and quits, without a beat.
+  - **Checks.** 10 tests pass (6 against a real hub). A smoke screenshot against a scratch hub showed "Sesiones: 0".
+  - Risk: item 2 (the page's way to permission replies); the verifier covers it with T6.
+- Next: T4.
