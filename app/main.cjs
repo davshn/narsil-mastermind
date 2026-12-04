@@ -18,7 +18,7 @@ const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
 const { endpointFrom, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
 const { createListener } = require('./voice/listener.cjs')
-const { createSayer, speechEndpointFrom, synthesize, voiceFrom } = require('./voice/speech.cjs')
+const { createSayer, readFishKey, readFishVoice, speechEndpointFrom, synthesize } = require('./voice/speech.cjs')
 
 // The hub counts the window as open for 10 s after a beat.
 const BEAT_MS = 3000
@@ -49,12 +49,12 @@ ipcMain.handle('voice:dictate', (event, options) => {
 })
 
 // The window's voice out: the page asks for each piece it reads, and gets the
-// audio. MASTERMIND_TTS_ENDPOINT and MASTERMIND_TTS_VOICE change where and how (a check).
+// audio from Fish Audio. MASTERMIND_TTS_ENDPOINT points it at a stand-in (a check).
 const speechEndpoint = speechEndpointFrom(process.env)
-const speechVoice = voiceFrom(process.env)
 const say = createSayer({
-  readKey: () => readGeminiKey({ stateDir: defaultStateDir() }),
-  synthesize: options => synthesize({ ...options, endpoint: speechEndpoint, voice: speechVoice }),
+  readKey: () => readFishKey({ stateDir: defaultStateDir() }),
+  readVoice: () => readFishVoice({ stateDir: defaultStateDir() }),
+  synthesize: options => synthesize({ ...options, endpoint: speechEndpoint }),
 })
 ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 

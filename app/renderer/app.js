@@ -10,7 +10,7 @@ import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
 import { createReader, createSpeaker } from './speech.js'
 import { AUTO, chatChanged, pickSession, sessionLabel, sessionName } from './view.js'
-import { micFor, speakerFor, speechNote, voiceNote } from './voice.js'
+import { micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
@@ -56,11 +56,11 @@ let drawnChat
 let drawnBoard
 let drawnAt = 0
 
-// The window's voice out: Gemini reads the shown session's new answers (reports with the decision first) and new
+// The window's voice out: Fish Audio reads the shown session's new answers (reports with the decision first) and new
 // warnings. The speaker button mutes it (kept across restarts); a dictation stops it.
 const MUTED_KEY = 'mastermind.muted'
 let audioContext
-/** Plays a base64 WAV; done resolves when it ends, is stopped, or cannot play. */
+/** Plays base64 audio (MP3 or WAV); done resolves when it ends, is stopped, or cannot play. */
 function play(audio) {
   audioContext ??= new AudioContext()
   const bytes = Uint8Array.from(atob(audio), c => c.charCodeAt(0))
@@ -106,8 +106,19 @@ const reader = createReader()
 const replier = createReplier()
 // Whether an ask holds the voice: it waits for «Confirmo» or a dictated answer.
 let isAskHeld = false
+// Which of Fish Audio's models read the last piece: 'free' or 'paid'.
+let readingTier = 'free'
 const speaker = createSpeaker({
-  say: text => (api.voice?.say ? api.voice.say(text) : Promise.resolve({ error: 'no-voice' })),
+  say: async text => {
+    if (!api.voice?.say) return { error: 'no-voice' }
+    const result = await api.voice.say(text)
+    // Says when the paid model starts reading, and when the free one is back.
+    const change = tierNote(readingTier, result)
+    if (change) note.textContent = change
+    if (result?.tier === 'paid') readingTier = 'paid'
+    else if (result?.audio) readingTier = 'free'
+    return result
+  },
   play,
   onState: state => {
     isSpeaking = state === 'speaking'
