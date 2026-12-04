@@ -1,6 +1,6 @@
 // The page's only way out: the seven calls of bridge.cjs, by name, and the
 // voice (what it hears, the microphone button, and what it reads aloud). Runs sandboxed; the token,
-// the Gemini key and every check stay in the main process.
+// the Gemini and Fish Audio keys and every check stay in the main process.
 'use strict'
 
 const { contextBridge, ipcRenderer } = require('electron')
@@ -19,7 +19,8 @@ contextBridge.exposeInMainWorld('mastermind', {
     state: () => ipcRenderer.invoke('voice:state'),
     // { reply: true }: the microphone opened by itself for a reply, only when no dictation goes on.
     dictate: options => ipcRenderer.invoke('voice:dictate', { reply: options?.reply === true }),
-    // Gemini's voice for a piece of text: { audio } (base64 WAV) or { error, message? }.
+    // Fish Audio's voice for a piece of text: { audio, tier? } (base64 MP3) or { error, message?, tier? };
+    // tier 'paid' when the paid model read it.
     say: text => ipcRenderer.invoke('voice:say', text),
     // Calls back with each voice event; returns how to stop.
     listen: callback => {

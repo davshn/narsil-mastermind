@@ -1,4 +1,4 @@
-// What the window reads aloud, and the speaker that reads it with Gemini's
+// What the window reads aloud, and the speaker that reads it with Fish Audio's
 // voice. No DOM: app.js gives it the way to ask for audio and to play it.
 
 const STATUS_WORDS = {
@@ -12,7 +12,7 @@ const NO_DECISION = /^(none|ninguna|no|-)\.?$/i
 const ENDS_SENTENCE = /[.!?…:;]$/
 // Longer than this, a path is not read.
 const PATH_MAX = 25
-// What one request asks Gemini to say, at most.
+// What one request asks Fish Audio to say, at most.
 const PIECE_MAX = 1200
 
 // One line of Markdown as it is heard: no marks, links by their text, no addresses or long paths.
@@ -132,7 +132,7 @@ export function createReader() {
 
 /**
  * Reads texts aloud in order: asks for each piece's audio (say), fetching the next while one plays, and plays it.
- * stop() silences it and drops what waits; muted, it reads nothing. A piece Gemini fails is skipped; without a key
+ * stop() silences it and drops what waits; muted, it reads nothing. A piece Fish Audio fails is skipped; without a key
  * the reading stops. onState gets 'speaking' and 'idle'; onError gets each failure.
  */
 export function createSpeaker({ say, play, onState = () => {}, onError = () => {}, pieceMax = PIECE_MAX }) {
@@ -226,7 +226,7 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
     },
     /**
      * Reads text ahead of what waits, cutting a piece of the queue that is playing. Resolves how it ended:
-     * 'done' once its last piece played, 'failed' when Gemini or the audio failed, 'stopped' (stop()) or
+     * 'done' once its last piece played, 'failed' when Fish Audio or the audio failed, 'stopped' (stop()) or
      * 'muted'.
      */
     first(text) {

@@ -50,7 +50,19 @@ test('the speaker button and its note: muted or not, and why a reading failed', 
   assert.deepEqual(speakerFor({ isMuted: false, isSpeaking: false }), { pressed: false, speaking: false, title: 'Silenciar la voz de la ventana' })
   assert.deepEqual(speakerFor({ isMuted: false, isSpeaking: true }), { pressed: false, speaking: true, title: 'Callar y silenciar la voz de la ventana' })
   assert.deepEqual(speakerFor({ isMuted: true, isSpeaking: false }), { pressed: true, speaking: false, title: 'Activar la voz de la ventana' })
-  assert.equal(speechNote({ error: 'no-key' }), 'Falta la clave de Gemini: ponla en GEMINI_API_KEY o en gemini-key.txt, junto al hub.')
-  assert.equal(speechNote({ error: 'http', message: '429: quota' }), 'Gemini no pudo leerlo en voz alta: 429: quota')
-  assert.equal(speechNote({ error: 'timeout' }), 'Gemini no pudo leerlo en voz alta.')
+  assert.equal(speechNote({ error: 'no-key' }), 'Falta la clave de Fish Audio: ponla en FISH_API_KEY o en fish-key.txt, junto al hub.')
+  assert.equal(speechNote({ error: 'http', message: '402: no API credit' }), 'Fish Audio no pudo leerlo en voz alta: 402: no API credit')
+  assert.equal(speechNote({ error: 'timeout' }), 'Fish Audio no pudo leerlo en voz alta.')
+})
+
+test('the note says when the paid model starts reading, and when the free one is back', async () => {
+  const { tierNote } = await import('../renderer/voice.js')
+  assert.equal(tierNote('free', { audio: 'x', tier: 'paid' }), 'El modelo gratis de Fish Audio no respondió: leo con el de pago.')
+  assert.equal(tierNote('free', { error: 'http', tier: 'paid' }), 'El modelo gratis de Fish Audio no respondió: leo con el de pago.')
+  assert.equal(tierNote('paid', { audio: 'x', tier: 'paid' }), undefined)
+  assert.equal(tierNote('paid', { audio: 'x' }), 'Fish Audio vuelve a leer con el modelo gratis.')
+  assert.equal(tierNote('free', { audio: 'x' }), undefined)
+  // A failure without a tier says nothing about which model reads.
+  assert.equal(tierNote('paid', { error: 'connect' }), undefined)
+  assert.equal(tierNote('free', { error: 'no-key' }), undefined)
 })

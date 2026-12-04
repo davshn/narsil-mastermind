@@ -55,6 +55,17 @@ export function speakerFor({ isMuted, isSpeaking }) {
 
 /** The note for a reading that failed. */
 export function speechNote(failure) {
-  if (failure.error === 'no-key') return ERRORS['no-key']
-  return failure.message ? `Gemini no pudo leerlo en voz alta: ${failure.message}` : 'Gemini no pudo leerlo en voz alta.'
+  if (failure.error === 'no-key') return 'Falta la clave de Fish Audio: ponla en FISH_API_KEY o en fish-key.txt, junto al hub.'
+  return failure.message ? `Fish Audio no pudo leerlo en voz alta: ${failure.message}` : 'Fish Audio no pudo leerlo en voz alta.'
+}
+
+/**
+ * The note when the model that reads changes, or undefined: was is 'free' or 'paid', the model of the last piece;
+ * result is voice.say's answer. A failure without a tier says nothing about which model reads.
+ */
+export function tierNote(was, result) {
+  const tier = result?.tier === 'paid' ? 'paid' : result?.audio ? 'free' : undefined
+  if (tier === 'paid' && was !== 'paid') return 'El modelo gratis de Fish Audio no respondió: leo con el de pago.'
+  if (tier === 'free' && was === 'paid') return 'Fish Audio vuelve a leer con el modelo gratis.'
+  return undefined
 }
