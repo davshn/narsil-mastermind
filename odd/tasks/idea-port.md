@@ -1,0 +1,41 @@
+# idea-port
+
+Objective: step 5 of the plan, narsil-idea's facilitator ported into the mod and its browser dashboard replaced by the window's panels. Branch: `feat/idea-port`. Delivery: `ask-on-risk`. Runners: `claude plugin test .` (mod), `node --test --test-timeout=8000 hub/server.test.mjs app/test/*.test.mjs` (hub and window), tsc on the mod, an Electron screenshot (`MASTERMIND_SCREENSHOT`) for the panels.
+
+## Specs
+
+- **S1** Plan step 5, verbatim: "5. Portar narsil-idea: sus herramientas y el registro docs/project/ pasan al mod, y la ventana reemplaza el panel del navegador."
+- **S2** The goal's part, verbatim: "facilita proyectos con las acciones de narsil-idea (brief, ideas, plan, próximos pasos, imagen conceptual, panel)".
+- **S3** The tools keep narsil-idea's behavior: `save_brief`, `save_plan`, `add_idea`, `set_idea_status`, `set_next_steps`, `attach_file`, `save_concept_image`, `get_project` (listed only while the mode is on) and `project_mode` (always listed); `/idea <name>`, `/idea`, `/idea imagen`, `/idea cerrar` with `forzar` and `sin enviar`; the facilitator prompt with its stages and the Gemini concept-image recipe; closing refuses without a plan and next steps and sends next steps, plan steps and open or chosen ideas to Anduril once each. The record stays `docs/project/project.json`, `PROJECT.md` and `concept.<ext>`.
+- **S4** The window replaces the browser dashboard: Brief, Files, Ideas, Plan, Next steps and Concepto show the record of the shown session's folder, live; Warnings says what the project still needs to close.
+
+Assumptions: the mod opens the window where the browser dashboard opened (on `/idea` and `project_mode` open), when it is not open and Electron is installed beside the mod; otherwise it says how to open it. The window's main process reads the record from the session's folder (the hub's `cwd`), never a path from the page. narsil-idea is GPL-3.0 by the same author (Davshn), who ports it here under MIT. Until step 10 uninstalls narsil-idea, both mods offer `/idea` and `project_mode`; the mod tolerates a refused command registration.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S1, S2, S3 | inline | done (RED 17 fail, GREEN 59 pass, tsc clean, validate passed) | see L3 |
+| T2 | S1, S4 | inline | pending | |
+| T3 | S2, S4 | inline | pending | |
+| T4 | S1 | inline | pending | |
+
+- T1 mod: the record, its tools, `project_mode`, `/idea`, the facilitator prompt and closing to Anduril, in `hooks/idea/`; the mode in `$.state`; the window opened in place of the browser.
+- T2 window main: a seventh call, `project(sessionId)`, that reads the record and the concept image of that session's folder.
+- T3 the page: the six project panels and Warnings drawn from the record.
+- T4 README, credits, the plan's step marked.
+
+Route evidence: the window units depend on T1's record shape and T2's call, so no parallel writers; inline. Forecast about 1300 authored lines (the mod port alone about 800 with tests), so `ask-on-risk` applies at publish. T2 names high-risk item 2 (a new call across the page's sandbox that reads files): its own commit and one independent verifier.
+
+## Log
+
+- **L1** (2026-12-03) "Ya mergee, continúa con el paso 5"
+- **L2** Map of narsil-idea (`E:\Proyectos\narsil-idea`, 6234ddc): `hooks/register.tsx` holds the tools (lines 176-268), `project_mode`, the serialized write queue, `/idea`, the facilitator prompt and Anduril closing; its dashboard (`dashboard/server.mjs`, `app.js`) serves `project.json` and the concept image from `docs/project/` and polls the record's mtime. The mastermind mod already passes `$` to helpers (`hooks/hub.ts`), so the port can live in its own modules.
+- **L3** T1:
+  - `hooks/idea/record.ts` holds the pure rules (record shape, `PROJECT.md`, what closing sends, the facilitator prompt); `hooks/idea/register.ts` the tools, `project_mode`, `/idea` and the write queue; the mode lives in `$.state` (`narsil-mastermind.idea`, contract in `types/index.d.ts`).
+  - The engine takes one unmatched `session.start` per mod and reads `atom`'s plugin and key as literals: the facilitator's start runs inside the mod's own hook (`startIdea`), guarded so a failure leaves the session as it was.
+  - Where narsil-idea opened its browser, `/idea` and `project_mode` open the window when the hub says it is closed and Electron is beside the mod (`app/node_modules/electron`), detached through PowerShell as the hub is; otherwise they say how to open it.
+  - A refused `/idea` registration (narsil-idea installed) leaves `project_mode` and the session working.
+  - Fixed in the port: `set_idea_status` checked the status with `in`, so `toString` passed; it now checks own keys.
+  - Ported tests: 17 in `hooks/idea.test.tsx`; a refusal reaches `$.tool.call` as `{ isError, text }`.
+  - Risk: none (new tools and a command; the window starts as the hub does; the shared `session.start` change is guarded).
