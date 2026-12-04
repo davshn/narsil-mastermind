@@ -6,7 +6,7 @@ Objective: step 3 of the plan, the mod in every session that reports to the hub 
 
 - **S1** Plan step 3, verbatim: "Mod en cada sesión: reporta al hub el estado, las llamadas a herramientas para el mapa, los permisos y las preguntas; recibe del hub las decisiones de tool.check, las respuestas a AskUserQuestion y los prompts dictados."
 - **S2** The mod starts the hub when it is not up, detached so it outlives the session (as narsil-pet does), with a token kept once in `$.store` and shared by every session.
-- **S3** The mod reports its session (`POST /sessions`) with status `working`, `waiting`, `done`, `error` or `idle`, from `session.state` and `turn.complete`, plus a heartbeat.
+- **S3** The mod reports its session (`POST /sessions`) with status `working`, `waiting`, `done`, `error` or `idle`, from `turn.start`, `turn.complete` (subagents' ignored) and its own open asks, plus a heartbeat.
 - **S4** Every tool call becomes a work-map event (`POST /sessions/<id>/events`) with the tool name and a short label, never contents.
 - **S5** Permissions: the person's decision, verbatim: "Si la 1", option 1 being: "Si la ventana está abierta, espera tu respuesta por voz hasta 30 s y después muestra el aviso nativo para que hagas clic. Sin ventana, muestra el aviso nativo de inmediato." Applied at `classic.PermissionRequest` (not `tool.check`, which fires before the mode settles an ask). A hub that fails or times out falls back to the native prompt.
 - **S6** Questions (AskUserQuestion), with the same rule as S5, answered at `tool.call` with `{ result }`.
@@ -19,8 +19,8 @@ Assumption: the native prompt is not visible while the mod waits (`classic.Permi
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S7, S8 | inline | pending | |
-| T2 | S2, S3 | inline | pending | |
+| T1 | S7, S8 | inline | done (RED 3 fail, GREEN 28 pass) | 4993317 |
+| T2 | S2, S3 | inline | done (GREEN 7 pass, tsc clean) | see L6 |
 | T3 | S4 | inline | pending | |
 | T4 | S5 | inline | pending | |
 | T5 | S6 | inline | pending | |
@@ -34,4 +34,6 @@ Route evidence: one person-facing behavior per unit, each under ~150 lines; no W
 - **L2** (2026-12-04) Decision on waiting for voice: "Si la 1".
 - **L3** API map: `classic.PermissionRequest` answers `{ decision: { behavior: 'allow' | 'deny', message? } }` (types `claude-code.d.ts:10868`); AskUserQuestion answers at `tool.call` with `{ result: { questions, answers } }`; `$.process.spawn` cannot detach, so the hub starts through PowerShell `Start-Process` from `$.process.run` (narsil-pet `hooks/register.tsx:191-220`); session id from `CLAUDE_CODE_HOST_SESSION_ID`.
 - **L4** Engram mirror pending: Engram does not know the project narsil-mastermind yet and resolves to ada-jarvis-public (its process folder), where the first copy landed (observation 448). This file is the source.
-- Next: T1.
+- **L5** S3 rewritten: a test cannot raise `session.state` (only the engine does), so the status comes from `turn.start`, `turn.complete` and the mod's own asks, as narsil-pet does.
+- **L6** T2: `hooks/hub.ts` (token, fetch, start through `Start-Process`) and `hooks/register.tsx` (status from turns, 5 s beat, `/mastermind`). The token-race path (`ifVersion: 0` refused) is untested: the test kit resolves `ifVersion` itself and never hands it to a stub. Risk: none (no permission is applied yet; the token is local and only created).
+- Next: T3.
