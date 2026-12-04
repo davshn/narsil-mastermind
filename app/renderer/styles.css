@@ -67,7 +67,8 @@ body {
 #concept { min-height: 190px; }
 #brief .body { min-height: 84px; }
 
-.map { flex: 1; min-height: 0; display: grid; place-items: center; }
+.map-area { flex: 1; min-height: 0; position: relative; display: grid; }
+.map { min-height: 0; display: grid; place-items: center; }
 .map svg { width: 100%; height: 100%; max-height: 100%; }
 
 #chat { flex: 0 0 auto; }
@@ -91,8 +92,51 @@ body {
 .mic:disabled { opacity: .55; cursor: not-allowed; }
 .note { margin: 0; min-height: 16px; font-size: 12px; color: var(--muted); }
 
+/* Cards over the map: what a session waits on comes first. They sit low, and scroll when they do not fit
+   (a margin rather than justify-content: flex-end, which would cut off the top without a way to scroll to it). */
 .asks:empty { display: none; }
+.asks {
+  position: absolute; inset: 6px 0 6px; margin: 0 auto; width: min(640px, 100%);
+  display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding: 4px;
+}
+.asks > :first-child { margin-top: auto; }
+.card {
+  flex: 0 0 auto; padding: 12px 16px 14px; border-radius: 12px;
+  background: rgba(8, 26, 30, .97); border: 1.5px solid var(--cyan);
+  box-shadow: 0 0 18px rgba(89, 237, 227, .35), 0 8px 24px rgba(0, 0, 0, .5);
+}
+.card.question { border-color: var(--violet); box-shadow: 0 0 18px rgba(141, 124, 240, .4), 0 8px 24px rgba(0, 0, 0, .5); }
+.card.sent { opacity: .5; }
+.card-head { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.card-head .tag { padding: 2px 8px; border-radius: 999px; background: rgba(89, 237, 227, .16); color: var(--cyan); font-weight: 600; }
+.card.question .tag { background: rgba(141, 124, 240, .2); color: #b9adff; }
+.card-head .left { margin-left: auto; font-variant-numeric: tabular-nums; }
+.card .tool { margin: 8px 0 6px; font-weight: 600; font-size: 15px; }
+.card .summary {
+  margin: 0; max-height: 30vh; overflow: auto; padding: 8px 10px; border-radius: 8px;
+  background: rgba(0, 0, 0, .35); font: 12.5px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.card .actions { display: flex; gap: 10px; margin-top: 12px; }
+.card button { padding: 7px 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+.card button.primary { background: var(--cyan); color: #062326; }
+.card.question button.primary { background: var(--violet); color: #fff; }
+.card button.secondary { background: transparent; color: var(--ink); border-color: rgba(223, 247, 244, .35); }
+.card button:disabled { opacity: .45; cursor: not-allowed; }
+.card-error { margin: 8px 0 0; color: var(--amber); font-size: 12px; }
+.card-error:empty { display: none; }
+.card fieldset { margin: 10px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.card legend { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; font-weight: 600; }
+.card .chip { padding: 1px 7px; border-radius: 6px; background: rgba(141, 124, 240, .2); color: #b9adff; font-size: 11px; font-weight: 600; }
+.card .option { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .03); cursor: pointer; }
+.card .option:has(input:checked) { background: rgba(141, 124, 240, .18); }
+.card .option input { margin-top: 3px; accent-color: var(--violet); }
+.card .option-text { display: flex; flex-direction: column; }
+.card .option-desc { color: var(--muted); font-size: 12.5px; }
+.card .other {
+  padding: 6px 10px; border-radius: 8px; font: inherit; color: var(--ink);
+  background: rgba(4, 14, 17, .8); border: 1px solid rgba(141, 124, 240, .35);
+}
 
-.chat-log::-webkit-scrollbar { width: 6px; }
-.chat-log::-webkit-scrollbar-thumb { background: rgba(89, 237, 227, .3); border-radius: 3px; }
-.chat-log::-webkit-scrollbar-button { display: none; }
+.chat-log::-webkit-scrollbar, .asks::-webkit-scrollbar { width: 6px; }
+.chat-log::-webkit-scrollbar-thumb, .asks::-webkit-scrollbar-thumb { background: rgba(89, 237, 227, .3); border-radius: 3px; }
+.chat-log::-webkit-scrollbar-button, .asks::-webkit-scrollbar-button { display: none; }

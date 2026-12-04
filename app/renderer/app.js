@@ -1,5 +1,6 @@
 // The page: reads the hub through the preload's six calls, follows a session,
 // draws its mind map and its chat, and queues what the person writes.
+import { createCards } from './cards.js'
 import { createBoards } from './map/board.js'
 import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
@@ -20,6 +21,12 @@ const log = $('chat-log')
 const form = $('chat-form')
 const input = $('chat-input')
 const note = $('chat-note')
+
+let names = new Map()
+const cards = createCards($('asks'), {
+  reply: (askId, answer) => api.reply(askId, answer),
+  nameOf: sessionId => names.get(sessionId) ?? 'otra sesión',
+})
 
 const boards = createBoards()
 let chosen = AUTO
@@ -87,6 +94,9 @@ async function tick() {
   isHubDown = false
   showHub(true, sessions.length)
   showSessions(sessions)
+  names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
+  const asks = await api.asks()
+  if (asks !== null) cards.show(asks)
 
   const events = await api.events(boards.since)
   if (events !== null) boards.take(events)

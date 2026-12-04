@@ -34,11 +34,13 @@
       <article class="panel" id="brief">
         <div class="frame"><div class="body"><h2>Brief</h2><p class="empty">Sin brief todavía.</p></div></div>
       </article>
-      <div id="map" class="map" role="img" aria-label="Mapa mental"></div>
+      <div class="map-area">
+        <div id="map" class="map" role="img" aria-label="Mapa mental"></div>
+        <div id="asks" class="asks" aria-live="assertive" aria-label="Permisos y preguntas que esperan tu respuesta"></div>
+      </div>
       <article class="panel" id="chat">
         <div class="frame"><div class="body">
           <h2>Chat</h2>
-          <div id="asks" class="asks" aria-live="polite"></div>
           <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
           <form id="chat-form" class="chat-form" autocomplete="off">
             <input id="chat-input" type="text" placeholder="Mensaje…" aria-label="Mensaje para la sesión" maxlength="20000">
