@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
+import { toolLabel } from './label'
 
 type Status = 'error' | 'waiting' | 'working' | 'done' | 'idle'
 
@@ -65,6 +66,16 @@ export const register: Register = on => {
     isTurnRunning = false
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     void report($).catch(() => undefined)
+    return next(e)
+  })
+
+  // Every call, the subagents' too, as one work-map event. Sent without
+  // waiting: the map never holds a tool up, and a hub that is down misses it.
+  on('tool.call', async ($, e, next) => {
+    if (sessionId) {
+      const body = { kind: 'tool', tool: e.tool, label: toolLabel(e as Readonly<Record<string, unknown>>) }
+      void hubFetch($, `/sessions/${sessionId}/events`, { method: 'POST', body })
+    }
     return next(e)
   })
 

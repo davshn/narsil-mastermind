@@ -128,6 +128,58 @@ test('a hub that went away is started again at the next beat', async ($, on) => 
   expect(reports(mod.posts).length).toBe(2)
 })
 
+const events = (posts: Post[]) => posts.filter(p => p.path === '/sessions/local_abc-123/events').map(p => p.body)
+
+test('every tool call becomes a work-map event with its name and a short label, never its contents', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('tool.call', () => ({ result: {} }) as never)
+  await start($)
+  await clock.settle()
+
+  await $.tool.call({ tool: 'Read', file_path: 'E:/Proyectos/landing/src/secret.env' } as never)
+  await $.tool.call({ tool: 'Write', file_path: 'C:\\notes\\plan.md', content: 'hello world' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'echo TOKEN=abc', description: 'Print the token' } as never)
+  await $.tool.call({ tool: 'Grep', pattern: 'password', path: 'E:/Proyectos/landing' } as never)
+  await $.tool.call({ tool: 'WebFetch', url: 'https://example.com/a?q=private', prompt: 'read it' } as never)
+  await $.tool.call({ tool: 'mcp__anduril__get_inbox', folder: 'Inbox' } as never)
+  await clock.settle()
+
+  expect(events(mod.posts)).toEqual([
+    { kind: 'tool', tool: 'Read', label: 'secret.env' },
+    { kind: 'tool', tool: 'Write', label: 'plan.md' },
+    { kind: 'tool', tool: 'Bash', label: 'Print the token' },
+    { kind: 'tool', tool: 'Grep', label: 'landing' },
+    { kind: 'tool', tool: 'WebFetch', label: 'example.com' },
+    { kind: 'tool', tool: 'mcp__anduril__get_inbox', label: '' },
+  ])
+  const sent = JSON.stringify(events(mod.posts))
+  for (const secret of ['hello world', 'TOKEN=abc', 'password', 'private', 'Inbox']) expect(sent.includes(secret)).toBe(false)
+})
+
+test('a long label is cut to 80 characters', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('tool.call', () => ({ result: {} }) as never)
+  await start($)
+  await $.tool.call({ tool: 'Bash', command: 'ls', description: 'x'.repeat(200) } as never)
+  await clock.settle()
+
+  expect(events(mod.posts)[0]?.label).toBe('x'.repeat(80))
+})
+
+test('a tool call runs unchanged while the hub is down', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('tool.call', () => ({ result: { ok: 42 } }) as never)
+  await start($)
+  await clock.settle()
+  mod.hub.isUp = false
+
+  const reply = await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List' } as never)
+  expect(reply.result).toEqual({ ok: 42 })
+})
+
 test('/mastermind says whether the hub is up', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })
