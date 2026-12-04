@@ -257,6 +257,45 @@ test('with the window closed, the native prompt shows at once and no ask opens',
   expect(mod.calls.some(c => c.startsWith('POST /asks'))).toBe(false)
 })
 
+async function permissionFor(on: On, $: Parameters<TestBody>[0], tool_name: string, tool_input: unknown) {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('classic.PermissionRequest', () => NATIVE as never)
+  await start($)
+  await clock.settle()
+  mod.hub.isWindowOpen = true
+  mod.hub.askState = { status: 'answered', reply: { decision: 'allow' } }
+  const result = await $.classic.PermissionRequest({ tool_name, tool_input })
+  await clock.settle()
+  return { mod, result, ask: mod.posts.find(p => p.path === '/asks')?.body }
+}
+
+test('a permission too long to show whole goes to the native prompt, never to the voice', async ($, on) => {
+  const { result, ask } = await permissionFor(on, $, 'Bash', { command: 'x'.repeat(2500) })
+
+  expect(result).toEqual(NATIVE)
+  expect(ask).toBe(undefined)
+})
+
+test('a command that lifts the sandbox shows that it does', async ($, on) => {
+  const bash = await permissionFor(on, $, 'Bash', { command: 'rm -rf build', dangerouslyDisableSandbox: true })
+  expect(String(bash.ask?.summary)).toContain('rm -rf build')
+  expect(String(bash.ask?.summary)).toContain('dangerouslyDisableSandbox')
+})
+
+test('a write shows its file and its contents', async ($, on) => {
+  const write = await permissionFor(on, $, 'Write', { file_path: 'C:/x/run.ps1', content: 'Remove-Item C:/data' })
+  expect(String(write.ask?.summary)).toContain('C:/x/run.ps1')
+  expect(String(write.ask?.summary)).toContain('Remove-Item C:/data')
+})
+
+test("AskUserQuestion's own permission goes to the native prompt at once: its answers are asked elsewhere", async ($, on) => {
+  const { result, ask } = await permissionFor(on, $, 'AskUserQuestion', { questions: QUESTIONS })
+
+  expect(result).toEqual(NATIVE)
+  expect(ask).toBe(undefined)
+})
+
 test('with the hub down, the native prompt shows at once', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })

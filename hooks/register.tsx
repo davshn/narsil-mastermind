@@ -73,7 +73,8 @@ async function askByVoice<T>(
     const reply = state?.status === 'answered' ? state.reply : undefined
     return reply && typeof reply === 'object' ? read(reply as Record<string, unknown>) : undefined
   } finally {
-    openAsks--
+    // Never below 0: a session.start between open and close sets it to 0.
+    openAsks = Math.max(0, openAsks - 1)
     void hubFetch($, `/asks/${id}`, { method: 'DELETE' })
     void report($).catch(() => undefined)
   }
@@ -183,12 +184,12 @@ export const register: Register = on => {
 
   // Fires once the engine is about to ask you (rules and mode already applied).
   // Any failure falls through to the native prompt, never to an allow.
+  // AskUserQuestion's own permission stays native: its answers are asked at
+  // tool.call, and a spoken allow here would approve it with none.
   on('classic.PermissionRequest', async ($, e, next) => {
-    const voice = await askByVoice(
-      $,
-      { kind: 'permission', tool: e.tool_name, summary: permissionSummary(e.tool_name, e.tool_input) },
-      permissionDecision,
-    ).catch(() => undefined)
+    const summary = permissionSummary(e.tool_name, e.tool_input)
+    if (summary === undefined || e.tool_name === 'AskUserQuestion') return next(e)
+    const voice = await askByVoice($, { kind: 'permission', tool: e.tool_name, summary }, permissionDecision).catch(() => undefined)
     return voice ?? next(e)
   })
 

@@ -40,4 +40,13 @@ Route evidence: one person-facing behavior per unit, each under ~150 lines; no W
 - **L8** T4: `classic.PermissionRequest` runs `askByVoice`: `GET /window`; if open, `POST /asks`, one `GET /asks/<id>?wait=30000`, then `DELETE /asks/<id>` always. Only a literal `allow` or `deny` decides (deny without a reason gets "Denied by voice in Narsil Mastermind."); anything else, a closed window or a hub down goes to `next(e)`, the native prompt. The status is `waiting` while the ask is open. Risk: item 2 (it applies permission decisions): own commit; one independent verifier covers T4 and T5 together.
 - **L9** T5: the `tool.call` hook, after the map event, sends AskUserQuestion through `askByVoice` (`{ kind: 'question', questions }`) and answers `{ result: { questions, answers } }` only when the answers cover every question asked, each with text, and nothing else; otherwise `next(e)`, the engine's dialog. Risk: item 2 (answers on the person's behalf): own commit, verifier shared with T4.
 - **L10** T6: each 5 s beat reports, then, only while no turn runs and no earlier batch is still being submitted, drains `GET /sessions/<id>/prompts` and submits each text in order with `$.prompt.submit({ text, asUser: true })`; entries without text are skipped. Prompts taken but not yet submitted when the session ends are lost (accepted). README: install line, a section on the mod. `claude plugin validate .` warns "gating hook without .catch" on `tool.call` and `classic.PermissionRequest`: a throw there skips the hook, which is the native prompt or dialog, never an allow; left as is. Risk: none (prompts are the person's own dictation, queued only through the token-guarded hub).
-- Next: the independent verifier of T4 and T5 (running), then push and PR with the person's go-ahead.
+- **L11** Independent verifier on T4 and T5: S5 PASS, S6 PASS (no path gives `allow` but a literal hub `allow`; 22 mod and 28 hub tests observed). Fixed in one batch (RED 4 fail, GREEN 29 pass, tsc clean, hub 28 pass):
+  - F1: a command over 2000 characters was cut silently, so a spoken yes approved what nobody heard. Now the summary is the whole input (a shell command bare only when nothing else in its input changes what it does) and is `undefined` when it does not fit; then the native prompt decides.
+  - F2: AskUserQuestion's own `PermissionRequest`, if the engine raises one, goes native at once.
+  - F3: `openAsks` is clamped at 0.
+- Follow-ups left (low, from the verifier):
+  - F4: the mod does not check it talks to the real hub; same-user code could pose as it.
+  - F5: a pending ask whose `DELETE` is lost stays in the hub (it only forgets answered ones).
+  - F6: a hung hub delays the native prompt by up to about 10 s more.
+  - Not checked in a real session: whether the native prompt stays hidden during the wait, and whether F2 fires at all.
+- Next: one recheck of F1-F3, then push and PR with the person's go-ahead.
