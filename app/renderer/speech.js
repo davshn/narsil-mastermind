@@ -70,7 +70,11 @@ export function reportSpeech(text, name) {
 
 /** A reading split into pieces of at most max characters, at sentence ends where it can. */
 export function pieces(text, max = PIECE_MAX) {
-  const sentences = String(text ?? '').match(/[^.!?…]+[.!?…]+["»)\]]*|[^.!?…]+$/g)?.map(s => s.trim()).filter(Boolean) ?? []
+  // A sentence ends at its marks followed by a space: a dot inside README.md or v1.2 does not end one.
+  const sentences = String(text ?? '')
+    .split(/(?<=[.!?…]["»)\]]*)\s+/)
+    .map(s => s.trim())
+    .filter(Boolean)
   const out = []
   let piece = ''
   const push = part => {

@@ -238,3 +238,8 @@ test('first says failed when Gemini fails, stopped when stopped, muted when mute
   assert.equal(await muting.speaker.first('Dos.'), 'muted')
   assert.equal(muting.asked.includes('Dos.'), false)
 })
+
+test('a dot inside a word, as in a file name or a version, does not end a sentence', () => {
+  assert.deepEqual(pieces('Edita README.md ahora. Usa v1.2 luego.', 100), ['Edita README.md ahora. Usa v1.2 luego.'])
+  assert.deepEqual(pieces('Abre README.md. Listo.', 12), ['Abre', 'README.md.', 'Listo.'])
+})

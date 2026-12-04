@@ -90,3 +90,19 @@ test('a card that ran out of time stays off even when a reply sent just before f
   assert.equal(allow.disabled, true)
   assert.equal(deny.disabled, true)
 })
+
+test('the voice writes on the card it is on, and nowhere else', () => {
+  const container = new Node('div')
+  const cards = createCards(container, { reply: async () => true, nameOf: () => 'demo' })
+  cards.show([permission, question], 3000)
+  const voiceOf = card => card.children.find(child => child.className === 'card-voice')
+  const [first, second] = container.children
+  assert.equal(voiceOf(first).textContent, '')
+  cards.note('p1', 'Di «Confirmo» para aprobarlo.')
+  assert.equal(voiceOf(first).textContent, 'Di «Confirmo» para aprobarlo.')
+  assert.equal(voiceOf(second).textContent, '')
+  cards.note('p1', undefined)
+  assert.equal(voiceOf(first).textContent, '')
+  cards.note('gone', 'Nada.')
+  assert.deepEqual(container.children.map(card => voiceOf(card).textContent), ['', ''])
+})

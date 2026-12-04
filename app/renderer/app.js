@@ -1,6 +1,7 @@
 // The page: reads the hub through the preload's seven calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
-// person writes or dictates, and reads aloud what is new.
+// person writes or dictates, reads aloud what is new, and approves by voice.
+import { approvalNote, createApprover } from './approve.js'
 import { createCards } from './cards.js'
 import { PANELS, createPanels } from './panels.js'
 import { createBoards } from './map/board.js'
@@ -113,6 +114,15 @@ const speaker = createSpeaker({
 })
 speaker.setMuted(localStorage.getItem(MUTED_KEY) === 'true')
 showSpeaker()
+// Approving by voice: a waiting permission or question is read ahead of anything else; «Confirmo» approves
+// what was just read, and a dictation answers the question waiting for it. Its card says what the voice does.
+const approver = createApprover({
+  speak: text => speaker.first(text),
+  reply: (askId, answer) => api.reply(askId, answer),
+  nameOf: sessionId => names.get(sessionId) ?? 'Otra sesión',
+  onStep: (askId, step, detail) => cards.note(askId, approvalNote(step, detail)),
+})
+
 speakerButton.addEventListener('click', () => {
   speaker.setMuted(!speaker.isMuted())
   localStorage.setItem(MUTED_KEY, String(speaker.isMuted()))
@@ -178,7 +188,10 @@ async function tick() {
   showSessions(sessions)
   names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
   const asks = await api.asks()
-  if (asks !== null) cards.show(asks)
+  if (asks !== null) {
+    cards.show(asks)
+    approver.asks(asks)
+  }
 
   const events = await api.events(boards.since)
   if (events !== null) boards.take(events)
@@ -262,7 +275,9 @@ if (api.voice) {
     if (event.type === 'state') showVoice(event)
     // You speak: the window stops reading.
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
-    if (event.type === 'done') return void sendDictation(event.text)
+    if (event.type === 'confirm') approver.confirm(event)
+    // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
+    if (event.type === 'done') return void (approver.dictation(event.text) || sendDictation(event.text))
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text
   })

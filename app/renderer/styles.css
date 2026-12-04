@@ -181,6 +181,8 @@ body {
 .card button:disabled { opacity: .45; cursor: not-allowed; }
 .card-error { margin: 8px 0 0; color: var(--amber); font-size: 12px; }
 .card-error:empty { display: none; }
+.card-voice { margin: 6px 0 0; color: var(--cyan); font-size: 12px; }
+.card-voice:empty { display: none; }
 .card fieldset { margin: 10px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
 .card legend { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; font-weight: 600; }
 .card .chip { padding: 1px 7px; border-radius: 6px; background: rgba(141, 124, 240, .2); color: #b9adff; font-size: 11px; font-weight: 600; }
