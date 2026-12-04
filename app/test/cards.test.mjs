@@ -32,7 +32,12 @@ class Node {
   setAttribute(name, value) {
     this.attributes[name] = value
   }
-  addEventListener() {}
+  addEventListener(type, listener) {
+    ;(this.listeners ??= {})[type] = listener
+  }
+  click() {
+    if (!this.disabled) this.listeners?.click?.()
+  }
   querySelectorAll() {
     return []
   }
@@ -68,4 +73,20 @@ test('a card whose ask is gone leaves', () => {
   cards.show([question], 3500)
   assert.equal(container.children.length, 1)
   assert.equal(container.children[0].moves, 1)
+})
+
+const buttonsOf = node => node.children.filter(c => c.tag === 'div').flatMap(d => d.children.filter(c => c.tag === 'button'))
+
+test('a card that ran out of time stays off even when a reply sent just before fails', async () => {
+  const container = new Node('div')
+  let fail
+  const cards = createCards(container, { reply: () => new Promise(resolve => (fail = () => resolve(null))), nameOf: () => 'demo' })
+  cards.show([permission], 1500)
+  const [allow, deny] = buttonsOf(container.children[0])
+  allow.click()
+  cards.show([permission], 1000 + 31_000)
+  fail()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(allow.disabled, true)
+  assert.equal(deny.disabled, true)
 })

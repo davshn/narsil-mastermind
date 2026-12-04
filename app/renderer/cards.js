@@ -46,7 +46,8 @@ export function createCards(container, { reply, nameOf }) {
         return
       }
       card.isSent = false
-      card.setEnabled(true)
+      // A card that ran out of time while the reply was on its way stays off: the session asks natively now.
+      if (!card.isExpired) card.setEnabled(true)
       error.textContent = 'No se pudo enviar: quizá ya se respondió o la sesión dejó de esperar.'
     }
   }
