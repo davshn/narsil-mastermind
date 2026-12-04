@@ -56,6 +56,14 @@ test('long readings are split at sentence ends, each piece short enough to ask f
   assert.deepEqual(pieces('   ', 10), [])
 })
 
+test('by default a piece is at most 300 characters, so Fish Audio reads each in seconds', () => {
+  const answer = 'Esta es una frase de prueba para una respuesta larga de la sesión. '.repeat(15).trim()
+  const split = pieces(answer)
+  assert.ok(split.length >= 4, `${split.length} pieces`)
+  assert.ok(split.every(piece => piece.length <= 300), JSON.stringify(split.map(piece => piece.length)))
+  assert.equal(split.join(' '), answer)
+})
+
 test('the reader says only answers that arrive while a session is shown, reports as reports', () => {
   const reader = createReader()
   const old = [{ from: 'you', text: 'hola', at: 1 }, { from: 'claude', text: 'Respuesta vieja.', at: 2 }]
