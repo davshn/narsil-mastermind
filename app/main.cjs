@@ -3,7 +3,8 @@
 // (bridge.cjs) through the preload, one of them the project record of a
 // session's folder (project.cjs). While the window is open it beats, so the
 // mods wait for your reply to a permission or a question, and it listens
-// (voice/): the ear for "Narsil" and "Confirmo", Gemini for dictations.
+// (voice/): the ear for "Narsil" and "Confirmo", Gemini for dictations and
+// for the voice that reads aloud.
 'use strict'
 
 const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
@@ -17,6 +18,7 @@ const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
 const { endpointFrom, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
 const { createListener } = require('./voice/listener.cjs')
+const { createSayer, speechEndpointFrom, synthesize, voiceFrom } = require('./voice/speech.cjs')
 
 // The hub counts the window as open for 10 s after a beat.
 const BEAT_MS = 3000
@@ -45,6 +47,16 @@ ipcMain.handle('voice:dictate', event => {
   if (isPage(event)) voice?.dictate()
   return null
 })
+
+// The window's voice out: the page asks for each piece it reads, and gets the
+// audio. MASTERMIND_TTS_ENDPOINT and MASTERMIND_TTS_VOICE change where and how (a check).
+const speechEndpoint = speechEndpointFrom(process.env)
+const speechVoice = voiceFrom(process.env)
+const say = createSayer({
+  readKey: () => readGeminiKey({ stateDir: defaultStateDir() }),
+  synthesize: options => synthesize({ ...options, endpoint: speechEndpoint, voice: speechVoice }),
+})
+ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 
 function startVoice(window) {
   if (process.env.MASTERMIND_VOICE === 'off') return

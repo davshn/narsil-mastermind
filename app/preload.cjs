@@ -1,5 +1,5 @@
 // The page's only way out: the seven calls of bridge.cjs, by name, and the
-// voice (what it hears, and the microphone button). Runs sandboxed; the token,
+// voice (what it hears, the microphone button, and what it reads aloud). Runs sandboxed; the token,
 // the Gemini key and every check stay in the main process.
 'use strict'
 
@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('mastermind', {
   voice: {
     state: () => ipcRenderer.invoke('voice:state'),
     dictate: () => ipcRenderer.invoke('voice:dictate'),
+    // Gemini's voice for a piece of text: { audio } (base64 WAV) or { error, message? }.
+    say: text => ipcRenderer.invoke('voice:say', text),
     // Calls back with each voice event; returns how to stop.
     listen: callback => {
       const listener = (_, event) => callback(event)

@@ -1,0 +1,44 @@
+# voice-output
+
+Objective: step 8 of the plan, the window speaks, all with Gemini's voice. Branch: `feat/voice-output`. Delivery: `ask-on-risk`. Runners: `node --test --test-timeout=8000 app/test/*.test.mjs` (window), `claude plugin test .` and `node --test --test-timeout=8000 hub/server.test.mjs` (unchanged, rerun), an end to end against the real window with a stand-in Gemini speech server.
+
+## Specs
+
+- **S1** Plan step 8, verbatim: "8. Voz de salida: todo con la voz de Gemini."
+- **S2** The chosen idea, verbatim: "Voz de salida: lee en voz alta qué se va a aprobar y el resumen de cada reporte, con la decisión primero."
+- **S3** The chosen idea, verbatim: "Voz de salida solo con Google (Gemini), para que todo suene parejo: lectura de aprobaciones, avisos, reportes y respuestas del chat."
+- **S4** The constraint, verbatim: "Claude Code usa la suscripción, sin API key de Anthropic; la voz usa una clave de la Gemini API."
+- **S5** The owner's choice for chat answers: "Entera, sin código (Recomendado)": "Lee cada respuesta completa de la sesión mostrada, saltando bloques de código, tablas y rutas largas; la paras con el botón del altavoz o diciendo «Narsil» (que abre un dictado). Coste aprox. USD 0,013 por minuto de audio."
+
+Assumptions:
+- Speech is Gemini's text to speech (`gemini-3.8-flash-tts`, `POST /v1beta/interactions`, the key in `x-goog-api-key`, a 24 kHz WAV back), called by the window's main process with the same key as dictation; the page never holds the key. The voice is a prebuilt one (`Sulafat`, warm), changeable with `MASTERMIND_TTS_VOICE`; the language is detected by the model.
+- A report is an answer with the report format's lines: it is read as the session's name and its status, then `DECISION` (when not "none"), then `SUMMARY`. Other answers of the shown session are read whole, without code blocks, tables, long paths or links' addresses.
+- Warnings are read when a new one appears, once; what is already there when the window opens, or when it switches sessions, is not read. Likewise chat answers: only those that arrive while the window shows the session.
+- Reading approvals aloud is step 9's ("la app lee en voz alta qué se aprueba"); step 8 gives it the voice to do it.
+- The speaker button mutes and unmutes (kept across restarts) and stops what is being read; a dictation (by «Narsil» or the microphone) stops it too.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S1, S3, S4 | inline | done (RED module missing; GREEN window 115; verifier pending) | see L4 |
+| T2 | S1, S2, S3, S5 | inline | pending | |
+| T3 | S1 | inline | pending | |
+
+- T1 main process: the Gemini speech client (`app/voice/speech.cjs`), the `voice.say` call through the preload, answered only for the page.
+- T2 the page: what to read (reports with the decision first, answers without code, new warnings), the speaker (a queue that fetches the next piece while one plays, stop, mute), the speaker button, and a dictation stopping it.
+- T3 README.
+
+Route evidence: T2 needs T1's call, so no parallel writers; inline. Forecast about 900 authored lines, so `ask-on-risk` applies at publish. T1 names high-risk item 2 (the API key sent with text the page chooses, a new way out of the sandboxed page): its own commit and one independent verifier.
+
+## Log
+
+- **L1** (2026-12-04) "Ya mergee, paso 8"
+- **L2** Map: the idea's chosen items S2 and S3; the report format (`hooks/boss/rules.ts`) puts `STATUS`, `DECISION` and `SUMMARY` first, so "the summary with the decision first" needs no model; the mod sends Claude's answers to the hub's chat (`hooks/register.tsx`), which the page already reads. Gemini's speech docs (aistudio.google.com/docs/speech-generation, read 2026-12-04): `gemini-3.8-flash-tts` and `gemini-3.8-flash-lite-tts`; `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `x-goog-api-key`; body `{ model, input: [{ type: 'user_input', content: [{ type: 'text', text }] }], response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice }] } }`; the audio is base64 WAV (24 kHz, 16-bit, mono) at `steps[].content[].data`; input up to 8192 tokens; the language is detected; 30 prebuilt voices.
+- **L3** (2026-12-04) The owner chose "Entera, sin código (Recomendado)" (S5).
+- **L4** T1:
+  - `app/voice/speech.cjs`: `synthesize` posts the text to Gemini's speech (`gemini-3.8-flash-tts`, voice `Sulafat`) with the key in `x-goog-api-key`, never in the address, and takes back the first base64 audio of the answer (at most 16 MB). Errors are `connect`, `timeout` (30 s), `http` (with the status and the server's message, the key cut out) or `empty`. `createSayer` is the page's `voice.say`: text from 1 to 4000 characters, the key read each time (`GEMINI_API_KEY`, else `gemini-key.txt`, as dictation), at most two pieces fetched at once (`busy` past that), and an answer of `{ audio }` or `{ error, message? }`.
+  - `MASTERMIND_TTS_ENDPOINT` is taken only for `http://127.0.0.1` or `http://localhost` (a stand-in for checks); `MASTERMIND_TTS_VOICE` only a plain name; `MASTERMIND_TTS_MODEL` changes the model.
+  - `app/main.cjs` answers `voice:say` only for the window's own page; `app/preload.cjs` adds `voice.say`.
+  - RED: the module missing; GREEN: window 115.
+  - Risk: item 2 (the API key sent with text the page chooses; a new way out of the sandboxed page): own commit and one independent verifier.
