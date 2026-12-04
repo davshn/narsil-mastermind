@@ -142,6 +142,8 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
   let currentItem
   let isRunning = false
   let isMuted = false
+  // Held, only first() readings play; the rest waits (an ask waiting for «Confirmo» or its answer).
+  let isHeld = false
   let state = 'idle'
   let isKeyReported = false
 
@@ -169,6 +171,7 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
     isRunning = true
     setState('speaking')
     while (items.length > 0 && !isMuted) {
+      if (isHeld && !items[0].group) break
       const item = items[0]
       fetch(item)
       const result = await item.audio
@@ -239,6 +242,11 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
         if (currentItem && !currentItem.group) current?.stop()
         void run()
       })
+    },
+    /** Holds what waits (first() still reads), or lets it go on. */
+    hold(value) {
+      isHeld = value
+      if (!value) void run()
     },
     stop: () => stop(),
     setMuted(value) {

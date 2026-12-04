@@ -120,6 +120,7 @@ const approver = createApprover({
   speak: text => speaker.first(text),
   reply: (askId, answer) => api.reply(askId, answer),
   nameOf: sessionId => names.get(sessionId) ?? 'Otra sesión',
+  hold: isHeld => speaker.hold(isHeld),
   onStep: (askId, step, detail) => cards.note(askId, approvalNote(step, detail)),
 })
 

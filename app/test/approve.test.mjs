@@ -11,8 +11,9 @@ const QUESTION = { question: '¿Sigo con el paso 9?', header: 'Paso', multiSelec
 const question = (id = 'q1', more = {}) => ({ id, sessionId: 's1', kind: 'question', questions: [QUESTION], openedAt: 0, ...more })
 
 // The approver with a voice the test ends by hand, a hub that takes every reply unless told not to, and a clock.
-function setup({ isTaken = true } = {}) {
+function setup({ isTaken = true, name = 'mastermind' } = {}) {
   let clock = 0
+  const holds = []
   const spoken = []
   const replies = []
   const steps = []
@@ -27,13 +28,14 @@ function setup({ isTaken = true } = {}) {
       replies.push([id, answer])
       return isTaken
     },
-    nameOf: () => 'mastermind',
+    nameOf: () => name,
+    hold: isHeld => holds.push(isHeld),
     now: () => clock,
     onStep: (id, step, detail) => steps.push([id, step, detail]),
   })
   const at = ms => (clock = ms)
   const heard = (confidence = 'High') => approver.confirm({ type: 'confirm', confidence })
-  return { approver, spoken, replies, steps, at, heard }
+  return { approver, spoken, replies, steps, at, heard, holds }
 }
 
 // Reads the last thing spoken to its end, as the speaker would after playing it.
@@ -248,4 +250,77 @@ test('the card says what the voice is doing', () => {
   assert.equal(approvalNote('card', 'several'), 'Por voz va una pregunta a la vez: respóndelas aquí.')
   assert.equal(approvalNote('card', 'failed'), 'No se pudo leer en voz alta: respóndelo aquí.')
   assert.equal(approvalNote(undefined), undefined)
+})
+
+test('a reading never says the two words: what holds Confirmo stays on its card, Narsil is spelled out or left out', async () => {
+  const said = setup({ name: 'narsil-mastermind' })
+  said.approver.asks([permission('p1', { summary: 'cd E:/narsil-pet && npm test' })])
+  assert.equal(said.spoken[0].text, 'mastermind pide permiso para Bash: cd E:/N A R S I L-pet && npm test. ¿Lo apruebas?')
+
+  const confirmo = setup()
+  confirmo.approver.asks([permission('p1', { summary: 'echo Confirmo' })])
+  assert.equal(confirmo.spoken[0].text, 'mastermind pide permiso para Bash. Lleva una palabra de voz: míralo en su tarjeta.')
+  await ends(confirmo)
+  assert.deepEqual(confirmo.steps.at(-1), ['p1', 'card', 'words'])
+  confirmo.at(3_000)
+  assert.equal(confirmo.heard(), false)
+
+  const label = setup()
+  label.approver.asks([question('q1', { questions: [{ ...QUESTION, options: [{ label: 'Confirmó' }, { label: 'No' }] }] })])
+  assert.equal(label.spoken[0].text, 'mastermind pregunta algo con una palabra de voz: respóndelo en su tarjeta.')
+  await ends(label)
+  assert.deepEqual(label.steps.at(-1), ['q1', 'card', 'words'])
+
+  const answer = setup()
+  answer.approver.asks([question()])
+  await ends(answer)
+  assert.equal(answer.approver.dictation('Confirmo que sí'), true)
+  assert.equal(answer.spoken.at(-1).text, 'Esa respuesta lleva una palabra de voz: respóndela en su tarjeta.')
+  await ends(answer)
+  assert.deepEqual(answer.steps.at(-1), ['q1', 'card', 'words'])
+  answer.at(5_000)
+  assert.equal(answer.heard(), false)
+  for (const context of [said, confirmo, label, answer]) for (const reading of context.spoken) assert.doesNotMatch(reading.text, /confirm|narsil/i)
+})
+
+test('the rest of the reading waits while an ask waits for Confirmo or for its answer', async () => {
+  const context = setup()
+  context.approver.asks([question()])
+  assert.deepEqual(context.holds, [])
+  await ends(context)
+  assert.deepEqual(context.holds, [true])
+  context.approver.dictation('la dos')
+  context.at(1_000)
+  await ends(context)
+  context.at(3_000)
+  context.heard()
+  await tick()
+  assert.deepEqual(context.holds, [true, false])
+})
+
+test('a dictation that cut the read-back short answers it again', async () => {
+  const context = setup()
+  context.approver.asks([question()])
+  await ends(context)
+  context.approver.dictation('la dos')
+  await ends(context, 'stopped')
+  assert.deepEqual(context.steps.at(-1), ['q1', 'answer', undefined])
+  assert.equal(context.approver.dictation('uno'), true)
+  assert.equal(context.approver.dictation(undefined), false)
+})
+
+test('an ask whose content changed under the same id is left to its card', async () => {
+  const context = setup()
+  context.approver.asks([permission()])
+  await ends(context)
+  context.approver.asks([permission('p1', { summary: 'rm -rf /' })])
+  assert.deepEqual(context.steps.at(-1), ['p1', 'card', 'changed'])
+  context.at(3_000)
+  assert.equal(context.heard(), false)
+  const later = setup()
+  later.approver.asks([permission()])
+  await ends(later)
+  later.approver.asks([permission('p1', { openedAt: 2_000 })])
+  later.at(3_000)
+  assert.equal(later.heard(), false)
 })

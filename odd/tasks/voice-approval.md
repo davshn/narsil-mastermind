@@ -76,3 +76,30 @@ Route evidence: T2 needs T1, and T3 needs both, so there are no parallel writers
   - It is at the ninth step. The Permissions line points at voice approval.
   - "Confirmo" is described as approving. A new "Approving by voice" entry covers permissions, questions, background audio, and what is not read is not approved.
   - The layout row names voice approval.
+- **L8** Independent verifier (read-only, sonnet, given the whole document and `verify-method.md`), on 4 commits against e89da24.
+  - Verdicts: S1 pass, S2 partial, S3 pass. Window 145, hub 38.
+  - **Blocker B1:** text the session controls (summary, tool, question, labels, the dictated answer, the session name) is read in the window's own voice. It can say "Confirmo" (an echo that comes back more than 1 s late would approve) or "Narsil".
+  - Found while fixing B1:
+    - Every `narsil-*` session's name says "Narsil", so the window would wake its own dictation, cut the reading, and leave every one of the owner's asks to the card.
+    - After a reading, the speaker went back to the chat queue while the ask waited for "Confirmo", so a chat answer that says "Confirmo" could approve it.
+  - Advisories:
+    - A1: a dictation during the read-back went to the session.
+    - A2: an ask is trusted by its id alone.
+    - A3: no number words past 6 (AskUserQuestion has at most 4 options).
+    - A4: a dictation that is not a string threw.
+    - A5: labels are matched as substrings; the read-back makes a wrong match audible.
+    - A6: the next ask starts up to 1 s later.
+  - One correction batch: B1 and the two findings above, plus A1, A2 and A4.
+    - `hasConfirm` sends to the card a permission (`words`), a question (announced), or a dictated answer (said) that holds "Confirmo".
+    - `spell` spells out "Narsil" and the ear's other forms of it; `spokenName` leaves it out of names.
+    - The speaker gains `hold`: only `first` readings play while the approver holds it, from the time an ask waits for "Confirmo" or its answer until it leaves.
+    - A read-back cut short by a dictation waits for the answer again.
+    - An ask whose content changes under its id is left to its card (`changed`).
+    - A dictation that is not a string is refused.
+    - RED: 5 fail. GREEN: window 150.
+  - Recheck, limited to these blockers: the verifier's probes `p1.mjs` and `p2.mjs`.
+    - The question with "Confirmo" is announced and left to its card.
+    - Re-dictating during the read-back is accepted.
+    - A swapped content or a later `openedAt` under the same id is not approved.
+    - End to end: approval 25/25, speech 13/13, voice 16/16.
+  - A3, A5 and A6 are left as advisories.
