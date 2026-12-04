@@ -11,7 +11,9 @@ const { join } = require('node:path')
 
 const ENDPOINT = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'
 const MODEL = process.env.MASTERMIND_GEMINI_MODEL || 'gemini-3.5-transcribe-live'
-const KEY = /^[A-Za-z0-9_-]{20,200}$/
+// A key as Google issues it: AIza… or the newer AQ.…, which holds a dot.
+// Nothing else, so it stays safe in a header and a query.
+const KEY = /^[A-Za-z0-9._-]{20,200}$/
 // A dictation is a prompt: no longer than the hub takes.
 const TEXT_MAX = 20_000
 

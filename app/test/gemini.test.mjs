@@ -153,6 +153,19 @@ test('the key comes from GEMINI_API_KEY, else from gemini-key.txt beside the hub
   assert.equal(readGeminiKey({ env: {}, stateDir: dir }), undefined)
 })
 
+test("Google's newer keys, which start with AQ. and hold a dot, are keys too; header-unsafe text is not", t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mastermind-key-'))
+  const empty = mkdtempSync(join(tmpdir(), 'mastermind-key-'))
+  t.after(() => [dir, empty].forEach(path => rmSync(path, { recursive: true, force: true })))
+  const dotted = 'AQ.FakeNewerKeyForTests_0123456789abcdefghijklmnopq'
+  assert.equal(readGeminiKey({ env: { GEMINI_API_KEY: dotted }, stateDir: dir }), dotted)
+  writeFileSync(join(dir, 'gemini-key.txt'), `${dotted}\r\n`)
+  assert.equal(readGeminiKey({ env: {}, stateDir: dir }), dotted)
+  for (const unsafe of [`${dotted}:x`, `${dotted} x`, `${dotted}/x`, `AQ.${'x'.repeat(300)}`]) {
+    assert.equal(readGeminiKey({ env: { GEMINI_API_KEY: unsafe }, stateDir: empty }), undefined, unsafe)
+  }
+})
+
 test('dictations go to Google, or to a stand-in on this computer, never elsewhere', () => {
   const { endpointFrom } = gemini
   assert.equal(endpointFrom({}), ENDPOINT)
