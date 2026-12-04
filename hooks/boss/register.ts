@@ -1,4 +1,4 @@
-// The orchestrator, with narsil-boss's rules: /orquestar and orchestrator_mode
+// The orchestrator, with its rules (narsil-boss's, which it replaces): /orquestar and orchestrator_mode
 // turn the mode on in any session, its system prompt then carries the rules and
 // both templates, and a session whose first prompt is a brief gets the working
 // agreement. The mode lives in $.state, so it outlives a reload.
@@ -25,7 +25,7 @@ const session = atom({ plugin: 'narsil-mastermind', key: 'boss' } as const, { is
 const MODE_TOOL = {
   name: 'orchestrator_mode',
   description:
-    'Narsil Mastermind: Turn the orchestrator mode on or off in this session. Call it when the person asks in their own words to make this conversation the orchestrator (for example "abre la orquestadora", "orquesta desde aquí", "modo orquestador") or to leave that mode. action "open" turns it on: this session then follows narsil-boss\'s rules, starts project sessions with their brief and reads their reports; action "close" turns it off.',
+    'Narsil Mastermind: Turn the orchestrator mode on or off in this session. Call it when the person asks in their own words to make this conversation the orchestrator (for example "abre la orquestadora", "orquesta desde aquí", "modo orquestador") or to leave that mode. action "open" turns it on: this session then follows the orchestrator rules, starts project sessions with their brief and reads their reports; action "close" turns it off.',
   inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['open', 'close'] } }, required: ['action'] },
 }
 
@@ -101,7 +101,7 @@ export async function bossSections($: EngineInterface): Promise<PromptComposeSec
 /** The orchestrator's part of session.start: /orquestar, orchestrator_mode, and plan_usage again after a reload. */
 export async function startBoss($: EngineInterface): Promise<void> {
   await $.command
-    .register({ name: 'orquestar', description: "Make this conversation the orchestrator, with narsil-boss's rules", argumentHint: '[salir]' })
+    .register({ name: 'orquestar', description: 'Make this conversation the orchestrator, with its rules', argumentHint: '[salir]' })
     .catch(() => undefined)
   await $.tool.register({ ...MODE_TOOL, isDeferred: false })
   if ((await read($, session)).isOrchestrator) await listUsageTool($)
@@ -116,7 +116,7 @@ export function registerBoss(on: On): void {
     if (!ON_WORDS.has(word)) return { text: '/orquestar turns the orchestrator mode on; /orquestar salir turns it off.' }
     return {
       text: (await openMode($))
-        ? "Orchestrator mode is on: from the next message Claude follows narsil-boss's rules here. /orquestar salir leaves it."
+        ? 'Orchestrator mode is on: from the next message Claude follows the orchestrator rules here. /orquestar salir leaves it.'
         : 'Orchestrator mode is already on in this session.',
     }
   })

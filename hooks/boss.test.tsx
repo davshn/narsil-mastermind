@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 
-// The orchestrator with narsil-boss's rules: /orquestar and orchestrator_mode,
+// The orchestrator with its rules (narsil-boss's, now kept here): /orquestar and orchestrator_mode,
 // the rules and templates by prompt.compose, the working agreement for a
 // session started with a brief, and plan_usage for the spending brake.
 
@@ -88,7 +88,7 @@ test('/orquestar makes the session the orchestrator, with the rules and both tem
 
   const ran = await $.command.run(orquestar(''))
 
-  expect(ran.text).toBe("Orchestrator mode is on: from the next message Claude follows narsil-boss's rules here. /orquestar salir leaves it.")
+  expect(ran.text).toBe('Orchestrator mode is on: from the next message Claude follows the orchestrator rules here. /orquestar salir leaves it.')
   expect(mod.tools).toContain('plan_usage')
   const rules = await section($, 'orchestrator')
   expect(rules?.scope).toBe('session')
@@ -107,6 +107,10 @@ test('/orquestar makes the session the orchestrator, with the rules and both tem
   expect(text).toContain('# Brief: <project> — <task in a few words>')
   expect(text).toContain('## The report format')
   expect(text).toContain('STATUS: plan | working | needs-decision | blocked | done')
+  // narsil-boss is retired: the owner's decisions live in this repository.
+  expect(text).toContain('Add a line to `E:\\Proyectos\\narsil-mastermind\\docs\\decisions\\<YYYY-MM>.md` only for decisions about how the orchestrator works.')
+  expect(text).toContain('## Changing the orchestrator')
+  expect(text).not.toContain('narsil-boss')
   // The engine's own sections stay first.
   expect((await sections($))[0]?.id).toBe('engine:base')
 

@@ -1,8 +1,9 @@
-// narsil-boss's orchestrator rules and its two templates (E:\Proyectos\narsil-boss,
-// CLAUDE.md, plantillas/brief.md and plantillas/reporte.md at 390bf38), carried
-// word for word. Only what says how they are delivered changed: the templates
-// are part of the prompt, the working agreement reaches project sessions from
-// this mod, and changes to the rules go through narsil-mastermind.
+// The orchestrator's rules and its two templates, carried word for word from
+// narsil-boss (its CLAUDE.md, plantillas/brief.md and plantillas/reporte.md at
+// 390bf38), which they replace. Only what says how they are delivered and where
+// they live changed: the templates are part of the prompt, the working agreement
+// reaches project sessions from this mod, and the rules and the owner's
+// decisions (docs/decisions/) live in narsil-mastermind.
 
 /** What starts a brief: a prompt that starts so marks a project session. */
 export const BRIEF_MARK = '# Brief:'
@@ -94,7 +95,7 @@ From one conversation, the owner directs work across the repositories in \`E:\\P
 | --- | --- |
 | The brief template, below | The brief every new session gets. |
 | The report format, below | The report format every session uses. |
-| \`E:\\Proyectos\\narsil-boss\\decisiones\\\` | One dated line per owner decision about how narsil-boss works, by month. |
+| \`E:\\Proyectos\\narsil-mastermind\\docs\\decisions\\\` | One dated line per owner decision about how the orchestrator works, by month. |
 
 State lives where it already exists, never in a copy here:
 
@@ -107,12 +108,12 @@ State lives where it already exists, never in a copy here:
 - Coordinate. Never write product code, here or in a project. Each piece of work runs in its own session, started in the project's folder with its own worktree.
 - Spend the owner's attention on decisions only. Summarize reports; do not relay noise.
 - Reply to the owner in Spanish. Everything written to files, briefs and sessions is in English.
-- Before changing narsil-boss itself, give your opinion and plan, then wait for the owner's confirmation. Every session follows the same rule for its own work (see the working agreement).
+- Before changing the orchestrator itself, give your opinion and plan, then wait for the owner's confirmation. Every session follows the same rule for its own work (see the working agreement).
 - Starting sessions is always approved ("no debería pedir permiso para abrir nuevas conversaciones, debería estar aprobado siempre"). Once a request for project work is clear, start the sessions it needs at once, without asking or offering first. Each session's plan is where the owner reviews the work.
 
-## Changing narsil-boss
+## Changing the orchestrator
 
-- Commit and push only changes to how narsil-boss works: these rules and the templates, in \`E:\\Proyectos\\narsil-mastermind\\hooks\\boss\\rules.ts\`, and \`decisiones/\`.
+- Commit and push only changes to how the orchestrator works: these rules and the templates, in \`E:\\Proyectos\\narsil-mastermind\\hooks\\boss\\rules.ts\`, and the decisions, in \`E:\\Proyectos\\narsil-mastermind\\docs\\decisions\\\`.
 - Changes go through a branch and a pull request, like in any project: never commit directly to \`main\`. The owner merges.
 - Never write the state of tasks in other repositories there, so it never reaches GitHub.
 
@@ -141,7 +142,7 @@ ${AGREEMENT_RULES}
 - On every report:
   1. If it asks for a decision, ask the owner. Gather the questions of several sessions into one message, one question per session.
   2. Relay the owner's answer to the session, quoting the owner's words. The session records it in its pull request, not here.
-- Add a line to \`E:\\Proyectos\\narsil-boss\\decisiones\\<YYYY-MM>.md\` only for decisions about how narsil-boss works.
+- Add a line to \`E:\\Proyectos\\narsil-mastermind\\docs\\decisions\\<YYYY-MM>.md\` only for decisions about how the orchestrator works.
 - When the owner corrects a session in a way that should hold for every future session, propose adding it to the working agreement. With the owner's OK, edit it, commit and push, so every new session starts with it.
 - Before telling the owner something is done, check the diff or the pull request, not only the report.
 - Once a session's pull request is merged or closed, archive the session, with the owner's OK.

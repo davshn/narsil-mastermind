@@ -2,7 +2,7 @@
 
 A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates sessions across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
-It is at its ninth step: the hub, the mod, the window, the project facilitator, the orchestrator, the voice input, Gemini's spoken voice and approving by voice work; retiring narsil-boss and narsil-idea comes next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+It is at its tenth and last step: the hub, the mod, the window, the project facilitator, the orchestrator, the voice input, Gemini's spoken voice and approving by voice work, and it replaces narsil-boss and narsil-idea, whose rules, templates and decisions now live here. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
 
 ## Install
 
@@ -16,7 +16,7 @@ In Claude Code, on Windows, with Node.js installed:
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, facilitates projects in `docs/project/`, and orchestrates sessions with narsil-boss's rules. |
+| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, facilitates projects in `docs/project/`, and orchestrates sessions with the orchestrator's rules. |
 | The hub | `hub/server.mjs`, `hub/registry.mjs` | One local server per computer, on `127.0.0.1` only, that the mods report to and the window reads from: sessions, work-map events, and permissions and questions waiting for a reply. |
 | The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, a card for every permission or question waiting for you, and the voice: Windows' recognizer for "Narsil" and "Confirmo", Gemini Live for dictations, Gemini's voice reading answers, reports and warnings aloud, and approving permissions and answering questions by voice. |
 
@@ -83,11 +83,11 @@ Writes to the record take turns, so two at once never overwrite each other.
 
 **The window shows the record.** Opening a project opens the window when it is closed and Electron is installed beside the mod. Otherwise the mod says how to open it.
 
-Until step 10 uninstalls narsil-idea, both mods may offer `/idea` and `project_mode`. When narsil-idea holds `/idea`, use `project_mode`.
+narsil-idea is retired: uninstall it, or both mods offer `/idea` and `project_mode`.
 
 ## The orchestrator
 
-The mod carries narsil-boss's rules: from one conversation you direct work across the repositories in `E:\Proyectos`. That conversation starts project sessions with a brief, reads their reports, relays your decisions, applies the spending brake, pauses and resumes sessions, and sends ideas to Anduril.
+The mod carries the orchestrator's rules, which replace narsil-boss: from one conversation you direct work across the repositories in `E:\Proyectos`. That conversation starts project sessions with a brief, reads their reports, relays your decisions, applies the spending brake, pauses and resumes sessions, and sends ideas to Anduril.
 
 | Command | What it does |
 | --- | --- |
@@ -98,15 +98,15 @@ The mod carries narsil-boss's rules: from one conversation you direct work acros
 
 While the mode is on:
 
-- **The rules.** The system prompt carries narsil-boss's rules word for word, with the brief template and the report format. The rules include the owner's standing decisions:
+- **The rules.** The system prompt carries the rules word for word, with the brief template and the report format. The rules include the owner's standing decisions:
   - sessions start without asking;
   - the gentle-ai review is always approved;
   - nothing is pushed, opened as a pull request or merged without you.
 - **`plan_usage`.** This tool says how much of each plan limit is used, when it resets, and whether the spending brake applies (any limit at 80 %).
 
-A session whose first prompt is a brief (it starts with `# Brief:`) is a project session. The mod puts the working agreement and the report format in its system prompt, so the rules stay in one place: `hooks/boss/rules.ts`. The owner's decisions about how the orchestrator works stay in narsil-boss's `decisiones/` until step 10 moves them.
+A session whose first prompt is a brief (it starts with `# Brief:`) is a project session. The mod puts the working agreement and the report format in its system prompt, so the rules stay in one place: `hooks/boss/rules.ts`. The owner's decisions about how the orchestrator works are in `docs/decisions/`, one file per month, moved from narsil-boss.
 
-The engine has no call to start a session, so the orchestrator starts them with the app's own tools, as narsil-boss does.
+The engine has no call to start a session, so the orchestrator starts them with the app's own tools.
 
 ## The hub
 
