@@ -27,7 +27,7 @@ Assumptions:
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3 | inline | done (RED 5 fail; GREEN window 129) | see L4 |
-| T2 | S1, S2, S3 | inline | pending | |
+| T2 | S1, S2, S3 | inline | done (RED module missing; GREEN window 143) | see L5 |
 | T3 | S1, S3 | inline | pending | |
 | T4 | S1, S3 | inline | pending | |
 
@@ -53,3 +53,10 @@ Route evidence: T2 needs T1, and T3 needs both, so there are no parallel writers
   - The controller's `confirm` carries `confidence` (`High`, `Medium`, `Low` or `Rejected`; anything else is `Low`).
   - RED: 5 fail (the step-7 confirm test was rewritten for the new shape). GREEN: window 129. A test fix: "Uno. Dos." is one piece at 12 characters, so the test reads three sentences.
   - Risk: none by itself (reading order and a field passed on); the guard is T2's.
+- **L5** T2: `app/renderer/approve.js`.
+  - Readings: `permissionSpeech` (who, tool and detail, "¿Lo apruebas?"; over 400 characters it says it is long, and is not whole) and `questionSpeech` (the question, its numbered options, "Dicta tu respuesta."). Neither says "Confirmo" or "Narsil".
+  - `answerFrom` takes number words, ordinals or digits, or labels without what is in brackets. A single choice names exactly one option; everything else is the written answer.
+  - `createApprover` handles `asks`, `confirm` and `dictation`; `approvalNote` gives the card's line.
+  - Tests replay loose fragments. None of these approves anything: "Confirmo" while reading, under 1 s after, Low, Rejected or without a confidence, with no ask, after the 30 s, after a click, twice, or before a question's answer. Each of these leaves it to the card: muted, failed, stopped or too long readings, too little time, several questions, a refused reply.
+  - RED: module missing. GREEN: window 143. Two test fixes: `heard(undefined)` took the default `'High'`, and the too-late question needed an earlier `openedAt`.
+  - Risk: item 2 (a permission approved without a click). Its own commit; the feature's verifier.

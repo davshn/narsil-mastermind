@@ -1,0 +1,226 @@
+// Approving by voice: the window reads a waiting permission aloud and «Confirmo»
+// approves it; it reads a question with its options, a dictation answers it,
+// the answer is read back, and «Confirmo» sends it. What is not read whole is
+// never approved by voice, and «Confirmo» counts only for the ask just read,
+// after its reading, while the session still waits, and when the recognizer is
+// sure of it: anything else is background. Denying is left to the card, or to
+// the 30 seconds running out.
+import { ALLOW, ASK_WAIT_MS, answersFrom, questionsOf } from './asks.js'
+
+/** After a reading ends, a «Confirmo» this soon is its echo through the speakers, not you. */
+export const CONFIRM_GRACE_MS = 1_000
+/** The longest permission detail read aloud; a longer one is approved on its card. */
+export const SUMMARY_MAX = 400
+/** Least time left to read a permission and hear «Confirmo», and to read, dictate, read back and confirm. */
+export const PERMISSION_MIN_MS = 8_000
+export const QUESTION_MIN_MS = 15_000
+/** How sure the recognizer must be of «Confirmo». */
+const SURE = new Set(['High', 'Medium'])
+
+const NUMBERS = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis']
+const NUMBER_WORDS = new Map(
+  [
+    ['uno', 'una', 'primero', 'primera', 'primer', '1'],
+    ['dos', 'segundo', 'segunda', '2'],
+    ['tres', 'tercero', 'tercera', 'tercer', '3'],
+    ['cuatro', 'cuarto', 'cuarta', '4'],
+    ['cinco', 'quinto', 'quinta', '5'],
+    ['seis', 'sexto', 'sexta', '6'],
+  ].flatMap((words, index) => words.map(word => [word, index])),
+)
+// Words around a number that do not change which option it names.
+const FILLERS = new Set(['la', 'el', 'lo', 'las', 'los', 'opcion', 'numero', 'y', 'e', 'de', 'con', 'quiero', 'elijo', 'me', 'quedo'])
+
+/** Lowercase, without accents or punctuation, single spaces. */
+const plain = text =>
+  text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+const oneLine = text => String(text ?? '').replace(/`/g, '').replace(/\s+/g, ' ').trim()
+const sentence = text => (/[.!?…:;]$/.test(text) ? text : `${text}.`)
+const msLeft = (ask, now) => (typeof ask.openedAt === 'number' ? ask.openedAt + ASK_WAIT_MS - now : 0)
+
+/** What is read for a permission, and whether it holds the whole of what is approved. */
+export function permissionSpeech(name, ask) {
+  const tool = oneLine(ask.tool) || 'una herramienta'
+  const summary = oneLine(ask.summary)
+  if (summary.length > SUMMARY_MAX) return { text: `${name} pide permiso para ${tool}. Es largo para leerlo: míralo en su tarjeta.`, isWhole: false }
+  return { text: summary ? `${name} pide permiso para ${tool}: ${sentence(summary)} ¿Lo apruebas?` : `${name} pide permiso para ${tool}. ¿Lo apruebas?`, isWhole: true }
+}
+
+/** What is read for a question: its text and its options, numbered as you can answer them. */
+export function questionSpeech(name, question) {
+  const options = question.options.map((option, i) => `${NUMBERS[i] ?? i + 1}: ${sentence(oneLine(option.label))}`)
+  const several = question.multiSelect ? ' Puedes elegir varias.' : ''
+  return `${name} pregunta: ${sentence(oneLine(question.question))} ${options.join(' ')}${several} Dicta tu respuesta.`
+}
+
+/**
+ * The options a dictated answer names, by number ("la dos", "segunda", "3") or by label (without what is in
+ * brackets, such as "(Recomendado)"), as `{ chosen, other }` for `answersFrom`. A single choice must name
+ * exactly one; whatever names none, or too many, is the written answer.
+ */
+export function answerFrom(question, text) {
+  const said = plain(text)
+  const written = { chosen: [], other: text.trim() }
+  const words = said.split(' ').filter(word => word && !FILLERS.has(word))
+  const labels = question.options.map(option => option.label)
+  let picked
+  if (words.length > 0 && words.every(word => NUMBER_WORDS.has(word))) {
+    const indexes = [...new Set(words.map(word => NUMBER_WORDS.get(word)))]
+    if (indexes.some(i => i >= labels.length)) return written
+    picked = indexes.sort((a, b) => a - b)
+  } else {
+    const names = labels.map(label => plain(label.replace(/\([^)]*\)/g, ' ')))
+    picked = names.flatMap((name, i) => (name && ` ${said} `.includes(` ${name} `) ? [i] : []))
+    // "Sí, push y PR" also holds "Sí": the longest label that holds the others is the one named.
+    if (!question.multiSelect && picked.length > 1) {
+      const longest = picked.reduce((a, b) => (names[b].length > names[a].length ? b : a))
+      picked = picked.every(i => ` ${names[longest]} `.includes(` ${names[i]} `)) ? [longest] : []
+    }
+  }
+  if (picked.length === 0 || (!question.multiSelect && picked.length !== 1)) return written
+  return { chosen: picked.map(i => labels[i]), other: '' }
+}
+
+const CARD_NOTES = {
+  muted: 'La voz está silenciada: respóndelo aquí.',
+  long: 'Es largo para leerlo: respóndelo aquí.',
+  time: 'Sin tiempo para leerlo: respóndelo aquí.',
+  several: 'Por voz va una pregunta a la vez: respóndelas aquí.',
+  failed: 'No se pudo leer en voz alta: respóndelo aquí.',
+  refused: 'No se pudo enviar: respóndelo aquí.',
+}
+
+/** The line on the card the voice is on, for a step of `onStep`; undefined for none. */
+export function approvalNote(step, detail) {
+  switch (step) {
+    case 'reading':
+      return 'Leyendo en voz alta…'
+    case 'confirm':
+      return detail === undefined ? 'Di «Confirmo» para aprobarlo.' : `Respondo: ${detail}. Di «Confirmo» para enviarlo.`
+    case 'answer':
+      return 'Di «Narsil» y dicta tu respuesta.'
+    case 'sending':
+      return 'Enviando…'
+    case 'card':
+      return CARD_NOTES[detail] ?? 'Respóndelo aquí.'
+    default:
+      return undefined
+  }
+}
+
+/**
+ * The voice's approvals, one ask at a time, oldest first.
+ * - speak(text) reads ahead of anything else and resolves 'done', 'failed', 'stopped' or 'muted';
+ * - reply(askId, answer) resolves whether the hub took it;
+ * - onStep(askId, step, detail) follows the ask the voice is on: 'reading', 'confirm' (detail: the answer
+ *   read back), 'answer', 'sending', 'sent', 'card' (detail: why), or undefined when it left.
+ * Feed it the pending asks (asks), each «Confirmo» heard (confirm) and each dictation (dictation, which says
+ * whether it answered a question).
+ */
+export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = () => {} }) {
+  const seen = new Set()
+  // { ask, question?, phase: 'reading' | 'confirm' | 'answer' | 'sending', answer?, readEndedAt? }
+  let current
+
+  const leave = (on, step, detail) => {
+    if (current === on) current = undefined
+    onStep(on.ask.id, step, detail)
+  }
+
+  // Reads text for the ask the voice is on; then() runs only if it is still on it.
+  function read(on, text, then) {
+    on.phase = 'reading'
+    onStep(on.ask.id, 'reading', undefined)
+    void Promise.resolve(speak(text))
+      .catch(() => 'failed')
+      .then(result => {
+        if (current === on) then(result)
+      })
+  }
+
+  // After a whole reading, the ask waits for «Confirmo».
+  function arm(on, detail) {
+    on.phase = 'confirm'
+    on.readEndedAt = now()
+    onStep(on.ask.id, 'confirm', detail)
+  }
+
+  function startPermission(ask) {
+    if (msLeft(ask, now()) < PERMISSION_MIN_MS) return void onStep(ask.id, 'card', 'time')
+    const on = { ask, answer: ALLOW }
+    current = on
+    const { text, isWhole } = permissionSpeech(nameOf(ask.sessionId), ask)
+    read(on, text, result => (result === 'done' && isWhole ? arm(on) : leave(on, 'card', isWhole ? result : 'long')))
+  }
+
+  function startQuestion(ask) {
+    if (msLeft(ask, now()) < QUESTION_MIN_MS) return void onStep(ask.id, 'card', 'time')
+    const questions = questionsOf(ask)
+    const on = { ask, question: questions[0] }
+    current = on
+    if (questions.length !== 1) {
+      const name = nameOf(ask.sessionId)
+      const text = questions.length === 0 ? `${name} pregunta algo que se responde en Claude.` : `${name} tiene ${questions.length} preguntas: respóndelas en su tarjeta.`
+      return read(on, text, () => leave(on, 'card', 'several'))
+    }
+    // A dictation started while it read (and cut it short) answers it too.
+    read(on, questionSpeech(nameOf(ask.sessionId), on.question), result => {
+      if (result !== 'done' && result !== 'stopped') return leave(on, 'card', result)
+      on.phase = 'answer'
+      onStep(ask.id, 'answer', undefined)
+    })
+  }
+
+  return {
+    /** The asks now pending, from the hub. */
+    asks(list) {
+      const ids = new Set(list.map(ask => ask.id))
+      // Answered on its card, or the session stopped waiting.
+      if (current && !ids.has(current.ask.id)) leave(current, undefined, undefined)
+      for (const ask of [...list].sort((a, b) => (a.openedAt ?? 0) - (b.openedAt ?? 0))) {
+        if (current) return
+        if (seen.has(ask.id)) continue
+        seen.add(ask.id)
+        if (ask.kind === 'permission') startPermission(ask)
+        else startQuestion(ask)
+      }
+    },
+    /** A «Confirmo» heard; true when it sent the ask's answer. */
+    confirm(event) {
+      const on = current
+      if (!on || on.phase !== 'confirm' || !SURE.has(event?.confidence)) return false
+      const at = now()
+      if (at < on.readEndedAt + CONFIRM_GRACE_MS || msLeft(on.ask, at) <= 0) return false
+      on.phase = 'sending'
+      onStep(on.ask.id, 'sending', undefined)
+      void Promise.resolve(reply(on.ask.id, on.answer))
+        .catch(() => false)
+        .then(isTaken => {
+          if (isTaken) leave(on, 'sent', undefined)
+          else leave(on, 'card', 'refused')
+          void Promise.resolve(speak(isTaken ? (on.question ? 'Enviado.' : 'Aprobado.') : 'No se pudo enviar.')).catch(() => {})
+        })
+      return true
+    },
+    /** A dictation's text; true when it answered the question waiting for it (it then is not sent elsewhere). */
+    dictation(text) {
+      const on = current
+      if (!on?.question || (on.phase !== 'answer' && on.phase !== 'confirm') || msLeft(on.ask, now()) <= 0) return false
+      const pick = answerFrom(on.question, text)
+      const picks = Object.create(null)
+      picks[on.question.question] = pick
+      const answers = answersFrom([on.question], picks)
+      if (answers === undefined) return false
+      on.answer = { answers }
+      const said = pick.chosen.length > 0 ? pick.chosen.join(' y ') : pick.other
+      read(on, `Respondo: ${sentence(said)} ¿Lo envío?`, result => (result === 'done' ? arm(on, said) : leave(on, 'card', result)))
+      return true
+    },
+  }
+}
