@@ -20,6 +20,8 @@ const FROM = new Set(['core', 'agents', 'inbound'])
 const MARKS = new Set(['switch', 'done'])
 
 export const emptyBoard = () => ({ entries: [], counts: {} })
+/** The board of a session with no events yet: one shared value, so an idle map is not redrawn. */
+const NONE = Object.freeze(emptyBoard())
 
 const isBackground = e => e.status === 'run' && e.task !== undefined
 const isFault = status => status === 'err' || status === 'block'
@@ -142,7 +144,7 @@ export function createBoards() {
       }
     },
     of(sessionId) {
-      return boards.get(sessionId) ?? emptyBoard()
+      return boards.get(sessionId) ?? NONE
     },
     /** A hub that started over numbers its events from 1 again: so must the window. */
     restart() {

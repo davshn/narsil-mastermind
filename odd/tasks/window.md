@@ -21,7 +21,7 @@ Assumptions: the panels Brief, Files, Ideas, Plan, Next steps, Warnings and Conc
 | T2 | S4, S6 | inline | done (RED 10 fail against the previous mod, GREEN 42 pass, tsc clean) | see L6 |
 | T3 | S3, S5 | inline | done (RED: modules missing; GREEN 10 pass; Electron smoke screenshot) | see L7 |
 | T4 | S1, S2, S4 | inline | done (RED: modules missing; GREEN 12 pass, 22 in the window suite) | see L8 |
-| T5 | S1, S2, S6 | inline | pending | |
+| T5 | S1, S2, S6 | inline | done (RED: view module missing; GREEN 26 in the window suite; seeded screenshot) | see L9 |
 | T6 | S3 | inline | pending | |
 | T7 | S1 | inline | pending | |
 
@@ -55,4 +55,5 @@ Route evidence: the units depend on each other in order (hub contract, then the 
   - **Checks.** 10 tests pass (6 against a real hub). A smoke screenshot against a scratch hub showed "Sesiones: 0".
   - Risk: item 2 (the page's way to permission replies); the verifier covers it with T6.
 - **L8** T4: `app/renderer/map/` holds narsil-check's `draw.ts`, `stations.ts` and `words.ts` compiled to JavaScript (tsc, comments and lot-map headers kept), `model.js` (`shortModel` alone, so the renderer carries none of the classification), `narsil.js` and `board.js`. Narsil's eight pictures are files in `app/renderer/narsil/` instead of data URIs, so a drawing stays far under `SVG_LIMIT`. `board.js` applies the mod's operations as narsil-check's board does (caps 80, 16 and 12, a 1 h expiry), timed by each event's `at`, and drops what makes no sense (an unknown station or status, a repeated id); `createBoards` keeps one board per session from the hub's events and starts over when the hub does. `app/package.json` is `type: module` so the tests import the page's modules; `main.cjs` sets `nativeTheme.themeSource = 'dark'`. Risk: none (a pure reducer and a drawing, no input reaches the engine).
-- Next: T5.
+- **L9** T5: the page (`index.html`, `styles.css`, `app.js`) lays out the concept: Files, Ideas and Concepto on the left; Brief, the map and the chat in the middle; Plan, Warnings and Next steps on the right; panels with cut corners and a glowing cyan to violet edge, Warnings in amber. Every second it reads the sessions, the new events, and the shown session's chat; it follows the hub's first session (the hub sorts by need) unless the person picks one in the selector. The map is redrawn at most every 400 ms when its board changes, and every 10 s anyway. The chat is drawn with `textContent`; the box queues a prompt through `prompt`; the microphone is disabled ("Voz: paso 7"). After the hub has been unreachable the boards start over, since a new hub numbers its events from 1. `view.js` holds the choices that need no DOM (which session, its label, whether the chat changed), with tests; a test pins that nothing a session sends becomes markup in the drawing (labels reach only `aria-label`; the model goes through `escapeXml`). A screenshot against a seeded scratch hub matches the concept's layout. Risk: none (the page only reads, and writes prompts through T3's checked call).
+- Next: T6.

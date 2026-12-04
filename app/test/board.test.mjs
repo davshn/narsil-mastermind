@@ -151,3 +151,10 @@ test('the map draws Narsil from her files, awake while work runs', () => {
   assert.match(svg, /narsil\/animada-trabajando-oscuro\.webp/)
   assert.ok(!svg.includes('data:image'))
 })
+
+test('nothing a session sends becomes markup in the drawing', () => {
+  const b = run([{ kind: 'begin', id: 'a', station: 'model', label: '<img src=x onerror=alert(1)>', model: '<script>x</script>', step: 1 }])
+  const svg = drawMap(b, 2000, narsilFor(b))
+  assert.ok(!svg.includes('<img'))
+  assert.ok(!svg.includes('<script'))
+})

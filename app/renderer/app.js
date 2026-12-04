@@ -1,4 +1,134 @@
-// The page: for now, whether the hub answers and how many sessions it knows.
-const status = document.getElementById('status')
-const sessions = await window.mastermind.sessions()
-status.textContent = sessions === null ? 'El hub no responde' : `Sesiones: ${sessions.length}`
+// The page: reads the hub through the preload's six calls, follows a session,
+// draws its mind map and its chat, and queues what the person writes.
+import { createBoards } from './map/board.js'
+import { describeMap, drawMap } from './map/draw.js'
+import { narsilFor } from './map/narsil.js'
+import { AUTO, chatChanged, pickSession, sessionLabel } from './view.js'
+
+const api = window.mastermind
+const POLL_MS = 1000
+/** The map is redrawn at most this often, as in narsil-check: each redraw replaces the whole SVG. */
+const REDRAW_MS = 400
+/** Even with nothing new, a redraw now and then drops what has faded out. */
+const REFRESH_MS = 10_000
+
+const $ = id => document.getElementById(id)
+const picker = $('session')
+const hub = $('hub')
+const map = $('map')
+const log = $('chat-log')
+const form = $('chat-form')
+const input = $('chat-input')
+const note = $('chat-note')
+
+const boards = createBoards()
+let chosen = AUTO
+let current
+let isHubDown = false
+/** The chat as drawn; undefined until the first draw for the session shown. */
+let drawnChat
+let drawnBoard
+let drawnAt = 0
+
+function showHub(isUp, count = 0) {
+  hub.classList.toggle('down', !isUp)
+  hub.textContent = isUp ? `Hub conectado · ${count} ${count === 1 ? 'sesión' : 'sesiones'}` : 'El hub no responde'
+}
+
+function showSessions(sessions) {
+  const options = [new Option('Seguir la que más te necesita', AUTO), ...sessions.map(s => new Option(sessionLabel(s), s.sessionId))]
+  const same = picker.options.length === options.length && options.every((o, i) => picker.options[i].value === o.value && picker.options[i].text === o.text)
+  if (!same) picker.replaceChildren(...options)
+  picker.value = sessions.some(s => s.sessionId === chosen) ? chosen : AUTO
+}
+
+function showChat(entries) {
+  if (drawnChat !== undefined && !chatChanged(drawnChat, entries)) return
+  drawnChat = entries
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40
+  const items = entries.map(m => {
+    const li = document.createElement('li')
+    li.className = m.from === 'you' ? 'you' : 'claude'
+    li.textContent = m.text
+    return li
+  })
+  if (items.length === 0) {
+    const li = document.createElement('li')
+    li.className = 'empty-chat'
+    li.textContent = current === undefined ? 'Sin sesiones: abre Claude Code con el mod.' : 'Sin mensajes en esta sesión todavía.'
+    items.push(li)
+  }
+  log.replaceChildren(...items)
+  if (atBottom) log.scrollTop = log.scrollHeight
+}
+
+function drawBoard(force = false) {
+  const board = boards.of(current?.sessionId ?? '')
+  const now = Date.now()
+  const isStale = now - drawnAt >= REFRESH_MS
+  if (!force && board === drawnBoard && !isStale) return
+  if (now - drawnAt < REDRAW_MS && !force) return
+  drawnBoard = board
+  drawnAt = now
+  // The drawing is narsil-check's own SVG: its labels are escaped as XML, its pictures are files beside the page.
+  map.innerHTML = drawMap(board, now, narsilFor(board))
+  map.setAttribute('aria-label', describeMap(board))
+}
+
+async function tick() {
+  const sessions = await api.sessions()
+  if (sessions === null) {
+    isHubDown = true
+    showHub(false)
+    return
+  }
+  // A hub that came back may be a new one, numbering its events from 1 again.
+  if (isHubDown) boards.restart()
+  isHubDown = false
+  showHub(true, sessions.length)
+  showSessions(sessions)
+
+  const events = await api.events(boards.since)
+  if (events !== null) boards.take(events)
+
+  const before = current?.sessionId
+  current = pickSession(sessions, chosen)
+  if (current?.sessionId !== before) drawnChat = undefined
+  const chat = current === undefined ? [] : await api.chat(current.sessionId)
+  if (chat !== null) showChat(chat)
+  drawBoard(current?.sessionId !== before)
+}
+
+async function loop() {
+  try {
+    await tick()
+  } catch {
+    showHub(false)
+  }
+  setTimeout(loop, POLL_MS)
+}
+
+picker.addEventListener('change', () => {
+  chosen = picker.value
+  void tick()
+})
+
+form.addEventListener('submit', async event => {
+  event.preventDefault()
+  const text = input.value.trim()
+  if (text === '') return
+  if (current === undefined) {
+    note.textContent = 'No hay sesión a la que enviarlo.'
+    return
+  }
+  const isQueued = await api.prompt(current.sessionId, text)
+  if (isQueued) {
+    input.value = ''
+    note.textContent = `Enviado a ${sessionLabel(current).split(' · ')[0]}.`
+  } else {
+    note.textContent = 'No se pudo enviar: el hub no lo aceptó.'
+  }
+})
+
+setInterval(() => drawBoard(), REDRAW_MS)
+void loop()
