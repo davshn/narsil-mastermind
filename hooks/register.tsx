@@ -1,4 +1,136 @@
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
+import { permissionSummary, toolLabel } from './label'
+
+type Status = 'error' | 'waiting' | 'working' | 'done' | 'idle'
+type Decision = { decision: { behavior: 'allow' } | { behavior: 'deny'; message: string } }
+
+const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
+const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
+const BEAT_MS = 5000
+// How long a permission or a question waits for your voice before the native prompt.
+const VOICE_WAIT_MS = 30_000
+
+// This session as the hub knows it, set at session.start. The module's own
+// variables start over on a hot reload, and session.start runs again then.
+let sessionId = ''
+let cwd = ''
+// What the last turn came to; shown while no turn runs.
+let outcome: Status = 'idle'
+let isTurnRunning = false
+// Permissions and questions this session is waiting on, by voice or click.
+let openAsks = 0
+// True while dictated prompts taken from the hub are being submitted.
+let isSubmitting = false
+
+function status(): Status {
+  if (openAsks > 0) return 'waiting'
+  return isTurnRunning ? 'working' : outcome
+}
+
+async function report($: EngineInterface): Promise<void> {
+  if (!sessionId) return
+  const title = cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
+  const body = { sessionId, cwd, title, status: status() }
+  const sent = await hubFetch($, '/sessions', { method: 'POST', body })
+  if (sent.ok) return
+  // The hub went away (idle, closed, a restart): start it and say it again.
+  if (await ensureHub($)) await hubFetch($, '/sessions', { method: 'POST', body })
+}
+
+function parse(text: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(text)
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function isWindowOpen($: EngineInterface): Promise<boolean> {
+  const reply = await hubFetch($, '/window')
+  return reply.ok && parse(reply.text)?.open === true
+}
+
+// Rule "Si la 1": with the window open, an ask waits up to VOICE_WAIT_MS for
+// your voice; read turns the hub's reply into the hook's answer. Anything else
+// (no window, hub down, no reply in time, a reply read refuses) is undefined,
+// and the caller shows the native prompt. The ask is withdrawn either way.
+async function askByVoice<T>(
+  $: EngineInterface,
+  body: Record<string, unknown>,
+  read: (reply: Record<string, unknown>) => T | undefined,
+): Promise<T | undefined> {
+  if (!sessionId || !(await isWindowOpen($))) return undefined
+  const opened = await hubFetch($, '/asks', { method: 'POST', body: { sessionId, ...body } })
+  const id = opened.ok ? parse(opened.text)?.id : undefined
+  if (typeof id !== 'string' || !ASK_ID.test(id)) return undefined
+  openAsks++
+  void report($).catch(() => undefined)
+  try {
+    const waited = await hubFetch($, `/asks/${id}?wait=${VOICE_WAIT_MS}`, { timeoutMs: VOICE_WAIT_MS + 5000 })
+    const state = waited.ok ? parse(waited.text) : undefined
+    const reply = state?.status === 'answered' ? state.reply : undefined
+    return reply && typeof reply === 'object' ? read(reply as Record<string, unknown>) : undefined
+  } finally {
+    // Never below 0: a session.start between open and close sets it to 0.
+    openAsks = Math.max(0, openAsks - 1)
+    void hubFetch($, `/asks/${id}`, { method: 'DELETE' })
+    void report($).catch(() => undefined)
+  }
+}
+
+// Only a literal allow or deny decides; anything else leaves it to the native prompt.
+function permissionDecision(reply: Record<string, unknown>): Decision | undefined {
+  if (reply.decision === 'allow') return { decision: { behavior: 'allow' } }
+  if (reply.decision !== 'deny') return undefined
+  const reason = typeof reply.reason === 'string' && reply.reason.trim() ? reply.reason.trim() : 'Denied by voice in Narsil Mastermind.'
+  return { decision: { behavior: 'deny', message: reason } }
+}
+
+// A spoken answer stands only when it answers every question asked, each with
+// text, and nothing else; AskUserQuestion keys answers by the question's text.
+function questionAnswers(questions: readonly { question: string }[]) {
+  return (reply: Record<string, unknown>): Record<string, string> | undefined => {
+    const answers = reply.answers
+    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return undefined
+    const asked = new Set(questions.map(q => q.question))
+    const given = Object.entries(answers as Record<string, unknown>)
+    if (given.length !== asked.size) return undefined
+    for (const [question, answer] of given) {
+      if (!asked.has(question) || typeof answer !== 'string' || !answer.trim()) return undefined
+    }
+    return Object.fromEntries(given) as Record<string, string>
+  }
+}
+
+// Dictated prompts: taken from the hub only while the session is idle, so they
+// stay queued there through a turn, and submitted in order as your own words.
+async function submitDictated($: EngineInterface): Promise<void> {
+  if (!sessionId || isTurnRunning || isSubmitting) return
+  isSubmitting = true
+  try {
+    const reply = await hubFetch($, `/sessions/${sessionId}/prompts`)
+    const queued: unknown = reply.ok ? JSON.parse(reply.text) : []
+    if (!Array.isArray(queued)) return
+    for (const entry of queued) {
+      const text = entry && typeof entry === 'object' ? (entry as { text?: unknown }).text : undefined
+      if (typeof text === 'string' && text.trim()) await $.prompt.submit({ text, asUser: true })
+    }
+  } finally {
+    isSubmitting = false
+  }
+}
+
+async function beat($: EngineInterface): Promise<void> {
+  await report($).catch(() => undefined)
+  await submitDictated($).catch(() => undefined)
+}
+
+async function hostSessionId($: EngineInterface): Promise<string> {
+  const host = (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID').catch(() => undefined)) ?? ''
+  return SESSION_ID.test(host) ? host : ''
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -6,10 +138,67 @@ export const register: Register = on => {
       name: 'mastermind',
       description: 'Narsil Mastermind: voice, sessions and projects from one window',
     })
+    sessionId = await hostSessionId($)
+    cwd = e.cwd
+    outcome = 'idle'
+    isTurnRunning = false
+    openAsks = 0
+    isSubmitting = false
+    // Off the start, so a hub that has to be started does not hold the session up.
+    $.clock.after(0, () => report($).catch(() => undefined))
+    $.clock.every(BEAT_MS, () => beat($))
     return next(e)
   })
 
-  on('command.run', { command: 'mastermind' }, async () => {
-    return { text: 'Narsil Mastermind is loaded. The hub and the window are not built yet.' }
+  on('turn.start', async ($, e, next) => {
+    isTurnRunning = true
+    void report($).catch(() => undefined)
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    // A subagent's turn ends inside the session's own.
+    if (e.agentId !== undefined) return next(e)
+    isTurnRunning = false
+    outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
+    void report($).catch(() => undefined)
+    return next(e)
+  })
+
+  // Every call, the subagents' too, as one work-map event. Sent without
+  // waiting: the map never holds a tool up, and a hub that is down misses it.
+  on('tool.call', async ($, e, next) => {
+    if (sessionId) {
+      const body = { kind: 'tool', tool: e.tool, label: toolLabel(e as Readonly<Record<string, unknown>>) }
+      void hubFetch($, `/sessions/${sessionId}/events`, { method: 'POST', body })
+    }
+    // Questions follow the same rule as permissions; an answer here is the
+    // tool's result, and the engine's dialog never opens.
+    if (e.tool === 'AskUserQuestion') {
+      const questions = e.questions
+      const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions)).catch(() => undefined)
+      if (answers) return { result: { questions, answers } }
+    }
+    return next(e)
+  })
+
+  // Fires once the engine is about to ask you (rules and mode already applied).
+  // Any failure falls through to the native prompt, never to an allow.
+  // AskUserQuestion's own permission stays native: its answers are asked at
+  // tool.call, and a spoken allow here would approve it with none.
+  on('classic.PermissionRequest', async ($, e, next) => {
+    const summary = permissionSummary(e.tool_name, e.tool_input)
+    if (summary === undefined || e.tool_name === 'AskUserQuestion') return next(e)
+    const voice = await askByVoice($, { kind: 'permission', tool: e.tool_name, summary }, permissionDecision).catch(() => undefined)
+    return voice ?? next(e)
+  })
+
+  on('command.run', { command: 'mastermind' }, async $ => {
+    const isUp = await isHubUp($)
+    return {
+      text: isUp
+        ? `Narsil Mastermind: the hub is up at 127.0.0.1:${HUB_PORT}.`
+        : 'Narsil Mastermind: the hub is down; it starts again at the next beat.',
+    }
   })
 }

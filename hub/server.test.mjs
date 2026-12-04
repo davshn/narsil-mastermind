@@ -279,6 +279,34 @@ test('a withdrawn ask is gone and wakes its readers', async t => {
   assert.deepEqual((await call(port, 'GET', '/asks')).json, [])
 })
 
+test('the window is open while it beats, and closed once its beats stop', async t => {
+  const { port } = await startHub(t, { MASTERMIND_WINDOW_MS: '300' })
+  assert.deepEqual((await call(port, 'GET', '/window')).json, { open: false })
+  assert.equal((await call(port, 'POST', '/window')).status, 204)
+  assert.deepEqual((await call(port, 'GET', '/window')).json, { open: true })
+  await new Promise(resolve => setTimeout(resolve, 450))
+  assert.deepEqual((await call(port, 'GET', '/window')).json, { open: false })
+})
+
+test('dictated prompts wait in their session queue until the mod takes them', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'run the tests' } })).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'then open the PR' } })).status, 204)
+
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json, [{ text: 'run the tests' }, { text: 'then open the PR' }])
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json, [])
+})
+
+test('a prompt needs text and a session the hub knows', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: '  ' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/prompts', { body: { text: 'hi' } })).status, 404)
+  assert.equal((await call(port, 'POST', '/sessions/%E0/prompts', { body: { text: 'hi' } })).status, 400)
+  assert.equal((await call(port, 'GET', '/sessions/local_zz/prompts')).status, 404)
+})
+
 test('the hub quits when nobody talks to it for its idle time', async t => {
   const { child } = await startHub(t, { MASTERMIND_IDLE_MS: '300' })
   const code = await exited(child)
