@@ -24,11 +24,14 @@ function button(text, className, onClick) {
 export function createCards(container, { reply, nameOf }) {
   const shown = new Map()
 
+  // The header, with the seconds left, and under it the line where the voice says what it is doing.
   function head(ask, kind) {
     const header = el('header', 'card-head')
     const left = el('span', 'left')
     header.append(el('span', 'tag', kind), el('span', 'who', nameOf(ask.sessionId)), left)
-    return { header, left }
+    const voice = el('p', 'card-voice', '')
+    voice.setAttribute('aria-live', 'polite')
+    return { header, left, voice }
   }
 
   /** Sends once: the buttons stay off unless the hub refuses, when the card says so. */
@@ -54,23 +57,23 @@ export function createCards(container, { reply, nameOf }) {
 
   function permissionCard(ask) {
     const node = el('section', 'card permission')
-    const { header, left } = head(ask, 'Permiso')
+    const { header, left, voice } = head(ask, 'Permiso')
     node.setAttribute('aria-label', `Permiso para ${ask.tool}`)
     const summary = el('pre', 'summary', ask.summary || '(sin detalle)')
     const allow = button('Permitir', 'primary', () => send(ALLOW))
     const deny = button('Denegar', 'secondary', () => send(DENY))
     const actions = el('div', 'actions')
     actions.append(allow, deny)
-    node.append(header, el('p', 'tool', ask.tool), summary, actions)
-    const card = { node, left, setEnabled: on => [allow, deny].forEach(b => (b.disabled = !on)) }
+    node.append(header, voice, el('p', 'tool', ask.tool), summary, actions)
+    const card = { node, left, voice, setEnabled: on => [allow, deny].forEach(b => (b.disabled = !on)) }
     const send = sender(ask, card)
     return card
   }
 
   function questionCard(ask) {
     const node = el('section', 'card question')
-    const { header, left } = head(ask, 'Pregunta')
-    node.append(header)
+    const { header, left, voice } = head(ask, 'Pregunta')
+    node.append(header, voice)
     const questions = questionsOf(ask)
     // Keyed by question text, so no prototype a text like `__proto__` could reach.
     const picks = Object.create(null)
@@ -126,6 +129,7 @@ export function createCards(container, { reply, nameOf }) {
     const card = {
       node,
       left,
+      voice,
       setEnabled: on => {
         inputs.forEach(x => (x.disabled = !on))
         if (on) refresh()
@@ -165,5 +169,11 @@ export function createCards(container, { reply, nameOf }) {
     }
   }
 
-  return { show }
+  /** The voice's line on an ask's card: what it reads or waits for; undefined clears it. */
+  function note(askId, text) {
+    const card = shown.get(askId)
+    if (card) card.voice.textContent = text ?? ''
+  }
+
+  return { show, note }
 }

@@ -1,6 +1,7 @@
 // The page: reads the hub through the preload's seven calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
-// person writes or dictates, and reads aloud what is new.
+// person writes or dictates, reads aloud what is new, and approves by voice.
+import { approvalNote, createApprover, spellWake } from './approve.js'
 import { createCards } from './cards.js'
 import { PANELS, createPanels } from './panels.js'
 import { createBoards } from './map/board.js'
@@ -113,6 +114,16 @@ const speaker = createSpeaker({
 })
 speaker.setMuted(localStorage.getItem(MUTED_KEY) === 'true')
 showSpeaker()
+// Approving by voice: a waiting permission or question is read ahead of anything else; «Confirmo» approves
+// what was just read, and a dictation answers the question waiting for it. Its card says what the voice does.
+const approver = createApprover({
+  speak: text => speaker.first(text),
+  reply: (askId, answer) => api.reply(askId, answer),
+  nameOf: sessionId => names.get(sessionId) ?? 'Otra sesión',
+  hold: isHeld => speaker.hold(isHeld),
+  onStep: (askId, step, detail) => cards.note(askId, approvalNote(step, detail)),
+})
+
 speakerButton.addEventListener('click', () => {
   speaker.setMuted(!speaker.isMuted())
   localStorage.setItem(MUTED_KEY, String(speaker.isMuted()))
@@ -178,7 +189,10 @@ async function tick() {
   showSessions(sessions)
   names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
   const asks = await api.asks()
-  if (asks !== null) cards.show(asks)
+  if (asks !== null) {
+    cards.show(asks)
+    approver.asks(asks)
+  }
 
   const events = await api.events(boards.since)
   if (events !== null) boards.take(events)
@@ -188,14 +202,15 @@ async function tick() {
   if (current?.sessionId !== before) drawnChat = undefined
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
-  if (chat !== null && current !== undefined) for (const text of reader.chat(current.sessionId, sessionName(current), chat)) speaker.add(text)
+  if (chat !== null && current !== undefined) for (const text of reader.chat(current.sessionId, sessionName(current), chat)) speaker.add(spellWake(text))
   drawBoard(current?.sessionId !== before)
 
   // null is no news (a record being written, the hub away): the panels keep what they show. The picture
   // already drawn is named so it is not sent again; another session starts without one.
   // Warnings also says what every session needs: the spending brake, what waits on you, CI and branches.
   const alerts = orchestrationWarnings(sessions)
-  for (const line of reader.warnings(alerts)) speaker.add(line)
+  // «Narsil» read aloud would wake a dictation: it is spelled out.
+  for (const line of reader.warnings(alerts)) speaker.add(spellWake(line))
   const isNewSession = current?.sessionId !== projectOf
   const known = isNewSession ? undefined : heldPicture
   const record = current === undefined ? { project: null } : await api.project(current.sessionId, known)
@@ -262,7 +277,9 @@ if (api.voice) {
     if (event.type === 'state') showVoice(event)
     // You speak: the window stops reading.
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
-    if (event.type === 'done') return void sendDictation(event.text)
+    if (event.type === 'confirm') approver.confirm(event)
+    // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
+    if (event.type === 'done') return void (approver.dictation(event.text) || sendDictation(event.text))
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text
   })

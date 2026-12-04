@@ -170,8 +170,8 @@ test('Confirmo is passed on, but not while dictating, and Narsil is ignored whil
   const { voice, opens, published } = context
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.hear({ type: 'heard', word: 'confirm' })
-  assert.deepEqual(published.at(-1), { type: 'confirm' })
+  voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
+  assert.deepEqual(published.at(-1), { type: 'confirm', confidence: 'High', isolated: false })
   voice.hear({ type: 'heard', word: 'wake' })
   opens[0].accept()
   await tick()
@@ -180,6 +180,17 @@ test('Confirmo is passed on, but not while dictating, and Narsil is ignored whil
   voice.hear({ type: 'heard', word: 'wake' })
   assert.equal(published.length, before)
   assert.equal(opens.length, 1)
+})
+
+test('Confirmo carries how sure the recognizer was; anything else it calls Low', () => {
+  const { voice, published } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  for (const confidence of ['High', 'Medium', 'Low', 'Rejected', 'Sure', undefined]) voice.hear({ type: 'heard', word: 'confirm', confidence })
+  assert.deepEqual(
+    published.filter(event => event.type === 'confirm').map(event => event.confidence),
+    ['High', 'Medium', 'Low', 'Rejected', 'Low', 'Low'],
+  )
 })
 
 test('without a key, Narsil says so and nothing leaves the computer', () => {
@@ -235,4 +246,36 @@ test('closing the window stops the ear and drops a dictation', async () => {
   voice.stop()
   assert.equal(ear.stopped, 1)
   assert.equal(opens[0].closed, true)
+})
+
+test('Confirmo is isolated only as a short burst of voice after a silence, as a word said on purpose', () => {
+  const context = setup()
+  const { voice, talk, last } = context
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  const confirmo = () => {
+    voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
+    return last('confirm').isolated
+  }
+  // No voice at all: the recognizer matched what the ear did not hear as speech.
+  for (let i = 0; i < 5; i++) talk(false)
+  assert.equal(confirmo(), false)
+  // A word: about 0.6 s of voice after a silence, heard shortly after.
+  for (let i = 0; i < 3; i++) talk(true)
+  for (let i = 0; i < 2; i++) talk(false)
+  assert.equal(confirmo(), true)
+  // Long ago: the burst ended more than 2.5 s before.
+  for (let i = 0; i < 14; i++) talk(false)
+  assert.equal(confirmo(), false)
+  // Background talk: three seconds of voice.
+  for (let i = 0; i < 15; i++) talk(true)
+  talk(false)
+  assert.equal(confirmo(), false)
+  // A short burst right after other talk, with no silence before it.
+  for (let i = 0; i < 6; i++) talk(false)
+  for (let i = 0; i < 8; i++) talk(true)
+  talk(false)
+  for (let i = 0; i < 3; i++) talk(true)
+  talk(false)
+  assert.equal(confirmo(), false)
 })

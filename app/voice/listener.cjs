@@ -5,13 +5,16 @@
 //
 // Events, through onEvent:
 //   { type: 'ready', language }        the ear listens
-//   { type: 'heard', word }            'wake' (Narsil) or 'confirm' (Confirmo)
+//   { type: 'heard', word, confidence? } 'wake' (Narsil) or 'confirm' (Confirmo), with how sure
+//                                      the recognizer was: High, Medium, Low or Rejected
 //   { type: 'voice', talking }         every ~200 ms: whether you talked
 //   { type: 'audio', data }            while streaming: base64 16 kHz 16-bit mono PCM
 //   { type: 'down' }                   the ear stopped; it is started again
 //   { type: 'unavailable', reason }    'platform', 'no-language', 'language' (the
 //                                      one asked for is not installed) or 'recognizer': no ear
 'use strict'
+
+const CONFIDENCES = new Set(['High', 'Medium', 'Low', 'Rejected'])
 
 const childProcess = require('node:child_process')
 const { join } = require('node:path')
@@ -34,7 +37,8 @@ function toEvent(line) {
     case 'ready':
       return typeof value.language === 'string' && LANGUAGE.test(value.language) ? { type: 'ready', language: value.language } : undefined
     case 'heard':
-      return value.word === 'wake' || value.word === 'confirm' ? { type: 'heard', word: value.word } : undefined
+      if (value.word !== 'wake' && value.word !== 'confirm') return undefined
+      return CONFIDENCES.has(value.confidence) ? { type: 'heard', word: value.word, confidence: value.confidence } : { type: 'heard', word: value.word }
     case 'voice':
       return typeof value.talking === 'boolean' ? { type: 'voice', talking: value.talking } : undefined
     case 'audio':

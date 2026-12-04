@@ -61,8 +61,8 @@ test('starts the script with PowerShell, hidden, and passes its lines on as even
   await tick()
   assert.deepEqual(events, [
     { type: 'ready', language: 'es-MX' },
-    { type: 'heard', word: 'wake' },
-    { type: 'heard', word: 'confirm' },
+    { type: 'heard', word: 'wake', confidence: 'High' },
+    { type: 'heard', word: 'confirm', confidence: 'Medium' },
     { type: 'voice', talking: true },
     { type: 'audio', data: 'AAAA' },
   ])
@@ -75,12 +75,13 @@ test('a line split across chunks arrives whole, and malformed lines are dropped'
   children[0].stdout.write('{"type":"heard","wo')
   children[0].stdout.write('rd":"wake"}\r\nnot json\n')
   children[0].say({ type: 'heard', word: 'something' })
+  children[0].say({ type: 'heard', word: 'confirm', confidence: 'Sure' })
   children[0].say({ type: 'audio', data: 'not base64!' })
   children[0].say({ type: 'voice', talking: 'yes' })
   children[0].say({ type: 'nonsense' })
   children[0].say([1, 2])
   await tick()
-  assert.deepEqual(events, [{ type: 'heard', word: 'wake' }])
+  assert.deepEqual(events, [{ type: 'heard', word: 'wake' }, { type: 'heard', word: 'confirm' }])
   ear.stop()
 })
 

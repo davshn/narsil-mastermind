@@ -10,15 +10,24 @@
 //       dictation: 'idle' | 'connecting' | 'listening' | 'finishing'
 //   { type: 'text', text }      the words so far
 //   { type: 'done', text }      the dictation's text, for the page to send
-//   { type: 'confirm' }         "Confirmo", heard outside a dictation
+//   { type: 'confirm', confidence, isolated }  "Confirmo", heard outside a dictation, with
+//       how sure the recognizer was: 'High' | 'Medium' | 'Low' | 'Rejected'; isolated when
+//       the ear heard it as a word on its own (see isolatedAt), not inside other talk
 //   { type: 'error', reason, message? }
 //       'no-key' | 'no-ear' | 'no-speech' | 'empty' | 'connect' | 'timeout' | 'closed'
 // The ear's ~200 ms voice ticks are the clock: no timers of its own.
 'use strict'
 
 const ERRORS = new Set(['connect', 'timeout', 'closed'])
+const CONFIDENCES = new Set(['High', 'Medium', 'Low', 'Rejected'])
 // Audio kept while Gemini opens: about 10 s of the ear's pieces.
 const QUEUE_MAX = 200
+// A word said on purpose: at most this much voice, after at least this much silence, heard at most this long
+// after it ended (the recognizer's delay). Background talk (a video, people nearby) is longer or unbroken.
+const WORD_MAX_MS = 2_000
+const SILENCE_BEFORE_MS = 600
+const HEARD_WITHIN_MS = 2_500
+const TICK_MS = 200
 
 function createVoice({
   ear,
@@ -34,6 +43,8 @@ function createVoice({
   maxMs = 60_000,
 }) {
   let earState = { ear: 'off' }
+  // The ear's voice ticks of the last few seconds: { at, isTalking }.
+  let ticks = []
   let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming }
 
   const state = () => ({ type: 'state', ...earState, dictation: dictation?.phase ?? 'idle' })
@@ -128,6 +139,22 @@ function createVoice({
     if (!current.hasSpoken && at - current.startedAt >= noSpeechMs) return cancel(current, 'no-speech')
   }
 
+  // Whether a word heard now was a short burst of voice after a silence. A one-tick gap does not split a burst.
+  function isolatedAt(at) {
+    const recent = ticks.filter(tick => at - tick.at <= HEARD_WITHIN_MS + WORD_MAX_MS + SILENCE_BEFORE_MS)
+    let end = recent.length - 1
+    while (end >= 0 && !recent[end].isTalking) end--
+    if (end < 0 || at - recent[end].at > HEARD_WITHIN_MS) return false
+    let start = end
+    for (let i = end - 1, gap = 0; i >= 0; i--) {
+      if (recent[i].isTalking) (start = i), (gap = 0)
+      else if (++gap > 1) break
+    }
+    if (recent[end].at - recent[start].at + TICK_MS > WORD_MAX_MS) return false
+    const before = recent.filter(tick => tick.at < recent[start].at && tick.at >= recent[start].at - SILENCE_BEFORE_MS)
+    return before.length >= SILENCE_BEFORE_MS / TICK_MS - 1 && before.every(tick => !tick.isTalking)
+  }
+
   return {
     start() {
       earState = { ear: 'starting' }
@@ -164,9 +191,12 @@ function createVoice({
           // sentence approves nothing, and "Narsil" opens nothing.
           if (dictation) return
           if (event.word === 'wake') return begin()
-          return publish({ type: 'confirm' })
-        case 'voice':
+          return publish({ type: 'confirm', confidence: CONFIDENCES.has(event.confidence) ? event.confidence : 'Low', isolated: isolatedAt(now()) })
+        case 'voice': {
+          const at = now()
+          ticks = [...ticks.filter(tick => at - tick.at <= 10_000), { at, isTalking: event.talking === true }]
           return onVoice(event.talking)
+        }
         case 'audio': {
           const current = dictation
           if (!current) return
