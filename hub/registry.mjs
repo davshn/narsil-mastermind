@@ -1,0 +1,148 @@
+// What the hub knows: the sessions the mods report, the events that draw the
+// work map, and the asks (permissions and questions) waiting for a reply.
+// Plain state and rules, no HTTP: server.mjs turns requests into these calls.
+import { randomUUID } from 'node:crypto'
+
+export const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
+const STATUSES = new Set(['error', 'waiting', 'working', 'done', 'idle'])
+// What comes first in the list: an error, then what needs you, then what works.
+const PRIORITY = { error: 0, waiting: 1, working: 2, done: 3, idle: 4 }
+// A session silent this long is dropped: long enough for one the app put to sleep.
+const SESSION_FORGET_MS = 60 * 60_000
+// The newest events kept for the map; older ones are not needed to draw it.
+const EVENT_LIMIT = 500
+// How long an answered ask stays readable for the mod that opened it.
+const ANSWERED_FORGET_MS = 60 * 60_000
+
+const text = (value, max = 2000) => (typeof value === 'string' ? value.slice(0, max) : undefined)
+
+// A refusal the server answers with its status code.
+export class Refusal extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function createRegistry(now = () => Date.now()) {
+  const sessions = new Map()
+  const events = []
+  let lastSeq = 0
+  const asks = new Map()
+  // Readers waiting for an ask to settle, by ask id.
+  const waiters = new Map()
+
+  function forgetSilent() {
+    for (const [id, entry] of sessions) if (now() - entry.at > SESSION_FORGET_MS) sessions.delete(id)
+  }
+
+  function reportSession(data) {
+    if (!data || typeof data !== 'object') throw new Refusal(400, 'bad session')
+    if (!SESSION_ID.test(data.sessionId ?? '')) throw new Refusal(400, 'bad session id')
+    if (!STATUSES.has(data.status)) throw new Refusal(400, 'bad status')
+    sessions.set(data.sessionId, {
+      sessionId: data.sessionId,
+      cwd: text(data.cwd, 500) ?? '',
+      title: text(data.title, 200) ?? '',
+      status: data.status,
+      at: now(),
+    })
+  }
+
+  function listSessions() {
+    forgetSilent()
+    return [...sessions.values()].sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.at - a.at)
+  }
+
+  function addEvent(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (!data || typeof data !== 'object' || !text(data.kind, 40)) throw new Refusal(400, 'bad event')
+    const event = { seq: ++lastSeq, sessionId, kind: text(data.kind, 40), tool: text(data.tool, 200), label: text(data.label, 500), at: now() }
+    events.push(event)
+    if (events.length > EVENT_LIMIT) events.splice(0, events.length - EVENT_LIMIT)
+    return event
+  }
+
+  function eventsSince(seq) {
+    return events.filter(e => e.seq > seq)
+  }
+
+  function forgetAnswered() {
+    for (const [id, entry] of asks) if (entry.state.status === 'answered' && now() - entry.answeredAt > ANSWERED_FORGET_MS) asks.delete(id)
+  }
+
+  function openAsk(data) {
+    forgetAnswered()
+    if (!data || typeof data !== 'object') throw new Refusal(400, 'bad ask')
+    if (!SESSION_ID.test(data.sessionId ?? '')) throw new Refusal(400, 'bad session id')
+    const base = { id: randomUUID(), sessionId: data.sessionId, kind: data.kind, openedAt: now() }
+    let ask
+    if (data.kind === 'permission') {
+      if (!text(data.tool, 200)) throw new Refusal(400, 'a permission names its tool')
+      ask = { ...base, tool: text(data.tool, 200), summary: text(data.summary) ?? '' }
+    } else if (data.kind === 'question') {
+      if (!Array.isArray(data.questions) || data.questions.length === 0) throw new Refusal(400, 'a question carries its questions')
+      ask = { ...base, questions: data.questions }
+    } else {
+      throw new Refusal(400, 'unknown ask kind')
+    }
+    asks.set(ask.id, { ask, state: { status: 'pending' } })
+    return ask
+  }
+
+  function pendingAsks() {
+    return [...asks.values()].filter(entry => entry.state.status === 'pending').map(entry => entry.ask)
+  }
+
+  function settle(id, state) {
+    for (const wake of waiters.get(id) ?? []) wake(state)
+    waiters.delete(id)
+  }
+
+  function replyAsk(id, data) {
+    const entry = asks.get(id)
+    if (!entry) throw new Refusal(404, 'unknown ask')
+    if (entry.state.status !== 'pending') throw new Refusal(409, 'already answered')
+    let reply
+    if (entry.ask.kind === 'permission') {
+      if (data?.decision !== 'allow' && data?.decision !== 'deny') throw new Refusal(400, 'decision is allow or deny')
+      reply = { decision: data.decision, ...(text(data.reason) ? { reason: text(data.reason) } : {}) }
+    } else {
+      if (!data?.answers || typeof data.answers !== 'object' || Array.isArray(data.answers)) throw new Refusal(400, 'answers is an object')
+      reply = { answers: data.answers }
+    }
+    entry.state = { status: 'answered', reply }
+    entry.answeredAt = now()
+    settle(id, entry.state)
+  }
+
+  function withdrawAsk(id) {
+    if (!asks.delete(id)) throw new Refusal(404, 'unknown ask')
+    settle(id, { status: 'withdrawn' })
+  }
+
+  // The ask's state now, or once it settles within waitMs. onCancel lets the
+  // caller drop the wait when its reader goes away.
+  function readAsk(id, waitMs, onCancel) {
+    const entry = asks.get(id)
+    if (!entry) throw new Refusal(404, 'unknown ask')
+    if (entry.state.status !== 'pending' || waitMs <= 0) return Promise.resolve(entry.state)
+    return new Promise(resolve => {
+      const set = waiters.get(id) ?? new Set()
+      waiters.set(id, set)
+      const done = state => {
+        clearTimeout(timer)
+        set.delete(done)
+        resolve(state)
+      }
+      const timer = setTimeout(() => done({ status: 'pending' }), waitMs)
+      set.add(done)
+      onCancel(() => {
+        clearTimeout(timer)
+        set.delete(done)
+      })
+    })
+  }
+
+  return { reportSession, listSessions, addEvent, eventsSince, openAsk, pendingAsks, replyAsk, withdrawAsk, readAsk }
+}
