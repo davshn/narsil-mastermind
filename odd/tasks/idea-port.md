@@ -18,7 +18,7 @@ Assumptions: the mod opens the window where the browser dashboard opened (on `/i
 | T1 | S1, S2, S3 | inline | done (RED 17 fail, GREEN 59 pass, tsc clean, validate passed) | see L3 |
 | T2 | S1, S4 | inline | done (RED: module and call missing; GREEN 50 pass in the window suite); verified (L5); reviewed and approved (L6) | ac53323, 703a4bb |
 | T3 | S2, S4 | inline | done (GREEN 62 in the window suite; end to end 11/11 against the real window; seeded screenshot) | see L7 |
-| T4 | S1 | inline | pending | |
+| T4 | S1 | inline | done (structural readback; every suite green) | see L8 |
 
 - T1 mod: the record, its tools, `project_mode`, `/idea`, the facilitator prompt and closing to Anduril, in `hooks/idea/`; the mode in `$.state`; the window opened in place of the browser.
 - T2 window main: a seventh call, `project(sessionId)`, that reads the record and the concept image of that session's folder.
@@ -68,3 +68,5 @@ Route evidence: the window units depend on T1's record shape and T2's call, so n
   - End to end against the real window (scratch hub and folder): 11/11, including a saved change reaching the panels within seconds, the unchanged picture kept as the same element, and a path from the page reading nothing. The cards' end to end still passes 10/10.
   - RED: the panels module was written before its tests (7 rules pinned in `app/test/panels.test.mjs`).
   - Risk: none (drawing only; every text as text; the picture's source comes from the main process as a data URL).
+  - Native assessment (fc3dfe3 against 703a4bb): medium, `under_budget`; no review.
+- **L8** T4: the README is at the fifth step; a Projects section (the stages, `/idea` and its words, `project_mode`, the tools, closing to Anduril, the window, living beside narsil-idea until step 10); the window's seventh call and what it reads; the panels; credits for narsil-idea, ported under MIT by its author. Fixed in passing: the `MASTERMIND_STATE_DIR` default had a newline where `\n` belonged, which broke the hub's table. `docs/project/` is left alone: it is this repository's own record, written only through the tools. Final run: mod 59/59, hub 34/34, window 62/62, tsc clean.
