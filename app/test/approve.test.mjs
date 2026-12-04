@@ -34,7 +34,7 @@ function setup({ isTaken = true, name = 'mastermind' } = {}) {
     onStep: (id, step, detail) => steps.push([id, step, detail]),
   })
   const at = ms => (clock = ms)
-  const heard = (confidence = 'High') => approver.confirm({ type: 'confirm', confidence })
+  const heard = (confidence = 'High') => approver.confirm({ type: 'confirm', confidence, isolated: true })
   return { approver, spoken, replies, steps, at, heard, holds }
 }
 
@@ -323,4 +323,14 @@ test('an ask whose content changed under the same id is left to its card', async
   later.approver.asks([permission('p1', { openedAt: 2_000 })])
   later.at(3_000)
   assert.equal(later.heard(), false)
+})
+
+test('a Confirmo that was not a word on its own approves nothing', async () => {
+  const context = setup()
+  context.approver.asks([permission()])
+  await ends(context)
+  context.at(3_000)
+  assert.equal(context.approver.confirm({ type: 'confirm', confidence: 'High', isolated: false }), false)
+  assert.equal(context.approver.confirm({ type: 'confirm', confidence: 'High' }), false)
+  assert.equal(context.heard(), true)
 })

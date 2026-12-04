@@ -237,7 +237,8 @@ export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = 
     /** A «Confirmo» heard; true when it sent the ask's answer. */
     confirm(event) {
       const on = current
-      if (!on || on.phase !== 'confirm' || !SURE.has(event?.confidence)) return false
+      // A word on its own, that the recognizer is sure of: not background talk landing on it.
+      if (!on || on.phase !== 'confirm' || !SURE.has(event?.confidence) || event.isolated !== true) return false
       const at = now()
       if (at < on.readEndedAt + CONFIRM_GRACE_MS || msLeft(on.ask, at) <= 0) return false
       on.phase = 'sending'
