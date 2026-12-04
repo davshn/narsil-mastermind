@@ -151,8 +151,10 @@ export function createCards(container, { reply, nameOf }) {
       if (card === undefined) {
         card = ask.kind === 'permission' ? permissionCard(ask) : questionCard(ask)
         shown.set(ask.id, card)
+        // Placed once: moving a card already shown would take the focus from its field and could lose a
+        // click. A new ask opened after the ones shown, so the end keeps them oldest first.
+        container.append(card.node)
       }
-      container.append(card.node) // keeps them in order
       const seconds = secondsLeft(ask, now)
       card.left.textContent = seconds > 0 ? `${seconds} s` : 'Respóndelo en Claude'
       if (seconds === 0 && !card.isExpired) {
