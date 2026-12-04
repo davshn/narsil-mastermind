@@ -1,0 +1,46 @@
+// How the page shows the window's voice: the microphone button and the note
+// under the chat. No DOM: app.js applies it.
+
+const UNAVAILABLE = {
+  platform: 'La voz necesita Windows',
+  'no-language': 'Windows no tiene reconocimiento de voz instalado',
+  recognizer: 'El reconocedor de Windows o el micrófono no responden',
+}
+
+const ERRORS = {
+  'no-key': 'Falta la clave de Gemini: ponla en GEMINI_API_KEY o en gemini-key.txt, junto al hub.',
+  'no-ear': 'El oído no está escuchando.',
+  'no-speech': 'No oí nada: dictado cancelado.',
+  empty: 'Gemini no entendió nada.',
+  connect: 'No se pudo conectar con Gemini.',
+  timeout: 'Gemini no respondió.',
+}
+
+/** The microphone button for a voice state: usable while the ear listens, pressed while dictating. */
+export function micFor(state) {
+  if (state.ear === 'off') return { disabled: true, pressed: false, title: 'Voz apagada' }
+  if (state.ear === 'starting' && state.dictation === 'idle') return { disabled: true, pressed: false, title: 'Arrancando el oído…' }
+  if (state.ear === 'unavailable' && state.dictation === 'idle') return { disabled: true, pressed: false, title: UNAVAILABLE[state.reason] ?? 'La voz no está disponible' }
+  if (state.dictation === 'connecting' || state.dictation === 'listening') return { disabled: false, pressed: true, title: 'Terminar el dictado' }
+  if (state.dictation === 'finishing') return { disabled: true, pressed: true, title: 'Transcribiendo…' }
+  return { disabled: false, pressed: false, title: 'Dictar (o di «Narsil»)' }
+}
+
+/** The note for a voice event, or undefined when it leaves the note as it is. */
+export function voiceNote(event) {
+  switch (event.type) {
+    case 'state':
+      if (event.dictation === 'connecting') return 'Conectando con Gemini…'
+      if (event.dictation === 'listening') return 'Te escucho…'
+      return undefined
+    case 'text':
+      return `«${event.text}»`
+    case 'confirm':
+      return 'Oí «Confirmo».'
+    case 'error':
+      if (event.reason === 'closed') return event.message ? `Gemini cerró la conexión: ${event.message}` : 'Gemini cerró la conexión.'
+      return ERRORS[event.reason] ?? 'La voz falló.'
+    default:
+      return undefined
+  }
+}
