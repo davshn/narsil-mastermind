@@ -25,12 +25,12 @@ Assumptions:
 | T1 | S1, S2, S3, S5 | inline | done (RED 10 fail, GREEN 68 pass, tsc clean, validate passed) | see L4 |
 | T2 | S1, S4 | inline | done (RED hub 4 fail, mod 3 fail; GREEN hub 38, mod 79; tsc clean) | see L5 |
 | T3 | S1, S4 | inline | done (RED 3 fail; GREEN window 70; end to end 10/10 against the real window; seeded screenshot) | see L6 |
-| T4 | S1 | inline | pending | |
+| T4 | S1 | inline | done (structural readback; every suite green) | see L7 |
 
 - T1 mod: the orchestrator mode (`/orquestar`, `orchestrator_mode`, `$.state`), the rules and templates by `prompt.compose`, the working agreement for project sessions, `plan_usage`.
 - T2 mod and hub: each session reports its role, the plan's limits, its last report's status, its pull request's checks and how far its branch is behind; the hub keeps them, each checked.
 - T3 window: Warnings shows the spending brake, blocked sessions, failing CI and branches behind, beside the project's own warnings; the orchestrator is marked in the selector.
-- T4 README, the plan's step marked.
+- T4 README.
 
 Route evidence: T2's fields feed T3, and T1 and T2 both change `hooks/register.tsx`, so no parallel writers; inline. Forecast about 1400 authored lines, so `ask-on-risk` applies at publish.
 
@@ -59,3 +59,5 @@ Route evidence: T2's fields feed T3, and T1 and T2 both change `hooks/register.t
   - Warnings shows them after what the shown project needs, with or without a project, and glows when they change; the record's "no news" still redraws them, keeping the picture drawn. The selector marks the orchestrator ("boss · orquestadora · trabajando").
   - End to end against the real window (scratch hub): 10/10, including a fixed check and an answered decision leaving Warnings within seconds. Panels 11/11 and cards 10/10 still pass. A seeded screenshot shows the four kinds of warning fitting the panel.
   - Risk: none (drawing only, every text as text).
+  - Native assessment (4d34c7a against a4af8a8): medium, `under_budget`; no review.
+- **L7** T4: the README is at the sixth step; an Orchestrator section (`/orquestar`, `orchestrator_mode`, the rules and templates, `plan_usage`, project sessions by their brief, `decisiones/` until step 10); the mod's report fields for Warnings; the hub's `POST /sessions` fields; Warnings and the selector in the window; credits for narsil-boss. `docs/project/` is left alone, as in step 5: it is this repository's record, written only through the tools. Final run: mod 79/79, hub 38/38, window 70/70, tsc clean, validate passed. Not verified: a live Claude Code session running `/orquestar` and starting project sessions; the Engram mirror stays pending (Engram does not know this project).
