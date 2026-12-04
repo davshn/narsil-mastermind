@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { ALLOW, ASK_WAIT_MS } from '../renderer/asks.js'
-import { CONFIRM_GRACE_MS, SUMMARY_MAX, answerFrom, approvalNote, createApprover, permissionSpeech, questionSpeech } from '../renderer/approve.js'
+import { CONFIRM_GRACE_MS, SUMMARY_MAX, answerFrom, spellWake, approvalNote, createApprover, permissionSpeech, questionSpeech } from '../renderer/approve.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
@@ -333,4 +333,9 @@ test('a Confirmo that was not a word on its own approves nothing', async () => {
   assert.equal(context.approver.confirm({ type: 'confirm', confidence: 'High', isolated: false }), false)
   assert.equal(context.approver.confirm({ type: 'confirm', confidence: 'High' }), false)
   assert.equal(context.heard(), true)
+})
+
+test('Narsil is spelled out in anything the window reads, so its own voice does not wake a dictation', () => {
+  assert.equal(spellWake('Narsil Mastermind y narsil-pet; Nar sil, Narcil.'), 'N A R S I L Mastermind y N A R S I L-pet; N A R S I L, N A R C I L.')
+  assert.equal(spellWake('Sin la palabra.'), 'Sin la palabra.')
 })

@@ -121,6 +121,8 @@ Route evidence: T2 needs T1, and T3 needs both, so there are no parallel writers
   - Left as advisories:
     - the verifier's A3, A5 and A6;
     - the review's follow-ups: speaker identity, and thresholds checked against real speech;
-    - a step-8 issue found here: chat readings that say "Narsil" wake a dictation; approvals spell it out, chat readings do not yet.
   - The Engram mirror is pending: Engram does not know this project from its process.
   - Next: push and the PR are the owner's call; then step 10.
+- **L12** A step-8 issue found here: a chat answer or a warning that says "Narsil" would wake a dictation when read aloud.
+  - `spellWake` (exported from approve.js) now spells it out there too. RED: export missing. GREEN: window 153. End to end: speech 13/13. README updated.
+  - Risk: none (only what is read aloud changes).

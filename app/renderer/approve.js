@@ -48,14 +48,14 @@ const plain = text =>
 /** Whether text holds «Confirmo» in any form (Confirmó, confirmo). */
 const hasConfirm = text => plain(String(text ?? '')).includes('confirm')
 /** «Narsil» (and the ear's other spellings of it) spelled out, so the ear does not take it for the wake word. */
-const spell = text => text.replace(/nar\s?[sc]il/gi, word => word.replace(/\s/g, '').toUpperCase().split('').join(' '))
+export const spellWake = text => text.replace(/nar\s?[sc]il/gi, word => word.replace(/\s/g, '').toUpperCase().split('').join(' '))
 /** A session's name as read: without «Narsil», which is the wake word; never «Confirmo». */
 const spokenName = name => {
   const left = String(name ?? '').replace(/nar\s?[sc]il[\s_-]*/gi, '').trim()
   return left && !hasConfirm(left) ? left : 'una sesión'
 }
 
-const oneLine = text => spell(String(text ?? '').replace(/`/g, '').replace(/\s+/g, ' ').trim())
+const oneLine = text => spellWake(String(text ?? '').replace(/`/g, '').replace(/\s+/g, ' ').trim())
 const sentence = text => (/[.!?…:;]$/.test(text) ? text : `${text}.`)
 const msLeft = (ask, now) => (typeof ask.openedAt === 'number' ? ask.openedAt + ASK_WAIT_MS - now : 0)
 

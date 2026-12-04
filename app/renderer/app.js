@@ -1,7 +1,7 @@
 // The page: reads the hub through the preload's seven calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
 // person writes or dictates, reads aloud what is new, and approves by voice.
-import { approvalNote, createApprover } from './approve.js'
+import { approvalNote, createApprover, spellWake } from './approve.js'
 import { createCards } from './cards.js'
 import { PANELS, createPanels } from './panels.js'
 import { createBoards } from './map/board.js'
@@ -202,14 +202,15 @@ async function tick() {
   if (current?.sessionId !== before) drawnChat = undefined
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
-  if (chat !== null && current !== undefined) for (const text of reader.chat(current.sessionId, sessionName(current), chat)) speaker.add(text)
+  if (chat !== null && current !== undefined) for (const text of reader.chat(current.sessionId, sessionName(current), chat)) speaker.add(spellWake(text))
   drawBoard(current?.sessionId !== before)
 
   // null is no news (a record being written, the hub away): the panels keep what they show. The picture
   // already drawn is named so it is not sent again; another session starts without one.
   // Warnings also says what every session needs: the spending brake, what waits on you, CI and branches.
   const alerts = orchestrationWarnings(sessions)
-  for (const line of reader.warnings(alerts)) speaker.add(line)
+  // «Narsil» read aloud would wake a dictation: it is spelled out.
+  for (const line of reader.warnings(alerts)) speaker.add(spellWake(line))
   const isNewSession = current?.sessionId !== projectOf
   const known = isNewSession ? undefined : heldPicture
   const record = current === undefined ? { project: null } : await api.project(current.sessionId, known)
