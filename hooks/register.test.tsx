@@ -11,8 +11,10 @@ const mastermind = (args: string) => ({ command: 'mastermind', args }) as never
 // What the engine and the hub do for the mod in every test. The hub is up
 // unless options.isUp is false; starting it (the PowerShell run) brings it up.
 function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
-  const hub = { isUp: options.isUp ?? true }
+  // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown }
   const posts: Post[] = []
+  const calls: string[] = []
   const runs: { argv: readonly string[]; env: Record<string, string> }[] = []
   const store: Record<string, unknown> = options.token === undefined ? { hubToken: TOKEN } : options.token ? { hubToken: options.token } : {}
 
@@ -36,10 +38,16 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
     if (!hub.isUp) return { value: { status: 503, ok: false, headers: {}, text: '' } }
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
     const token = e.init?.headers?.['x-mastermind-token']
-    if (e.init?.method === 'POST') posts.push({ path, token, body: typeof e.init.body === 'string' ? JSON.parse(e.init.body) : {} })
+    const method = e.init?.method ?? 'GET'
+    calls.push(`${method} ${path}`)
+    if (method === 'POST') posts.push({ path, token, body: typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : {} })
+    const json = (status: number, value: unknown) => ({ value: { status, ok: true, headers: {}, text: JSON.stringify(value) } })
+    if (method === 'GET' && path === '/window') return json(200, { open: hub.isWindowOpen })
+    if (method === 'POST' && path === '/asks') return json(201, { id: 'ask-1' })
+    if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
-  return { hub, posts, runs, store }
+  return { hub, posts, runs, store, calls }
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: true })
@@ -178,6 +186,85 @@ test('a tool call runs unchanged while the hub is down', async ($, on) => {
 
   const reply = await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List' } as never)
   expect(reply.result).toEqual({ ok: 42 })
+})
+
+// The native prompt is the bottom of the chain: no decision, so the engine asks.
+const NATIVE = { additionalContext: ['native prompt'] }
+const permission = ($: Parameters<TestBody>[0]) =>
+  $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'npm publish', description: 'Publish' } })
+
+async function waitingForPermission(on: On, $: Parameters<TestBody>[0], askState: unknown, isWindowOpen = true) {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('classic.PermissionRequest', () => NATIVE as never)
+  await start($)
+  await clock.settle()
+  mod.hub.isWindowOpen = isWindowOpen
+  mod.hub.askState = askState
+  const result = await permission($)
+  await clock.settle()
+  return { mod, result }
+}
+
+test('with the window open, a spoken yes allows the permission', async ($, on) => {
+  const { mod, result } = await waitingForPermission(on, $, { status: 'answered', reply: { decision: 'allow' } })
+
+  expect(result).toEqual({ decision: { behavior: 'allow' } })
+  expect(mod.posts.find(p => p.path === '/asks')?.body).toEqual({
+    sessionId: 'local_abc-123',
+    kind: 'permission',
+    tool: 'Bash',
+    summary: 'npm publish',
+  })
+  expect(mod.calls).toContain('GET /asks/ask-1?wait=30000')
+  // The session waits while the ask is open, and leaves waiting once it is answered.
+  expect(reports(mod.posts).slice(-2)).toEqual(['waiting', 'idle'])
+})
+
+test('with the window open, a spoken no denies the permission with its reason', async ($, on) => {
+  const { result } = await waitingForPermission(on, $, { status: 'answered', reply: { decision: 'deny', reason: 'Not today' } })
+
+  expect(result).toEqual({ decision: { behavior: 'deny', message: 'Not today' } })
+})
+
+test('a no without a reason still denies, with a message of its own', async ($, on) => {
+  const { result } = await waitingForPermission(on, $, { status: 'answered', reply: { decision: 'deny' } })
+
+  expect(result).toEqual({ decision: { behavior: 'deny', message: 'Denied by voice in Narsil Mastermind.' } })
+})
+
+test('no reply within 30 s withdraws the ask and shows the native prompt', async ($, on) => {
+  const { mod, result } = await waitingForPermission(on, $, { status: 'pending' })
+
+  expect(result).toEqual(NATIVE)
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+  expect(reports(mod.posts).at(-1)).toBe('idle')
+})
+
+test('a reply that is neither allow nor deny shows the native prompt', async ($, on) => {
+  const { mod, result } = await waitingForPermission(on, $, { status: 'answered', reply: { decision: 'maybe' } })
+
+  expect(result).toEqual(NATIVE)
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+})
+
+test('with the window closed, the native prompt shows at once and no ask opens', async ($, on) => {
+  const { mod, result } = await waitingForPermission(on, $, { status: 'answered', reply: { decision: 'allow' } }, false)
+
+  expect(result).toEqual(NATIVE)
+  expect(mod.calls.some(c => c.startsWith('POST /asks'))).toBe(false)
+})
+
+test('with the hub down, the native prompt shows at once', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('classic.PermissionRequest', () => NATIVE as never)
+  await start($)
+  await clock.settle()
+  mod.hub.isUp = false
+
+  expect(await permission($)).toEqual(NATIVE)
+  expect(mod.calls.some(c => c.startsWith('POST /asks'))).toBe(false)
 })
 
 test('/mastermind says whether the hub is up', async ($, on) => {

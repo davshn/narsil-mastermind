@@ -1,11 +1,15 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
-import { toolLabel } from './label'
+import { permissionSummary, toolLabel } from './label'
 
 type Status = 'error' | 'waiting' | 'working' | 'done' | 'idle'
+type Decision = { decision: { behavior: 'allow' } | { behavior: 'deny'; message: string } }
 
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
+const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
+// How long a permission or a question waits for your voice before the native prompt.
+const VOICE_WAIT_MS = 30_000
 
 // This session as the hub knows it, set at session.start. The module's own
 // variables start over on a hot reload, and session.start runs again then.
@@ -30,6 +34,55 @@ async function report($: EngineInterface): Promise<void> {
   if (sent.ok) return
   // The hub went away (idle, closed, a restart): start it and say it again.
   if (await ensureHub($)) await hubFetch($, '/sessions', { method: 'POST', body })
+}
+
+function parse(text: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(text)
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function isWindowOpen($: EngineInterface): Promise<boolean> {
+  const reply = await hubFetch($, '/window')
+  return reply.ok && parse(reply.text)?.open === true
+}
+
+// Rule "Si la 1": with the window open, an ask waits up to VOICE_WAIT_MS for
+// your voice; read turns the hub's reply into the hook's answer. Anything else
+// (no window, hub down, no reply in time, a reply read refuses) is undefined,
+// and the caller shows the native prompt. The ask is withdrawn either way.
+async function askByVoice<T>(
+  $: EngineInterface,
+  body: Record<string, unknown>,
+  read: (reply: Record<string, unknown>) => T | undefined,
+): Promise<T | undefined> {
+  if (!sessionId || !(await isWindowOpen($))) return undefined
+  const opened = await hubFetch($, '/asks', { method: 'POST', body: { sessionId, ...body } })
+  const id = opened.ok ? parse(opened.text)?.id : undefined
+  if (typeof id !== 'string' || !ASK_ID.test(id)) return undefined
+  openAsks++
+  void report($).catch(() => undefined)
+  try {
+    const waited = await hubFetch($, `/asks/${id}?wait=${VOICE_WAIT_MS}`, { timeoutMs: VOICE_WAIT_MS + 5000 })
+    const state = waited.ok ? parse(waited.text) : undefined
+    const reply = state?.status === 'answered' ? state.reply : undefined
+    return reply && typeof reply === 'object' ? read(reply as Record<string, unknown>) : undefined
+  } finally {
+    openAsks--
+    void hubFetch($, `/asks/${id}`, { method: 'DELETE' })
+    void report($).catch(() => undefined)
+  }
+}
+
+// Only a literal allow or deny decides; anything else leaves it to the native prompt.
+function permissionDecision(reply: Record<string, unknown>): Decision | undefined {
+  if (reply.decision === 'allow') return { decision: { behavior: 'allow' } }
+  if (reply.decision !== 'deny') return undefined
+  const reason = typeof reply.reason === 'string' && reply.reason.trim() ? reply.reason.trim() : 'Denied by voice in Narsil Mastermind.'
+  return { decision: { behavior: 'deny', message: reason } }
 }
 
 async function hostSessionId($: EngineInterface): Promise<string> {
@@ -77,6 +130,17 @@ export const register: Register = on => {
       void hubFetch($, `/sessions/${sessionId}/events`, { method: 'POST', body })
     }
     return next(e)
+  })
+
+  // Fires once the engine is about to ask you (rules and mode already applied).
+  // Any failure falls through to the native prompt, never to an allow.
+  on('classic.PermissionRequest', async ($, e, next) => {
+    const voice = await askByVoice(
+      $,
+      { kind: 'permission', tool: e.tool_name, summary: permissionSummary(e.tool_name, e.tool_input) },
+      permissionDecision,
+    ).catch(() => undefined)
+    return voice ?? next(e)
   })
 
   on('command.run', { command: 'mastermind' }, async $ => {

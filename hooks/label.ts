@@ -23,6 +23,19 @@ export function toolLabel(input: Readonly<Record<string, unknown>>): string {
   return label.replace(/\s+/g, ' ').trim().slice(0, MAX_LABEL)
 }
 
+// What a permission asks you to approve, for the window to show and read out.
+// Unlike the map's label it names the very thing: the command, the file, the URL.
+const MAX_SUMMARY = 2000
+
+export function permissionSummary(tool: string, input: unknown): string {
+  const fields = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
+  for (const key of ['command', 'file_path', 'notebook_path', 'url', 'path', 'description'] as const) {
+    const value = fields[key]
+    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, MAX_SUMMARY)
+  }
+  return (tool + ' ' + JSON.stringify(fields)).slice(0, MAX_SUMMARY)
+}
+
 function pick(input: Readonly<Record<string, unknown>>): string {
   const tool = String(input.tool ?? '')
   if (tool.startsWith('mcp__')) return ''
