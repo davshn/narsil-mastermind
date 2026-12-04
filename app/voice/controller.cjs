@@ -39,13 +39,15 @@ function createVoice({
   silenceMs = 1_500,
   // Silence from the start, with no speech, that drops it.
   noSpeechMs = 10_000,
+  // The same for a reply, opened by itself once an answer is read: shorter, as nobody asked for it.
+  replyNoSpeechMs = 5_000,
   // The longest dictation.
   maxMs = 60_000,
 }) {
   let earState = { ear: 'off' }
   // The ear's voice ticks of the last few seconds: { at, isTalking }.
   let ticks = []
-  let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming }
+  let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming, isReply }
 
   const state = () => ({ type: 'state', ...earState, dictation: dictation?.phase ?? 'idle' })
   const showState = () => publish(state())
@@ -89,12 +91,14 @@ function createVoice({
     forget(current)
   }
 
-  function begin() {
-    if (earState.ear !== 'ready') return fail('no-ear')
+  // A reply nobody asked for says nothing when it cannot open.
+  function begin({ isReply = false } = {}) {
+    if (isReply && dictation) return
+    if (earState.ear !== 'ready') return isReply ? undefined : fail('no-ear')
     if (dictation) return
     const key = readKey()
-    if (!key) return fail('no-key')
-    const current = { phase: 'connecting', startedAt: now(), lastVoiceAt: now(), hasSpoken: false, queue: [], isStreaming: true }
+    if (!key) return isReply ? undefined : fail('no-key')
+    const current = { phase: 'connecting', startedAt: now(), lastVoiceAt: now(), hasSpoken: false, queue: [], isStreaming: true, isReply }
     dictation = current
     ear.stream(true)
     showState()
@@ -136,7 +140,9 @@ function createVoice({
     }
     if (at - current.startedAt >= maxMs) return finish(current)
     if (current.hasSpoken && at - current.lastVoiceAt >= silenceMs) return finish(current)
-    if (!current.hasSpoken && at - current.startedAt >= noSpeechMs) return cancel(current, 'no-speech')
+    if (!current.hasSpoken && at - current.startedAt >= (current.isReply ? replyNoSpeechMs : noSpeechMs)) {
+      return cancel(current, current.isReply ? 'no-reply' : 'no-speech')
+    }
   }
 
   // Whether a word heard now was a short burst of voice after a silence. A one-tick gap does not split a burst.
@@ -166,8 +172,10 @@ function createVoice({
       if (dictation) cancel(dictation)
       earState = { ear: 'off' }
     },
-    // The microphone button: starts a dictation, or ends the one going on.
-    dictate() {
+    // The microphone button: starts a dictation, or ends the one going on. { reply: true }, after an
+    // answer is read: starts one only when none goes on.
+    dictate({ reply = false } = {}) {
+      if (reply) return begin({ isReply: true })
       if (dictation && (dictation.phase === 'connecting' || dictation.phase === 'listening')) return finish(dictation)
       begin()
     },

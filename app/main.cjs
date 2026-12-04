@@ -43,8 +43,8 @@ for (const name of Object.keys(bridge)) {
 const VOICE_OFF = { type: 'state', ear: 'off', dictation: 'idle' }
 let voice
 ipcMain.handle('voice:state', event => (isPage(event) ? (voice?.state() ?? VOICE_OFF) : null))
-ipcMain.handle('voice:dictate', event => {
-  if (isPage(event)) voice?.dictate()
+ipcMain.handle('voice:dictate', (event, options) => {
+  if (isPage(event)) voice?.dictate({ reply: options?.reply === true })
   return null
 })
 

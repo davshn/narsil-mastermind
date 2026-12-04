@@ -27,6 +27,7 @@ test('the note follows the dictation: connecting, listening, the words as they c
   assert.equal(voiceNote(state('ready', 'listening')), 'Te escucho…')
   assert.equal(voiceNote(state('ready', 'finishing')), undefined)
   assert.equal(voiceNote(state('ready', 'idle')), undefined)
+  assert.equal(voiceNote({ type: 'error', reason: 'no-reply' }), 'No respondiste: cerré el micrófono.')
   assert.equal(voiceNote({ type: 'text', text: 'revisa el build' }), '«revisa el build»')
   assert.equal(voiceNote({ type: 'confirm' }), 'Oí «Confirmo».')
 })

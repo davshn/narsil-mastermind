@@ -12,6 +12,7 @@ const ERRORS = {
   'no-key': 'Falta la clave de Gemini: ponla en GEMINI_API_KEY o en gemini-key.txt, junto al hub.',
   'no-ear': 'El oído no está escuchando.',
   'no-speech': 'No oí nada: dictado cancelado.',
+  'no-reply': 'No respondiste: cerré el micrófono.',
   empty: 'Gemini no entendió nada.',
   connect: 'No se pudo conectar con Gemini.',
   timeout: 'Gemini no respondió.',
