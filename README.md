@@ -182,7 +182,7 @@ The page reaches the voice through three more calls of the preload (`voice.state
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `MASTERMIND_VOICE` | on | `off` leaves the ear off. |
-| `MASTERMIND_VOICE_LANG` | Spanish, else Windows' language | The recognition language, such as `es-MX`. |
+| `MASTERMIND_VOICE_LANG` | Spanish, else Windows' language | The recognition language, such as `es-MX`. One Windows does not have leaves the ear off, and the button says so; it never falls back to another. |
 | `MASTERMIND_VOICE_LOG` | none | A file where the ear traces what it hears. |
 | `MASTERMIND_VOICE_SCRIPT` | `app/voice/listen.ps1` | Another listener script in its place. |
 | `MASTERMIND_GEMINI_MODEL` | `gemini-3.5-transcribe-live` | The Gemini Live model for dictations. |

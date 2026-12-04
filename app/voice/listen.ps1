@@ -12,7 +12,8 @@
 #   {"type":"audio","data":"<base64>"}          only while streaming: 16 kHz 16-bit mono PCM
 # and reads one command per line on stdin: "stream on", "stream off", "quit".
 # It exits when stdin closes or says quit; 3 when Windows has no speech
-# recognition language, 4 when the recognizer or the microphone keeps failing.
+# recognition language, 4 when the recognizer or the microphone keeps failing,
+# 5 when MASTERMIND_VOICE_LANG names a language Windows does not have.
 #   MASTERMIND_VOICE_LANG   optional: the recognition language (es-MX, en-US...)
 #   MASTERMIND_VOICE_LOG    optional: a file to trace what it hears
 # This file is ASCII: Windows PowerShell reads a script without a BOM as ANSI.
@@ -154,10 +155,16 @@ function Send($value) {
 }
 
 # The recognition language: the one asked for, else Spanish, else Windows' own.
+# One asked for that Windows does not have is an exit (5), never another language.
 function Select-Language {
   $installed = @([Windows.Media.SpeechRecognition.SpeechRecognizer]::SupportedGrammarLanguages | ForEach-Object { $_.LanguageTag })
   if ($installed.Count -eq 0) { return $null }
-  if ($env:MASTERMIND_VOICE_LANG -and $installed -contains $env:MASTERMIND_VOICE_LANG) { return $env:MASTERMIND_VOICE_LANG }
+  if ($env:MASTERMIND_VOICE_LANG) {
+    $asked = $installed | Where-Object { $_ -eq $env:MASTERMIND_VOICE_LANG.Trim() } | Select-Object -First 1
+    if ($asked) { return $asked }
+    Trace "MASTERMIND_VOICE_LANG '$($env:MASTERMIND_VOICE_LANG)' is not installed (installed: $($installed -join ', '))"
+    exit 5
+  }
   $spanish = $installed | Where-Object { $_ -like 'es*' } | Select-Object -First 1
   if ($spanish) { return $spanish }
   $system = [Windows.Media.SpeechRecognition.SpeechRecognizer]::SystemSpeechLanguage.LanguageTag

@@ -19,6 +19,7 @@ test('an ear that cannot listen says why on the button', () => {
   assert.equal(micFor(state('unavailable', 'idle', { reason: 'no-language' })).title, 'Windows no tiene reconocimiento de voz instalado')
   assert.equal(micFor(state('unavailable', 'idle', { reason: 'recognizer' })).title, 'El reconocedor de Windows o el micrófono no responden')
   assert.equal(micFor(state('unavailable', 'idle', { reason: 'recognizer' })).disabled, true)
+  assert.equal(micFor(state('unavailable', 'idle', { reason: 'language' })).title, 'El idioma de MASTERMIND_VOICE_LANG no está instalado en Windows')
 })
 
 test('the note follows the dictation: connecting, listening, the words as they come', () => {

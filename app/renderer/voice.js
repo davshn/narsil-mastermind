@@ -4,6 +4,7 @@
 const UNAVAILABLE = {
   platform: 'La voz necesita Windows',
   'no-language': 'Windows no tiene reconocimiento de voz instalado',
+  language: 'El idioma de MASTERMIND_VOICE_LANG no está instalado en Windows',
   recognizer: 'El reconocedor de Windows o el micrófono no responden',
 }
 

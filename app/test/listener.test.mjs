@@ -177,3 +177,12 @@ test('outside Windows there is no ear', () => {
   ear.stream(true)
   ear.stop()
 })
+
+test('a MASTERMIND_VOICE_LANG that is not installed: says so once and does not fall back to another', async () => {
+  const { ear, children, calls, events } = setup()
+  ear.start()
+  children[0].emit('exit', 5, null)
+  await tick(20)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(events, [{ type: 'unavailable', reason: 'language' }])
+})

@@ -9,7 +9,8 @@
 //   { type: 'voice', talking }         every ~200 ms: whether you talked
 //   { type: 'audio', data }            while streaming: base64 16 kHz 16-bit mono PCM
 //   { type: 'down' }                   the ear stopped; it is started again
-//   { type: 'unavailable', reason }    'platform', 'no-language' or 'recognizer': no ear
+//   { type: 'unavailable', reason }    'platform', 'no-language', 'language' (the
+//                                      one asked for is not installed) or 'recognizer': no ear
 'use strict'
 
 const childProcess = require('node:child_process')
@@ -119,6 +120,7 @@ function createListener({
       // Stopped and started again before it was gone: the new one starts now.
       if (quitting.has(own)) return child ? undefined : launch()
       if (code === 3) return giveUp('no-language')
+      if (code === 5) return giveUp('language')
       failures++
       if (failures >= maxFailures) return giveUp('recognizer')
       emit({ type: 'down' })
