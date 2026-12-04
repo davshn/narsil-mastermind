@@ -18,10 +18,11 @@ Assumptions:
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S2, S3 | inline | done (RED boss.test expects; GREEN mod 79) | see L3 |
-| T2 | S4 | inline | waiting on the owner | — |
+| T2 | S4 | inline | done (see L4) | see L4 |
 
 ## Log
 
 - **L1** 2026-12-04, the owner: "Listo sigamos" (step 10, after merging PR #9).
 - **L2** Discovery: narsil-boss holds `CLAUDE.md`, `plantillas/` and `decisiones/`; the rules and templates were carried to `hooks/boss/rules.ts` at 390bf38 in step 5. narsil-idea is loaded from this session's dev-mods folder. narsil-mastermind is not installed as a plugin.
-- **L3** T1: decisions copied; `rules.ts`, `register.ts`, `register.tsx` and `boss.test.tsx` point at `docs/decisions/` and say "the orchestrator" instead of narsil-boss. RED: the new expects failed against the old text. GREEN: mod tests 79, tsc clean. A decision line records the retirement; the README drops the "until step 10" notes.
+- **L3** T1: decisions copied; `rules.ts`, `register.ts`, `register.tsx` and `boss.test.tsx` point at `docs/decisions/` and say "the orchestrator" instead of narsil-boss. RED: the new expects failed against the old text. GREEN: mod tests 79, tsc clean. A decision line records the retirement; the README drops the "until step 10" notes. Commit 70c6652.
+- **L4** 2026-12-04, the owner: "Además archiva boss". Done: narsil-mastermind installed at user scope from the local marketplace `narsil-mastermind` (folder `E:\Proyectos\narsil-mastermind`); the narsil-idea dev mod removed from this session's dev-mods folder (its source stays in `E:\Proyectos\narsil-idea`); `davshn/narsil-boss` archived on GitHub (`isArchived: true`). The narsil-boss folder stays on disk.
