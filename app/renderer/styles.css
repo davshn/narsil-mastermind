@@ -64,6 +64,47 @@ body {
 .warn .body { background: linear-gradient(160deg, rgba(64, 44, 18, .95), rgba(36, 25, 10, .95)); }
 .warn h2 { color: var(--amber); }
 
+/* A panel's content: the project record, scrolling inside its panel when it is long. */
+.content { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; font-size: 13px; overflow-wrap: anywhere; }
+.content ul, .content ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.content .project-name { margin: 0 0 6px; color: var(--cyan); font-weight: 600; }
+.content dl.brief { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+.content dl.brief dt { color: var(--muted); }
+.content dl.brief dd { margin: 0; }
+.content dl.brief dd ul { padding-left: 16px; }
+.content .counts { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
+.content ul.ideas, .content ul.files { list-style: none; padding-left: 0; }
+.content .idea { display: flex; gap: 8px; align-items: baseline; }
+.content .idea .mark { color: var(--cyan); width: 12px; flex: none; }
+.content .idea.chosen .text { color: var(--ink); font-weight: 600; }
+.content .idea.discarded { color: var(--muted); }
+.content .idea.discarded .text { text-decoration: line-through; }
+.content .badge {
+  margin-left: auto; flex: none; padding: 0 6px; border-radius: 6px; font-size: 11px;
+  color: var(--violet); border: 1px solid rgba(141, 124, 240, .5);
+}
+.content .files li { display: flex; flex-direction: column; }
+.content .files code { color: var(--cyan); font-size: 12px; }
+.content .files .note { color: var(--muted); }
+.content figure.concept { margin: 0; display: flex; flex-direction: column; gap: 6px; height: 100%; }
+.content figure.concept img { flex: 1; min-height: 0; width: 100%; object-fit: contain; border-radius: 8px; }
+.content figure.concept figcaption {
+  flex: none; color: var(--muted); font-size: 12px;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* A long record scrolls inside its panel instead of pushing the map and the other panels away. */
+#brief { flex: 0 1 auto; max-height: 26%; }
+#files { flex: 0 1 auto; max-height: 26%; }
+#ideas, #concept { flex: 1 1 0; }
+.warn .content ul { color: var(--amber); }
+.content::-webkit-scrollbar { width: 6px; }
+.content::-webkit-scrollbar-thumb { background: rgba(89, 237, 227, .3); border-radius: 3px; }
+
+/* A panel whose content just changed glows a little brighter for a moment. */
+.panel { transition: filter .6s ease; }
+.panel.is-fresh { filter: drop-shadow(0 0 14px rgba(89, 237, 227, .75)); }
+.warn.is-fresh { filter: drop-shadow(0 0 14px rgba(240, 179, 90, .85)); }
+
 #concept { min-height: 190px; }
 #brief .body { min-height: 84px; }
 

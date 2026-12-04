@@ -2,7 +2,7 @@
 
 A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates sessions across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
-It is at its fourth step: the hub, the mod and the window work; the voice comes next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+It is at its fifth step: the hub, the mod, the window and the project facilitator work; the voice comes next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
 
 ## Install
 
@@ -16,7 +16,7 @@ In Claude Code, on Windows, with Node.js installed:
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, and submits the prompts you dictate. |
+| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, and facilitates projects in `docs/project/`. |
 | The hub | `hub/server.mjs`, `hub/registry.mjs` | One local server per computer, on `127.0.0.1` only, that the mods report to and the window reads from: sessions, work-map events, and permissions and questions waiting for a reply. |
 | The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, and a card for every permission or question waiting for you. |
 
@@ -34,6 +34,49 @@ Every session with the mod does this on its own:
 
 `/mastermind` says whether the hub is up.
 
+## Projects
+
+The mod carries narsil-idea's project facilitator. In facilitator mode Claude shapes a project with you, one question at a time, through four stages: the brief, then ideas (proposed, collected, then chosen or discarded), then a plan of ordered steps, then next steps. It keeps the record in the session's folder:
+
+- `docs/project/project.json`: the record itself, which the tools write.
+- `docs/project/PROJECT.md`: a readable copy of it.
+- `docs/project/concept.<ext>`: the concept image.
+
+| Command | What it does |
+| --- | --- |
+| `/idea <name>` | Starts a project in this folder and turns the mode on. |
+| `/idea` | Resumes the folder's project. |
+| `/idea imagen` | Asks Claude to make the concept image. Claude writes a prompt from the brief, generates the image in Gemini through Claude in Chrome, downloads it and saves it. |
+| `/idea cerrar` | Leaves the mode. It refuses while the plan or next steps are missing, and asks Claude to draft them. |
+| `/idea cerrar forzar` | Leaves the mode even without them. |
+| `/idea cerrar sin enviar` | Leaves the mode without sending anything to Anduril. |
+
+`project_mode` is always listed, so you can also turn the mode on or off in your own words, typed or dictated. Its options:
+
+- `action`: `open` or `close`.
+- `name`: the project to start; without it, `open` resumes the folder's project.
+- `force`: closes even without a plan and next steps.
+- `sendToAnduril: false`: closes without sending anything.
+
+While the mode is on, Claude also has these tools, and a facilitator section in its system prompt:
+
+- `save_brief`
+- `save_plan`
+- `add_idea`
+- `set_idea_status`
+- `set_next_steps`
+- `attach_file`
+- `save_concept_image`
+- `get_project`
+
+Writes to the record take turns, so two at once never overwrite each other.
+
+**Closing sends tasks to Anduril.** They go to Anduril's to-do list as tasks of a project with the same name, in this order: the next steps, the plan's steps, then the open and chosen ideas. Discarded ideas are not sent. Each item goes once. Without Anduril, the tasks wait for the next close.
+
+**The window shows the record.** Opening a project opens the window when it is closed and Electron is installed beside the mod. Otherwise the mod says how to open it.
+
+Until step 10 uninstalls narsil-idea, both mods may offer `/idea` and `project_mode`. When narsil-idea holds `/idea`, use `project_mode`.
+
 ## The hub
 
 Whoever starts the hub sets its environment:
@@ -44,8 +87,7 @@ Whoever starts the hub sets its environment:
 | `MASTERMIND_TOKEN` | none | The token every request but `/health` must send as `x-mastermind-token`. Without it the hub refuses them all, since an open hub would let any local program approve a permission. |
 | `MASTERMIND_IDLE_MS` | `60000` | The hub quits after this long without an authorized request. |
 | `MASTERMIND_WINDOW_MS` | `10000` | The window counts as open this long after its last beat. |
-| `MASTERMIND_STATE_DIR` | `%LOCALAPPDATA%
-arsil-mastermind` | Where the hub leaves `hub.json`, `{ port, token, pid }`, for the window. It writes the file once it listens with a token (to a temporary file, then renamed) and removes it at exit while the pid in it is its own. The folder is the user's, so only they, and what runs as them, can read the token. |
+| `MASTERMIND_STATE_DIR` | `%LOCALAPPDATA%\narsil-mastermind` | Where the hub leaves `hub.json`, `{ port, token, pid }`, for the window. It writes the file once it listens with a token (to a temporary file, then renamed) and removes it at exit while the pid in it is its own. The folder is the user's, so only they, and what runs as them, can read the token. |
 
 Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered, against DNS rebinding. A body over 1 MB is refused with `413`. When the port is taken, a second hub exits quietly: one hub per computer.
 
@@ -71,10 +113,21 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 
 ## The window
 
-`app/` is an Electron app. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through six calls the preload gives it (`sessions`, `events`, `chat`, `asks`, `prompt`, `reply`), which the main process answers only for its own page and checks before passing on: a reply is exactly an allow, a deny with an optional reason, or text answers. The main process reads `hub.json` on every request, and sends the token to a new port only after it answered `/health` as the hub. The page never holds the token. While the window is open it beats every 3 seconds, so the sessions wait for its replies.
+`app/` is an Electron app. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through seven calls the preload gives it (`sessions`, `events`, `chat`, `asks`, `prompt`, `reply`, `project`). The main process answers them only for its own page, and checks each before passing it on:
+
+- A reply is exactly an allow, a deny with an optional reason, or text answers.
+- `project` takes only a session id, never a path. The main process reads the record from the folder the hub reports for that session: a local folder, not a network share.
+  - It reads `docs/project/project.json` only when it really lies inside that folder, links followed.
+  - It passes on only the panels' fields.
+  - It reads the concept image only from inside `docs/project/`: png, jpg or webp, at most 10 MB, sent as a data URL. A picture the page already holds is not sent again.
+ The main process reads `hub.json` on every request, and sends the token to a new port only after it answered `/health` as the hub. The page never holds the token. While the window is open it beats every 3 seconds, so the sessions wait for its replies.
 
 - **The mind map**, at the centre, is narsil-check's: a station per kind of work, pulses, faults, subagents, background tasks, the model and its step, the context ring, and baby Narsil at the core, awake while work runs. The window applies the operations the mod sends, one board per session.
-- **The panels** Files, Ideas and Concepto on the left, Brief above the map, Plan, Warnings and Next steps on the right. They show empty states until step 5 fills them from the project facilitator.
+- **The panels** show the project record of the shown session's folder, live, where narsil-idea opened a browser dashboard. Files, Ideas and Concepto are on the left; Brief is above the map; Plan, Warnings and Next steps are on the right.
+  - Ideas are shown chosen first, then open, then discarded, and each sent to Anduril is marked.
+  - Warnings says what the project still needs before it can close.
+  - A panel whose part of the record changed glows for a moment.
+  - A long record scrolls inside its panel.
 - **The chat**, below the map, shows the chosen session's messages; its box queues a prompt for that session, which takes it when idle. The microphone waits for step 7.
 - **The session** shown is the one that most needs you (an error, then waiting, then working, then the latest), or the one picked in the selector.
 - **Cards** over the map, one per permission or question any session is waiting on: a permission shows its tool and the whole of what it approves, with Permitir and Denegar; a question shows its options and a field for another answer, with Responder once every question has one. Each counts down the session's 30 seconds, after which the usual prompt shows in Claude Code.
@@ -99,6 +152,8 @@ npm start
 ## Credits
 
 The mind map, its classification, its drawing and baby Narsil come from narsil-check, by the same author, who ports them here under MIT. narsil-check's map is itself a port of [lot-map](https://github.com/alexeyw/lot-map), MIT, Copyright (c) 2026 Aleksei Volodin; its notice is in `hooks/map/LICENSE-lot-map.txt` and `app/renderer/map/LICENSE-lot-map.txt`, and the files that carry its code say so in their headers.
+
+The project facilitator (its tools, `/idea`, the record in `docs/project/` and the panels' dashboard) comes from narsil-idea, also by the same author, who ports it here under MIT.
 
 ## License
 

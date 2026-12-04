@@ -97,6 +97,42 @@ test('no reply shape the page could make widens a permission or reaches a hub pa
   assert.deepEqual(hub.calls, [])
 })
 
+test("project reads the record of the session's own folder, as the hub knows it", async () => {
+  const hub = fakeHub([{ sessionId: 'local_a1', cwd: 'E:\\Proyectos\\shelf' }])
+  const asked = []
+  const reader = { read: async cwd => (asked.push(cwd), { project: { name: 'Desk Shelf' } }) }
+  const bridge = createBridge(hub, reader)
+  assert.deepEqual(await bridge.project('local_a1'), { project: { name: 'Desk Shelf' } })
+  assert.deepEqual(asked, ['E:\\Proyectos\\shelf'])
+  assert.deepEqual(hub.calls, [['GET', '/sessions']])
+})
+
+test('project takes no path from the page, and answers null for a session it does not know', async () => {
+  const hub = fakeHub([{ sessionId: 'local_a1', cwd: 'E:\\Proyectos\\shelf' }])
+  const asked = []
+  const bridge = createBridge(hub, { read: async cwd => (asked.push(cwd), { project: null }) })
+  const ids = ['../etc', 'E:\\Proyectos\\shelf', 'local_a1/../x', '', 5, 'local_', `local_${'a'.repeat(65)}`, 'local_a\n', 'LOCAL_x', null, {}, ['local_a1']]
+  for (const id of ids) assert.equal(await bridge.project(id), null, JSON.stringify(id))
+  // An id of the wrong kind never reaches the hub.
+  assert.deepEqual(hub.calls, [])
+  assert.equal(await bridge.project('local_b2'), null)
+  assert.deepEqual(asked, [])
+  const down = createBridge({ request: async () => ({ ok: false, status: 0, json: undefined }) }, { read: async () => ({ project: null }) })
+  assert.equal(await down.project('local_a1'), null)
+  for (const json of [{ a: 1 }, null, 'x', [{ sessionId: 'local_a1' }], [{ sessionId: 'local_a1', cwd: 5 }], [null, 7]]) {
+    assert.equal(await createBridge(fakeHub(json), { read: async cwd => (asked.push(cwd), { project: null }) }).project('local_a1'), null)
+  }
+  assert.deepEqual(asked, [])
+})
+
+test('project passes on the picture the page holds, only as short text', async () => {
+  const known = []
+  const reader = { read: async (_, picture) => (known.push(picture), { project: null }) }
+  const bridge = createBridge(fakeHub([{ sessionId: 'local_a1', cwd: 'E:\\Proyectos\\shelf' }]), reader)
+  for (const picture of ['png:1:2', 5, { a: 1 }, 'x'.repeat(101), undefined]) await bridge.project('local_a1', picture)
+  assert.deepEqual(known, ['png:1:2', undefined, undefined, undefined, undefined])
+})
+
 test('answers go on as checked, a question named __proto__ included', async () => {
   const hub = fakeHub()
   const answers = Object.fromEntries([['__proto__', 'p'], ['Which?', 'A']])

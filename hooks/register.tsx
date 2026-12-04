@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
+import { registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import {
   feedCompactEnd,
@@ -173,6 +174,8 @@ export const register: Register = on => {
       if (sessionId) feedReset($, sessionId)
     })
     $.clock.every(BEAT_MS, () => beat($))
+    // The project facilitator's commands and tools; a failure there leaves the rest of the session as it is.
+    await startIdea($).catch(() => undefined)
     return next(e)
   })
 
@@ -287,4 +290,7 @@ export const register: Register = on => {
         : 'Narsil Mastermind: the hub is down; it starts again at the next beat.',
     }
   })
+
+  // The project facilitator, ported from narsil-idea.
+  registerIdea(on)
 }

@@ -1,6 +1,8 @@
-// The page: reads the hub through the preload's six calls, follows a session,
-// draws its mind map and its chat, and queues what the person writes.
+// The page: reads the hub through the preload's seven calls, follows a session,
+// draws its mind map, its chat and its folder's project, and queues what the
+// person writes.
 import { createCards } from './cards.js'
+import { PANELS, createPanels } from './panels.js'
 import { createBoards } from './map/board.js'
 import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
@@ -27,6 +29,14 @@ const cards = createCards($('asks'), {
   reply: (askId, answer) => api.reply(askId, answer),
   nameOf: sessionId => names.get(sessionId) ?? 'otra sesión',
 })
+
+const panels = createPanels(
+  Object.fromEntries(PANELS.map(name => [name, { content: $(name).querySelector('.content'), panel: $(name) }])),
+)
+// Which session's project the panels show (another one redraws them without the glow), and the name of the
+// concept picture they hold.
+let projectOf
+let heldPicture
 
 const boards = createBoards()
 let chosen = AUTO
@@ -107,6 +117,17 @@ async function tick() {
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
   drawBoard(current?.sessionId !== before)
+
+  // null is no news (a record being written, the hub away): the panels keep what they show. The picture
+  // already drawn is named so it is not sent again; another session starts without one.
+  const isNewSession = current?.sessionId !== projectOf
+  const known = isNewSession ? undefined : heldPicture
+  const record = current === undefined ? { project: null } : await api.project(current.sessionId, known)
+  if (record !== null) {
+    panels.show(record.project, { isNewSession })
+    projectOf = current?.sessionId
+    heldPicture = record.project?.concept?.picture ?? undefined
+  }
 }
 
 async function loop() {

@@ -1,13 +1,16 @@
-// What the page may ask of the hub, and nothing more: six calls, each checking
+// What the page may ask of the hub, and nothing more: seven calls, each checking
 // what the page sends before a request is made. The page runs sandboxed and
 // is treated as untrusted input; the token stays in the main process.
-// Each call answers the hub's JSON (or true for a send), or null when the hub
-// is down or the input is refused.
+// Each call answers the hub's JSON (or true for a send; for project, the
+// record of the session's folder), or null when the hub is down or the input
+// is refused.
 'use strict'
 
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const PROMPT_MAX = 20_000
+// The longest picture name project.cjs gives the page, which the page sends back as `known`.
+const PICTURE_MAX = 100
 const REASON_MAX = 2000
 
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -30,14 +33,26 @@ function checkedReply(reply) {
   return undefined
 }
 
-function createBridge(hub) {
+/** `projects` reads a folder's project record (project.cjs); the folder is the one the hub knows for the session. */
+function createBridge(hub, projects = { read: async () => null }) {
   const read = async (method, path, body) => {
     const reply = await hub.request(method, path, body)
     return reply.ok ? (reply.json ?? null) : null
   }
   const send = async (path, body) => ((await hub.request('POST', path, body)).ok ? true : null)
 
+  // The page names a session, never a path: its folder comes from the hub. `known` names the concept picture
+  // the page already holds, so it is not sent again.
+  async function project(sessionId, known) {
+    if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return null
+    const sessions = await read('GET', '/sessions')
+    const session = Array.isArray(sessions) ? sessions.find(s => s?.sessionId === sessionId) : undefined
+    if (typeof session?.cwd !== 'string') return null
+    return projects.read(session.cwd, typeof known === 'string' && known.length <= PICTURE_MAX ? known : undefined)
+  }
+
   return {
+    project,
     sessions: () => read('GET', '/sessions'),
     events: since => (Number.isInteger(since) && since >= 0 ? read('GET', `/events?since=${since}`) : Promise.resolve(null)),
     chat: sessionId => (SESSION_ID.test(String(sessionId)) ? read('GET', `/sessions/${sessionId}/chat`) : Promise.resolve(null)),
