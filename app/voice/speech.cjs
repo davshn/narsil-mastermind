@@ -71,7 +71,7 @@ class SpeechError extends Error {
 }
 
 // Resolves { audio } for the text, read by the model, or rejects with a SpeechError.
-async function synthesize({ key, text, model, voice, endpoint = SPEECH_ENDPOINT, fetch = globalThis.fetch, timeoutMs = 30_000 }) {
+async function synthesize({ key, text, model, voice, endpoint = SPEECH_ENDPOINT, fetch = globalThis.fetch, timeoutMs = 60_000 }) {
   const hide = value => String(value ?? '').split(key).join('…').slice(0, 300)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)

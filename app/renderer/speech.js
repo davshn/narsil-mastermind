@@ -12,8 +12,9 @@ const NO_DECISION = /^(none|ninguna|no|-)\.?$/i
 const ENDS_SENTENCE = /[.!?…:;]$/
 // Longer than this, a path is not read.
 const PATH_MAX = 25
-// What one request asks Fish Audio to say, at most.
-const PIECE_MAX = 1200
+// What one request asks Fish Audio to say, at most: about 20 s of speech, which its free model makes in about 10 s,
+// so the next piece is ready before this one ends. Longer pieces took it over 30 s.
+const PIECE_MAX = 300
 
 // One line of Markdown as it is heard: no marks, links by their text, no addresses or long paths.
 function speakLine(line) {

@@ -75,6 +75,20 @@ test('no network is a connection error; a silent server times out', async () => 
   await assert.rejects(synthesize({ key: KEY, text: 'hola', model: FREE_MODEL, fetch: silent, timeoutMs: 10 }), error => error.reason === 'timeout')
 })
 
+test('a slow Fish Audio is waited for up to a minute', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const silent = (_, init) =>
+    new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))))
+  let outcome
+  synthesize({ key: KEY, text: 'hola', model: FREE_MODEL, fetch: silent }).catch(error => (outcome = error.reason))
+  t.mock.timers.tick(59_999)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(outcome, undefined)
+  t.mock.timers.tick(1)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(outcome, 'timeout')
+})
+
 test('speech goes to Fish Audio, or to a stand-in on this computer, never elsewhere', () => {
   assert.equal(speechEndpointFrom({}), SPEECH_ENDPOINT)
   assert.equal(speechEndpointFrom({ MASTERMIND_TTS_ENDPOINT: 'http://127.0.0.1:9441/v1/tts' }), 'http://127.0.0.1:9441/v1/tts')
