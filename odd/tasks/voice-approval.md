@@ -28,8 +28,8 @@ Assumptions:
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3 | inline | done (RED 5 fail; GREEN window 129) | see L4 |
 | T2 | S1, S2, S3 | inline | done (RED module missing; GREEN window 143) | see L5 |
-| T3 | S1, S3 | inline | pending | |
-| T4 | S1, S3 | inline | pending | |
+| T3 | S1, S3 | inline | done (RED cards 1, listener 1, pieces 1; GREEN window 145; end to end 25/25) | see L6 |
+| T4 | S1, S3 | inline | done (structural readback) | see L7 |
 
 - T1 The voice's two pieces: the speaker's `first(text)`, which reads ahead of the queue and says how the reading ended; and the confidence of "Confirmo" in the voice's `confirm` event.
 - T2 The approver (`app/renderer/approve.js`): what it reads for a permission or a question, when "Confirmo" counts, matching the dictated answer, and the read-back. Its tests replay loose fragments: background phrases, "Confirmo" while reading, too early, with low confidence, with no ask, after the ask ended, and twice.
@@ -60,3 +60,19 @@ Route evidence: T2 needs T1, and T3 needs both, so there are no parallel writers
   - Tests replay loose fragments. None of these approves anything: "Confirmo" while reading, under 1 s after, Low, Rejected or without a confidence, with no ask, after the 30 s, after a click, twice, or before a question's answer. Each of these leaves it to the card: muted, failed, stopped or too long readings, too little time, several questions, a refused reply.
   - RED: module missing. GREEN: window 143. Two test fixes: `heard(undefined)` took the default `'High'`, and the too-late question needed an earlier `openedAt`.
   - Risk: item 2 (a permission approved without a click). Its own commit; the feature's verifier.
+- **L6** T3:
+  - The window feeds the approver the asks, each `confirm` and each dictation (a waiting question takes it, otherwise it goes to the session). `speak` is the speaker's `first`.
+  - Cards gain a voice line (`note(askId, text)`, `.card-voice`).
+  - End to end (`e2e-approval.mjs` in the scratchpad): a scratch hub, a stand-in speech server and a stand-in Gemini Live on `127.0.0.1`, a stand-in ear that plays fragments written to a file, and the real window.
+    - The first run found two real defects that the unit tests could not see:
+      - `listener.cjs` dropped the ear's `confidence`, so every "Confirmo" arrived as Low and nothing was ever approved. It now passes the four known values on.
+      - `pieces` (step 8) ended a sentence at any dot, so "README.md" was read "README. md" and a reading was not what is approved. A sentence now ends at its marks followed by a space.
+    - Both were RED first (listener 1 fail, pieces 1 fail), then GREEN.
+    - The run's own defect: a run killed while muted stayed muted in the window's storage. The script now starts unmuted.
+    - Result 25/25. Nothing is read or approved with nothing waiting. A permission is read whole. A "Confirmo" inside its reading, one under a second after, Low or Rejected approves nothing; a sure one after approves it as `allow`, said "Aprobado.". A long permission is not read whole and "Confirmo" leaves it pending. A question is read with its options; "Confirmo" before an answer sends nothing; "Narsil" and "La dos" are read back "Respondo: Todavía no. ¿Lo envío?", not queued to the session; "Confirmo" (Medium) sends `{ answers: { …: 'Todavía no' } }`, said "Enviado.". A dictation with no question waiting still reaches the session. Muted, nothing is read and "Confirmo" approves nothing. The key is nowhere in the page.
+  - Window 145, mod 79, hub 38.
+  - Risk: item 2 (the guard is now live in the window). Its own commit; the feature's verifier.
+- **L7** T4: the README.
+  - It is at the ninth step. The Permissions line points at voice approval.
+  - "Confirmo" is described as approving. A new "Approving by voice" entry covers permissions, questions, background audio, and what is not read is not approved.
+  - The layout row names voice approval.
