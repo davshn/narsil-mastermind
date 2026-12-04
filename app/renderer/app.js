@@ -7,6 +7,7 @@ import { createBoards } from './map/board.js'
 import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
 import { AUTO, chatChanged, pickSession, sessionLabel } from './view.js'
+import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
 const POLL_MS = 1000
@@ -37,6 +38,8 @@ const panels = createPanels(
 // concept picture they hold.
 let projectOf
 let heldPicture
+// The record the panels show, drawn again with new warnings while the record has no news.
+let shownProject = null
 
 const boards = createBoards()
 let chosen = AUTO
@@ -120,13 +123,19 @@ async function tick() {
 
   // null is no news (a record being written, the hub away): the panels keep what they show. The picture
   // already drawn is named so it is not sent again; another session starts without one.
+  // Warnings also says what every session needs: the spending brake, what waits on you, CI and branches.
+  const alerts = orchestrationWarnings(sessions)
   const isNewSession = current?.sessionId !== projectOf
   const known = isNewSession ? undefined : heldPicture
   const record = current === undefined ? { project: null } : await api.project(current.sessionId, known)
   if (record !== null) {
-    panels.show(record.project, { isNewSession })
+    panels.show(record.project, { isNewSession, alerts })
     projectOf = current?.sessionId
+    shownProject = record.project
     heldPicture = record.project?.concept?.picture ?? undefined
+  } else if (!isNewSession) {
+    // No news of the record: it stays as drawn, and the picture drawn stays (src left out).
+    panels.show(shownProject && { ...shownProject, concept: shownProject.concept && { ...shownProject.concept, src: undefined } }, { alerts })
   }
 }
 

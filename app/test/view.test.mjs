@@ -20,6 +20,7 @@ test('a session is named by its title, else its folder, with what it is doing', 
   assert.equal(sessionLabel(s('abc', 'working', { cwd: 'E:\\Proyectos\\narsil-mastermind\\' })), 'narsil-mastermind · trabajando')
   assert.equal(sessionLabel(s('0123456789', 'idle')), '01234567 · en reposo')
   assert.equal(sessionLabel(s('abc', 'error', { cwd: '/home/me/app' })), 'app · con error')
+  assert.equal(sessionLabel(s('abc', 'working', { cwd: 'E:\\Proyectos\\boss', role: 'orchestrator' })), 'boss · orquestadora · trabajando')
   assert.equal(sessionLabel(s('abc', 'done', { cwd: '/home/me/app' })), 'app · terminó')
 })
 

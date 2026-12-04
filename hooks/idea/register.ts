@@ -2,7 +2,7 @@
 // the mode on and off, the record tools keep docs/project/ current, and the
 // Narsil Mastermind window shows the record where narsil-idea opened a browser.
 import { atom, read, update } from 'claude-code'
-import type { CommandRunResult, EngineInterface, Register } from 'claude-code'
+import type { CommandRunResult, EngineInterface, PromptComposeSection, Register } from 'claude-code'
 
 import type { Idea, IdeaSession, IdeaStatus, Project } from '../../types'
 import { hubFetch } from '../hub'
@@ -402,6 +402,13 @@ export async function startIdea($: EngineInterface): Promise<void> {
   }
 }
 
+/** The facilitator's section of the system prompt while its mode is on, for the mod's one prompt.compose hook. */
+export async function ideaSections($: EngineInterface): Promise<PromptComposeSection[]> {
+  const state = await read($, session)
+  if (!state.isActive || !state.project) return []
+  return [{ id: `${PLUGIN}:facilitator`, text: facilitator(state.project), scope: 'session' }]
+}
+
 export function registerIdea(on: On): void {
   on('command.run', { command: 'idea' }, async ($, e) => {
     const io = ioFor($, 'command')
@@ -446,13 +453,6 @@ export function registerIdea(on: On): void {
     } catch (error) {
       return { deny: failureText(error) }
     }
-  })
-
-  on('prompt.compose', async ($, e, next) => {
-    const composed = await next(e)
-    const state = await read($, session)
-    if (!state.isActive || !state.project) return composed
-    return { sections: [...composed.sections, { id: `${PLUGIN}:facilitator`, text: facilitator(state.project), scope: 'session' as const }] }
   })
 
   for (const tool of TOOLS) {

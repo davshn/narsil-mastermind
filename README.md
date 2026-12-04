@@ -2,7 +2,7 @@
 
 A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates sessions across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
-It is at its fifth step: the hub, the mod, the window and the project facilitator work; the voice comes next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+It is at its sixth step: the hub, the mod, the window, the project facilitator and the orchestrator work; the voice comes next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
 
 ## Install
 
@@ -16,7 +16,7 @@ In Claude Code, on Windows, with Node.js installed:
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, and facilitates projects in `docs/project/`. |
+| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, facilitates projects in `docs/project/`, and orchestrates sessions with narsil-boss's rules. |
 | The hub | `hub/server.mjs`, `hub/registry.mjs` | One local server per computer, on `127.0.0.1` only, that the mods report to and the window reads from: sessions, work-map events, and permissions and questions waiting for a reply. |
 | The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, and a card for every permission or question waiting for you. |
 
@@ -31,6 +31,14 @@ Every session with the mod does this on its own:
 - **Permissions.** When Claude Code is about to ask for a permission and the window is open, the session waits up to 30 seconds for your yes or no, by a click on the window's card now and by voice from step 7; then the usual prompt shows for you to click. With the window closed, the usual prompt shows at once. Only a plain yes or no counts: a hub that is down, slow or answers anything else leaves it to the usual prompt.
 - **Questions.** Claude's questions (AskUserQuestion) follow the same rule; a reply counts only when it answers every question.
 - **Dictated prompts.** While the session is idle, it takes the prompts queued for it in the hub and submits them in order, as if you had typed them. During a turn they wait in the hub.
+- **Feeds Warnings.** Each report also carries, when known:
+  - whether the session is the orchestrator;
+  - the plan's usage limits (5-hour and weekly);
+  - the status its last answer's report starts with (`STATUS: needs-decision`, say), until your next message;
+  - the failing and pending checks of its branch's open pull request, from `gh pr view`;
+  - how many commits of the default branch its branch lacks, from `git ls-remote` and `git rev-list`.
+
+  The repository is read at most every two minutes, and only read: nothing is fetched or changed.
 
 `/mastermind` says whether the hub is up.
 
@@ -77,6 +85,29 @@ Writes to the record take turns, so two at once never overwrite each other.
 
 Until step 10 uninstalls narsil-idea, both mods may offer `/idea` and `project_mode`. When narsil-idea holds `/idea`, use `project_mode`.
 
+## The orchestrator
+
+The mod carries narsil-boss's rules: from one conversation you direct work across the repositories in `E:\Proyectos`. That conversation starts project sessions with a brief, reads their reports, relays your decisions, applies the spending brake, pauses and resumes sessions, and sends ideas to Anduril.
+
+| Command | What it does |
+| --- | --- |
+| `/orquestar` | Makes this conversation the orchestrator. |
+| `/orquestar salir` | Leaves the mode. |
+
+`orchestrator_mode` (`action`: `open` or `close`) is always listed, so you can ask for the mode in your own words, typed or dictated. The mode is kept in the session's state, so it outlasts a reload.
+
+While the mode is on:
+
+- **The rules.** The system prompt carries narsil-boss's rules word for word, with the brief template and the report format. The rules include the owner's standing decisions:
+  - sessions start without asking;
+  - the gentle-ai review is always approved;
+  - nothing is pushed, opened as a pull request or merged without you.
+- **`plan_usage`.** This tool says how much of each plan limit is used, when it resets, and whether the spending brake applies (any limit at 80 %).
+
+A session whose first prompt is a brief (it starts with `# Brief:`) is a project session. The mod puts the working agreement and the report format in its system prompt, so the rules stay in one place: `hooks/boss/rules.ts`. The owner's decisions about how the orchestrator works stay in narsil-boss's `decisiones/` until step 10 moves them.
+
+The engine has no call to start a session, so the orchestrator starts them with the app's own tools, as narsil-boss does.
+
 ## The hub
 
 Whoever starts the hub sets its environment:
@@ -94,7 +125,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 | Request | Body | Answer |
 | --- | --- | --- |
 | `GET /health` | | `{ "name": "narsil-mastermind-hub", "ok": true }`, without a token. |
-| `POST /sessions` | `{ sessionId, cwd, title, status }` | `204`. A session reports itself; a later report replaces it. `sessionId` is `local_` and up to 64 letters, digits or dashes; `status` is `error`, `waiting`, `working`, `done` or `idle`. |
+| `POST /sessions` | `{ sessionId, cwd, title, status, role?, limits?, report?, ci?, branch? }` | `204`. A session reports itself; a later report replaces it. `sessionId` is `local_` and up to 64 letters, digits or dashes; `status` is `error`, `waiting`, `working`, `done` or `idle`. The rest is for Warnings, each kept only in its shape and dropped otherwise:<br>- `role`: `orchestrator`.<br>- `limits`: up to 5 `{ kind, percentUsed, resetsAt? }`.<br>- `report`: `plan`, `working`, `needs-decision`, `blocked` or `done`.<br>- `ci`: `{ pr, failing, pending }`, with up to 10 failing names.<br>- `branch`: `{ name, base, behind }`, where `behind` is null when the count is unknown. |
 | `GET /sessions` | | The sessions, errors first, then those waiting for you, then those working. A session silent for an hour is dropped. |
 | `POST /sessions/<id>/events` | `{ kind, ... }` | `{ seq }`. A map operation. The hub keeps only the board's fields, each checked and dropped when malformed: `tool`, `id`, `station` (one of the ten stations), `label`, `from`, `status`, `agentId`, `task`, `mark`, `uncounted`, `model`, `step`, `context`. `400` for a malformed id, `404` for a session the hub does not know. |
 | `GET /events?since=<seq>` | | The events after `seq`, oldest first, each with its `seq`, `sessionId` and `at` (the newest 500 are kept). |
@@ -125,11 +156,15 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 - **The mind map**, at the centre, is narsil-check's: a station per kind of work, pulses, faults, subagents, background tasks, the model and its step, the context ring, and baby Narsil at the core, awake while work runs. The window applies the operations the mod sends, one board per session.
 - **The panels** show the project record of the shown session's folder, live, where narsil-idea opened a browser dashboard. Files, Ideas and Concepto are on the left; Brief is above the map; Plan, Warnings and Next steps are on the right.
   - Ideas are shown chosen first, then open, then discarded, and each sent to Anduril is marked.
-  - Warnings says what the project still needs before it can close.
+  - Warnings says what the project still needs before it can close. After that it covers every session, most urgent first:
+    - the spending brake, for each plan limit at or past 80 %, with when it resets;
+    - a session waiting on a permission or a question, on a decision, or blocked;
+    - a pull request's failing checks;
+    - a branch behind its default branch.
   - A panel whose part of the record changed glows for a moment.
   - A long record scrolls inside its panel.
 - **The chat**, below the map, shows the chosen session's messages; its box queues a prompt for that session, which takes it when idle. The microphone waits for step 7.
-- **The session** shown is the one that most needs you (an error, then waiting, then working, then the latest), or the one picked in the selector.
+- **The session** shown is the one that most needs you (an error, then waiting, then working, then the latest), or the one picked in the selector, which marks the orchestrator.
 - **Cards** over the map, one per permission or question any session is waiting on: a permission shows its tool and the whole of what it approves, with Permitir and Denegar; a question shows its options and a field for another answer, with Responder once every question has one. Each counts down the session's 30 seconds, after which the usual prompt shows in Claude Code.
 
 ## Development
@@ -154,6 +189,8 @@ npm start
 The mind map, its classification, its drawing and baby Narsil come from narsil-check, by the same author, who ports them here under MIT. narsil-check's map is itself a port of [lot-map](https://github.com/alexeyw/lot-map), MIT, Copyright (c) 2026 Aleksei Volodin; its notice is in `hooks/map/LICENSE-lot-map.txt` and `app/renderer/map/LICENSE-lot-map.txt`, and the files that carry its code say so in their headers.
 
 The project facilitator (its tools, `/idea`, the record in `docs/project/` and the panels' dashboard) comes from narsil-idea, also by the same author, who ports it here under MIT.
+
+The orchestrator's rules, its brief template and its report format come from narsil-boss, also by the same author.
 
 ## License
 

@@ -14,11 +14,16 @@ export function pickSession(sessions, chosen) {
   return sessions.find(s => s.sessionId === chosen) ?? sessions[0]
 }
 
-/** Its title, else its folder's name, else the start of its id; then what it is doing. */
-export function sessionLabel(session) {
+/** Its title, else its folder's name, else the start of its id. */
+export function sessionName(session) {
   const folder = session.cwd.split(/[\\/]/).filter(Boolean).pop()
-  const name = session.title || folder || session.sessionId.slice(0, 8)
-  return `${name} · ${DOING[session.status] ?? session.status}`
+  return session.title || folder || session.sessionId.slice(0, 8)
+}
+
+/** Its name, whether it is the orchestrator, then what it is doing. */
+export function sessionLabel(session) {
+  const role = session.role === 'orchestrator' ? ' · orquestadora' : ''
+  return `${sessionName(session)}${role} · ${DOING[session.status] ?? session.status}`
 }
 
 /** Whether a newly read chat differs from the one drawn. */

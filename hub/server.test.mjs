@@ -175,6 +175,62 @@ test('a second report of the same session replaces the first', async t => {
   assert.deepEqual(res.json.map(s => [s.sessionId, s.status]), [['local_a1', 'done']])
 })
 
+test('a session report keeps what Warnings reads: role, plan limits, report status, checks and branch', async t => {
+  const { port } = await startHub(t)
+  const body = {
+    sessionId: 'local_a1',
+    cwd: 'E:/Proyectos/one',
+    title: 'one',
+    status: 'done',
+    role: 'orchestrator',
+    limits: [
+      { kind: 'five_hour', percentUsed: 82.5, resetsAt: '2026-12-04T15:00:00Z' },
+      { kind: 'seven_day', percentUsed: 40 },
+    ],
+    report: 'needs-decision',
+    ci: { pr: 12, failing: ['build', 'test'], pending: 1 },
+    branch: { name: 'feat/x', base: 'main', behind: 3 },
+  }
+  assert.equal((await call(port, 'POST', '/sessions', { body })).status, 204)
+
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  const { at, ...kept } = session
+  assert.deepEqual(kept, body)
+})
+
+test('a branch behind by an unknown count keeps behind as null', async t => {
+  const { port } = await startHub(t)
+  const branch = { name: 'main', base: 'main', behind: null }
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', branch } })
+  assert.deepEqual((await call(port, 'GET', '/sessions')).json[0].branch, branch)
+})
+
+test("a malformed Warnings field is dropped and the session kept", async t => {
+  const { port } = await startHub(t)
+  const body = {
+    sessionId: 'local_a1',
+    cwd: 'E:/x',
+    status: 'working',
+    role: 'admin',
+    limits: [{ kind: 'five_hour', percentUsed: 'lots' }, { kind: '<b>', percentUsed: 5 }, { kind: 'seven_day', percentUsed: 12 }],
+    report: 'sleeping',
+    ci: { pr: 'twelve', failing: [], pending: 0 },
+    branch: { name: 'x', base: 'main', behind: -1 },
+  }
+  assert.equal((await call(port, 'POST', '/sessions', { body })).status, 204)
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.deepEqual(Object.keys(session).sort(), ['at', 'cwd', 'limits', 'sessionId', 'status', 'title'])
+  assert.deepEqual(session.limits, [{ kind: 'seven_day', percentUsed: 12 }])
+})
+
+test('the checks keep at most ten failing names, each text', async t => {
+  const { port } = await startHub(t)
+  const failing = [...Array.from({ length: 12 }, (_, i) => `check ${i}`), 7]
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', ci: { pr: 3, failing, pending: 0 } } })
+  const { ci } = (await call(port, 'GET', '/sessions')).json[0]
+  assert.deepEqual(ci, { pr: 3, failing: failing.slice(0, 10), pending: 0 })
+})
+
 test('a session report with a bad id or status is refused', async t => {
   const { port } = await startHub(t)
   const badId = await call(port, 'POST', '/sessions', { body: { sessionId: '../etc', cwd: 'E:/x', status: 'working' } })
