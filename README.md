@@ -2,7 +2,7 @@
 
 A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates sessions across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
-It is at its seventh step: the hub, the mod, the window, the project facilitator, the orchestrator and the voice input work; Gemini's spoken voice comes next, then approving by voice. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+It is at its eighth step: the hub, the mod, the window, the project facilitator, the orchestrator, the voice input and Gemini's spoken voice work; approving by voice comes next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
 
 ## Install
 
@@ -18,7 +18,7 @@ In Claude Code, on Windows, with Node.js installed:
 | --- | --- | --- |
 | The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, facilitates projects in `docs/project/`, and orchestrates sessions with narsil-boss's rules. |
 | The hub | `hub/server.mjs`, `hub/registry.mjs` | One local server per computer, on `127.0.0.1` only, that the mods report to and the window reads from: sessions, work-map events, and permissions and questions waiting for a reply. |
-| The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, a card for every permission or question waiting for you, and the voice: Windows' recognizer for "Narsil" and "Confirmo", Gemini Live for dictations. |
+| The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, a card for every permission or question waiting for you, and the voice: Windows' recognizer for "Narsil" and "Confirmo", Gemini Live for dictations, and Gemini's voice reading answers, reports and warnings aloud. |
 
 ## The mod
 
@@ -163,7 +163,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
     - a branch behind its default branch.
   - A panel whose part of the record changed glows for a moment.
   - A long record scrolls inside its panel.
-- **The chat**, below the map, shows the chosen session's messages; its box queues a prompt for that session, which takes it when idle. The microphone dictates one (see The voice).
+- **The chat**, below the map, shows the chosen session's messages; its box queues a prompt for that session, which takes it when idle. The microphone dictates one, and the speaker beside it mutes the window's voice (see The voice).
 - **The session** shown is the one that most needs you (an error, then waiting, then working, then the latest), or the one picked in the selector, which marks the orchestrator.
 - **Cards** over the map, one per permission or question any session is waiting on: a permission shows its tool and the whole of what it approves, with Permitir and Denegar; a question shows its options and a field for another answer, with Responder once every question has one. Each counts down the session's 30 seconds, after which the usual prompt shows in Claude Code.
 
@@ -171,13 +171,18 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 
 While the window is open, it listens to the default microphone with Windows' own speech recognizer, on this computer, for two words only: **"Narsil"**, which opens a dictation, and **"Confirmo"**, the confirmation word. The recognizer runs in `app/voice/listen.ps1`, ported from narsil-pet: a closed list of the two words plus everyday words that give ordinary talk somewhere else to land, in Spanish when Windows has Spanish speech recognition. It works whichever window is in front. Approving never depends on the cloud.
 
-- **Dictating.** "Narsil", or the microphone button, opens a dictation. From then the microphone's audio goes to Gemini Live, which transcribes it; the words show under the chat as they come. About 1.5 seconds of silence after you speak ends it, and the text goes to the session shown, as the chat box sends it. Ten seconds with no speech drops it, and a minute is the longest. The button, amber while it dictates, ends it at once. Audio leaves the computer only during a dictation.
+- **Dictating.** "Narsil", or the microphone button, opens a dictation. From then the microphone's audio goes to Gemini Live, which transcribes it; the words show under the chat as they come. About 1.5 seconds of silence after you speak ends it, and the text goes to the session shown, as the chat box sends it. Ten seconds with no speech drops it, and a minute is the longest. The button, amber while it dictates, ends it at once. Microphone audio leaves the computer only during a dictation; what the window reads aloud (below) goes to Google as text, unless the speaker is muted.
 - **"Confirmo"** shows under the chat when heard outside a dictation; step 9 uses it to approve what the window reads aloud. Inside a dictation, "Confirmo" and "Narsil" are just words of it.
-- **The key.** Dictation needs a Gemini API key: set `GEMINI_API_KEY`, or put the key on the first line of `gemini-key.txt` in the hub's folder (`MASTERMIND_STATE_DIR`, by default `%LOCALAPPDATA%
-arsil-mastermind`). It is read at each dictation, so adding it needs no restart. Only the window's main process reads it and sends it, to Google only; the page never holds it. Without it, "Narsil" says the key is missing and nothing is sent.
+- **Reading aloud.** The window reads with Gemini's voice (text to speech, `gemini-3.8-flash-tts`, voice Sulafat), so everything sounds the same:
+  - the shown session's new answers, whole, without code blocks, tables, link addresses or long paths;
+  - a report (an answer with the report format) with the decision first: who it is and how it is, then `DECISION`, then `SUMMARY`;
+  - a new warning (the spending brake, a session waiting on you, failing CI, a branch behind), once.
+
+  What is already there when the window opens, or when it switches session, is not read. The speaker button beside the microphone mutes it, and stops what it is reading; it stays muted across restarts. "Narsil", or the microphone, stops the reading and opens a dictation. Step 9 uses this voice to read aloud what you approve.
+- **The key.** Dictation and reading aloud need a Gemini API key: set `GEMINI_API_KEY`, or put the key on the first line of `gemini-key.txt` in the hub's folder (`MASTERMIND_STATE_DIR`, by default `%LOCALAPPDATA%\narsil-mastermind`). It is read each time, so adding it needs no restart. Only the window's main process reads it and sends it, to Google only (never following a redirect); the page never holds it. Without it, "Narsil" and the first reading say the key is missing and nothing is sent.
 - **Without a recognizer.** Outside Windows, or without a speech recognition language installed (Settings, Time & language, Speech), the button says why and stays off.
 
-The page reaches the voice through three more calls of the preload (`voice.state`, `voice.dictate`, `voice.listen`), answered only for its own page. Checks can change it:
+The page reaches the voice through four more calls of the preload (`voice.state`, `voice.dictate`, `voice.listen`, and `voice.say`, which takes a piece of text up to 4000 characters, at most two at once, and gives back its audio), answered only for its own page. Checks can change it:
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -187,6 +192,9 @@ The page reaches the voice through three more calls of the preload (`voice.state
 | `MASTERMIND_VOICE_SCRIPT` | `app/voice/listen.ps1` | Another listener script in its place. |
 | `MASTERMIND_GEMINI_MODEL` | `gemini-3.5-transcribe-live` | The Gemini Live model for dictations. |
 | `MASTERMIND_GEMINI_ENDPOINT` | Google's | A stand-in on this computer: only `ws://127.0.0.1:<port>` or `ws://localhost:<port>` is taken. |
+| `MASTERMIND_TTS_MODEL` | `gemini-3.8-flash-tts` | The Gemini model that reads aloud. |
+| `MASTERMIND_TTS_VOICE` | `Sulafat` | Another of Gemini's prebuilt voices, by name. |
+| `MASTERMIND_TTS_ENDPOINT` | Google's | A stand-in on this computer: only `http://127.0.0.1:<port>` or `http://localhost:<port>` is taken. |
 
 ## Development
 

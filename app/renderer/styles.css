@@ -136,6 +136,17 @@ body {
 .mic[aria-pressed="true"] { background: var(--amber); box-shadow: 0 0 16px rgba(240, 179, 90, .8); animation: listening 1.2s ease-in-out infinite; }
 @keyframes listening { 50% { box-shadow: 0 0 4px rgba(240, 179, 90, .4); } }
 @media (prefers-reduced-motion: reduce) { .mic[aria-pressed="true"] { animation: none; } }
+.speaker {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: transparent; color: var(--cyan); border: 1px solid rgba(89, 237, 227, .5);
+}
+.speaker svg { width: 20px; height: 20px; }
+.speaker .slash { display: none; }
+.speaker[aria-pressed="true"] { color: var(--muted); border-color: rgba(127, 163, 163, .5); }
+.speaker[aria-pressed="true"] .waves { display: none; }
+.speaker[aria-pressed="true"] .slash { display: inline; }
+/* Reading aloud: the speaker glows. */
+.speaker.speaking { box-shadow: 0 0 14px rgba(89, 237, 227, .7); background: rgba(89, 237, 227, .15); }
 .note { margin: 0; min-height: 16px; font-size: 12px; color: var(--muted); }
 
 /* Cards over the map: what a session waits on comes first. They sit low, and scroll when they do not fit

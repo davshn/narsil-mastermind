@@ -1,0 +1,206 @@
+// What the window reads aloud, and the speaker that reads it with Gemini's
+// voice. No DOM: app.js gives it the way to ask for audio and to play it.
+
+const STATUS_WORDS = {
+  plan: 'propone un plan',
+  working: 'sigue trabajando',
+  'needs-decision': 'necesita una decisión',
+  blocked: 'está bloqueada',
+  done: 'terminó',
+}
+const NO_DECISION = /^(none|ninguna|no|-)\.?$/i
+const ENDS_SENTENCE = /[.!?…:;]$/
+// Longer than this, a path is not read.
+const PATH_MAX = 25
+// What one request asks Gemini to say, at most.
+const PIECE_MAX = 1200
+
+// One line of Markdown as it is heard: no marks, links by their text, no addresses or long paths.
+function speakLine(line) {
+  return line
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d{1,3}[.)]\s+)/, '')
+    .replace(/`([^`]+)`/g, (_, code) => (code.length > PATH_MAX && /[\\/]/.test(code) ? '' : code))
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\S*[\\/]\S*/g, token => (token.length > PATH_MAX ? '' : token))
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')
+    .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1$2')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([.,;:!?)])/g, '$1')
+    .trim()
+}
+
+/** An answer as it is read: whole, without code blocks, tables, link addresses or long paths. */
+export function spokenText(markdown) {
+  const withoutCode = String(markdown ?? '').replace(/^\s*(```|~~~)[^\n]*\n[\s\S]*?(^\s*\1\s*$|$(?![\s\S]))/gm, '\n')
+  const sentences = []
+  for (const raw of withoutCode.split(/\r?\n/)) {
+    if (/^\s*\|/.test(raw) || /^\s*(```|~~~)/.test(raw)) continue
+    const line = speakLine(raw)
+    if (line === '' || !/[\p{L}\p{N}]/u.test(line)) continue
+    sentences.push(ENDS_SENTENCE.test(line) ? line : `${line}.`)
+  }
+  return sentences.join(' ')
+}
+
+// A report field's text: its line, and the lines after it up to the next field.
+function field(lines, name) {
+  const start = lines.findIndex(line => line.startsWith(`${name}:`))
+  if (start === -1) return ''
+  const taken = [lines[start].slice(name.length + 1)]
+  for (const line of lines.slice(start + 1)) {
+    if (/^[A-Z]{2,}:/.test(line)) break
+    taken.push(line)
+  }
+  return taken.join(' ').trim()
+}
+
+/** A report read with the decision first: who and how it is, the decision, the summary. Undefined for other answers. */
+export function reportSpeech(text, name) {
+  const lines = String(text ?? '').split(/\r?\n/).map(line => line.trim())
+  const status = lines.map(line => line.match(/^STATUS:\s*(plan|working|needs-decision|blocked|done)\b/)?.[1]).find(Boolean)
+  if (!status) return undefined
+  const decision = field(lines, 'DECISION')
+  const parts = [`${name} ${STATUS_WORDS[status]}.`]
+  if (decision && !NO_DECISION.test(decision)) parts.push(spokenText(decision))
+  const summary = spokenText(field(lines, 'SUMMARY'))
+  if (summary) parts.push(summary)
+  return parts.join(' ')
+}
+
+/** A reading split into pieces of at most max characters, at sentence ends where it can. */
+export function pieces(text, max = PIECE_MAX) {
+  const sentences = String(text ?? '').match(/[^.!?…]+[.!?…]+["»)\]]*|[^.!?…]+$/g)?.map(s => s.trim()).filter(Boolean) ?? []
+  const out = []
+  let piece = ''
+  const push = part => {
+    if (piece === '') piece = part
+    else if (piece.length + 1 + part.length <= max) piece = `${piece} ${part}`
+    else {
+      out.push(piece)
+      piece = part
+    }
+  }
+  for (const sentence of sentences) {
+    if (sentence.length <= max) {
+      push(sentence)
+      continue
+    }
+    for (const word of sentence.split(/\s+/)) {
+      for (let i = 0; i < word.length; i += max) push(word.slice(i, i + max))
+    }
+  }
+  if (piece !== '') out.push(piece)
+  return out
+}
+
+/**
+ * Decides what is new to read: the shown session's answers that arrive while it is shown (reports with the decision
+ * first), and warnings when they appear. What is there when the window opens, or switches session, is not read.
+ */
+export function createReader() {
+  let shown
+  let lastAt = -Infinity
+  let seenWarnings
+
+  return {
+    chat(sessionId, name, chat) {
+      const latest = chat.reduce((most, entry) => Math.max(most, entry.at ?? -Infinity), -Infinity)
+      if (sessionId !== shown) {
+        shown = sessionId
+        lastAt = latest
+        return []
+      }
+      const fresh = chat.filter(entry => (entry.at ?? -Infinity) > lastAt)
+      lastAt = Math.max(lastAt, latest)
+      return fresh
+        .filter(entry => entry.from === 'claude')
+        .map(entry => reportSpeech(entry.text, name) ?? spokenText(entry.text))
+        .filter(text => text !== '')
+    },
+    warnings(lines) {
+      const before = seenWarnings
+      seenWarnings = new Set(lines)
+      return before === undefined ? [] : lines.filter(line => !before.has(line))
+    },
+  }
+}
+
+/**
+ * Reads texts aloud in order: asks for each piece's audio (say), fetching the next while one plays, and plays it.
+ * stop() silences it and drops what waits; muted, it reads nothing. A piece Gemini fails is skipped; without a key
+ * the reading stops. onState gets 'speaking' and 'idle'; onError gets each failure.
+ */
+export function createSpeaker({ say, play, onState = () => {}, onError = () => {}, pieceMax = PIECE_MAX }) {
+  let items = []
+  let current
+  let isRunning = false
+  let isMuted = false
+  let state = 'idle'
+  let isKeyReported = false
+
+  const setState = next => {
+    if (next === state) return
+    state = next
+    onState(next)
+  }
+  const fetch = item => {
+    item.audio ??= Promise.resolve()
+      .then(() => say(item.text))
+      .catch(() => ({ error: 'connect' }))
+  }
+
+  async function run() {
+    if (isRunning) return
+    isRunning = true
+    setState('speaking')
+    while (items.length > 0 && !isMuted) {
+      const item = items[0]
+      fetch(item)
+      const result = await item.audio
+      // Stopped while it was fetched.
+      if (items[0] !== item) continue
+      items.shift()
+      if (!result || result.error) {
+        if (result?.error === 'no-key') {
+          items = []
+          if (!isKeyReported) onError(result)
+          isKeyReported = true
+          break
+        }
+        onError(result ?? { error: 'empty' })
+        continue
+      }
+      isKeyReported = false
+      if (items[0]) fetch(items[0])
+      try {
+        current = play(result.audio)
+        await current.done
+      } catch {
+        // A piece that cannot play is skipped.
+      }
+      current = undefined
+    }
+    isRunning = false
+    setState('idle')
+  }
+
+  function stop() {
+    items = []
+    current?.stop()
+  }
+
+  return {
+    add(text) {
+      if (isMuted) return
+      for (const piece of pieces(text, pieceMax)) items.push({ text: piece })
+      void run()
+    },
+    stop,
+    setMuted(value) {
+      isMuted = value
+      if (value) stop()
+    },
+    isMuted: () => isMuted,
+  }
+}

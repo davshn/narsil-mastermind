@@ -1,13 +1,14 @@
 // The page: reads the hub through the preload's seven calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
-// person writes or dictates.
+// person writes or dictates, and reads aloud what is new.
 import { createCards } from './cards.js'
 import { PANELS, createPanels } from './panels.js'
 import { createBoards } from './map/board.js'
 import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
-import { AUTO, chatChanged, pickSession, sessionLabel } from './view.js'
-import { micFor, voiceNote } from './voice.js'
+import { createReader, createSpeaker } from './speech.js'
+import { AUTO, chatChanged, pickSession, sessionLabel, sessionName } from './view.js'
+import { micFor, speakerFor, speechNote, voiceNote } from './voice.js'
 import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
@@ -26,6 +27,7 @@ const form = $('chat-form')
 const input = $('chat-input')
 const note = $('chat-note')
 const mic = $('mic')
+const speakerButton = $('speaker')
 
 let names = new Map()
 const cards = createCards($('asks'), {
@@ -51,6 +53,71 @@ let isHubDown = false
 let drawnChat
 let drawnBoard
 let drawnAt = 0
+
+// The window's voice out: Gemini reads the shown session's new answers (reports with the decision first) and new
+// warnings. The speaker button mutes it (kept across restarts); a dictation stops it.
+const MUTED_KEY = 'mastermind.muted'
+let audioContext
+/** Plays a base64 WAV; done resolves when it ends, is stopped, or cannot play. */
+function play(audio) {
+  audioContext ??= new AudioContext()
+  const bytes = Uint8Array.from(atob(audio), c => c.charCodeAt(0))
+  let source
+  let isStopped = false
+  let finish
+  const done = new Promise(resolve => (finish = resolve))
+  audioContext.decodeAudioData(bytes.buffer).then(
+    buffer => {
+      if (isStopped) return finish()
+      source = audioContext.createBufferSource()
+      source.buffer = buffer
+      source.connect(audioContext.destination)
+      source.onended = () => finish()
+      source.start()
+    },
+    () => finish(),
+  )
+  return {
+    done,
+    stop() {
+      isStopped = true
+      try {
+        source?.stop()
+      } catch {
+        // Not started yet.
+      }
+      finish()
+    },
+  }
+}
+
+let isSpeaking = false
+const showSpeaker = () => {
+  const look = speakerFor({ isMuted: speaker.isMuted(), isSpeaking })
+  speakerButton.setAttribute('aria-pressed', String(look.pressed))
+  speakerButton.classList.toggle('speaking', look.speaking)
+  speakerButton.title = look.title
+  speakerButton.setAttribute('aria-label', look.title)
+}
+const reader = createReader()
+const speaker = createSpeaker({
+  say: text => (api.voice?.say ? api.voice.say(text) : Promise.resolve({ error: 'no-voice' })),
+  play,
+  onState: state => {
+    isSpeaking = state === 'speaking'
+    showSpeaker()
+  },
+  onError: failure => {
+    if (failure.error !== 'no-voice') note.textContent = speechNote(failure)
+  },
+})
+speaker.setMuted(localStorage.getItem(MUTED_KEY) === 'true')
+showSpeaker()
+speakerButton.addEventListener('click', () => {
+  speaker.setMuted(!speaker.isMuted())
+  localStorage.setItem(MUTED_KEY, String(speaker.isMuted()))
+  showSpeaker()
+})
 
 function showHub(isUp, count = 0) {
   hub.classList.toggle('down', !isUp)
@@ -121,12 +188,14 @@ async function tick() {
   if (current?.sessionId !== before) drawnChat = undefined
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
+  if (chat !== null && current !== undefined) for (const text of reader.chat(current.sessionId, sessionName(current), chat)) speaker.add(text)
   drawBoard(current?.sessionId !== before)
 
   // null is no news (a record being written, the hub away): the panels keep what they show. The picture
   // already drawn is named so it is not sent again; another session starts without one.
   // Warnings also says what every session needs: the spending brake, what waits on you, CI and branches.
   const alerts = orchestrationWarnings(sessions)
+  for (const line of reader.warnings(alerts)) speaker.add(line)
   const isNewSession = current?.sessionId !== projectOf
   const known = isNewSession ? undefined : heldPicture
   const record = current === undefined ? { project: null } : await api.project(current.sessionId, known)
@@ -191,6 +260,8 @@ async function sendDictation(text) {
 if (api.voice) {
   api.voice.listen(event => {
     if (event.type === 'state') showVoice(event)
+    // You speak: the window stops reading.
+    if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
     if (event.type === 'done') return void sendDictation(event.text)
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text

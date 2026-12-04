@@ -45,3 +45,15 @@ export function voiceNote(event) {
       return undefined
   }
 }
+
+/** The speaker button: pressed while the window's voice is muted, glowing while it reads. */
+export function speakerFor({ isMuted, isSpeaking }) {
+  if (isMuted) return { pressed: true, speaking: false, title: 'Activar la voz de la ventana' }
+  return { pressed: false, speaking: isSpeaking, title: isSpeaking ? 'Callar y silenciar la voz de la ventana' : 'Silenciar la voz de la ventana' }
+}
+
+/** The note for a reading that failed. */
+export function speechNote(failure) {
+  if (failure.error === 'no-key') return ERRORS['no-key']
+  return failure.message ? `Gemini no pudo leerlo en voz alta: ${failure.message}` : 'Gemini no pudo leerlo en voz alta.'
+}

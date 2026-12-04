@@ -1,0 +1,177 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import { createReader, createSpeaker, pieces, reportSpeech, spokenText } from '../renderer/speech.js'
+
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+test('an answer is read whole, without code blocks, tables, long paths or link addresses', () => {
+  const answer = [
+    '## Listo',
+    '',
+    'Cambié **dos** archivos y la prueba `npm test` pasa.',
+    '',
+    '```js',
+    'const secret = 1',
+    '```',
+    '',
+    '| Archivo | Cambio |',
+    '| --- | --- |',
+    '| a.js | b |',
+    '',
+    '- Ver [el PR](https://github.com/x/y/pull/7) y https://example.com/z.',
+    '- El archivo E:\\Proyectos\\narsil-mastermind\\app\\voice\\speech.cjs cambió, y `src/a/b/c/d/e/f/very/long/path/file.ts` también.',
+    '1. Último _punto_.',
+  ].join('\n')
+  assert.equal(spokenText(answer), 'Listo. Cambié dos archivos y la prueba npm test pasa. Ver el PR y. El archivo cambió, y también. Último punto.')
+  assert.equal(spokenText('```\nonly code\n```'), '')
+  assert.equal(spokenText(''), '')
+})
+
+test('a report is read as who and how it is, then the decision, then the summary', () => {
+  const report = [
+    'STATUS: needs-decision',
+    'DECISION: ¿Hago push y abro el PR? (Sí / Todavía no)',
+    'SUMMARY: El paso 7 está listo. Las pruebas pasan.',
+    'DETAILS: mucho detalle que no se lee',
+    'IDEAS: none',
+    'NEXT: push',
+  ].join('\n')
+  assert.equal(reportSpeech(report, 'pet'), 'pet necesita una decisión. ¿Hago push y abro el PR? (Sí / Todavía no). El paso 7 está listo. Las pruebas pasan.')
+  assert.equal(reportSpeech('Intro.\n\nSTATUS: done\nDECISION: none\nSUMMARY: Terminado, PR #8.', 'boss'), 'boss terminó. Terminado, PR #8.')
+  assert.equal(reportSpeech('STATUS: blocked\nDECISION: ninguna\nSUMMARY: Falta acceso a `gh`.', 'x'), 'x está bloqueada. Falta acceso a gh.')
+  assert.equal(reportSpeech('STATUS: plan\nSUMMARY: Propongo esto.', 'x'), 'x propone un plan. Propongo esto.')
+  assert.equal(reportSpeech('STATUS: working\nSUMMARY: Sigo.', 'x'), 'x sigue trabajando. Sigo.')
+  assert.equal(reportSpeech('Una respuesta normal.', 'x'), undefined)
+  assert.equal(reportSpeech('Texto con STATUS: done en medio.', 'x'), undefined)
+})
+
+test('long readings are split at sentence ends, each piece short enough to ask for', () => {
+  assert.deepEqual(pieces('Hola. ¿Qué tal? Bien!', 12), ['Hola.', '¿Qué tal?', 'Bien!'])
+  assert.deepEqual(pieces('Uno dos. Tres cuatro.', 100), ['Uno dos. Tres cuatro.'])
+  const long = 'palabra '.repeat(50).trim()
+  const split = pieces(long, 60)
+  assert.ok(split.every(piece => piece.length <= 60))
+  assert.equal(split.join(' '), long)
+  assert.deepEqual(pieces('   ', 10), [])
+})
+
+test('the reader says only answers that arrive while a session is shown, reports as reports', () => {
+  const reader = createReader()
+  const old = [{ from: 'you', text: 'hola', at: 1 }, { from: 'claude', text: 'Respuesta vieja.', at: 2 }]
+  assert.deepEqual(reader.chat('local_a', 'pet', old), [])
+  const newer = [...old, { from: 'you', text: 'otra', at: 3 }, { from: 'claude', text: 'Nueva **respuesta**.', at: 4 }]
+  assert.deepEqual(reader.chat('local_a', 'pet', newer), ['Nueva respuesta.'])
+  assert.deepEqual(reader.chat('local_a', 'pet', newer), [])
+  const report = [...newer, { from: 'claude', text: 'STATUS: done\nDECISION: none\nSUMMARY: Listo.', at: 5 }]
+  assert.deepEqual(reader.chat('local_a', 'pet', report), ['pet terminó. Listo.'])
+  // Another session: what it already had is not read.
+  assert.deepEqual(reader.chat('local_b', 'boss', [{ from: 'claude', text: 'De antes.', at: 9 }]), [])
+  assert.deepEqual(reader.chat('local_b', 'boss', [{ from: 'claude', text: 'De antes.', at: 9 }, { from: 'claude', text: '```\nx\n```', at: 10 }]), [])
+})
+
+test('the reader says a warning once, when it appears, not those there at the start', () => {
+  const reader = createReader()
+  assert.deepEqual(reader.warnings(['Falta el plan.']), [])
+  assert.deepEqual(reader.warnings(['Falta el plan.', 'pet espera una decisión.']), ['pet espera una decisión.'])
+  assert.deepEqual(reader.warnings(['pet espera una decisión.']), [])
+  assert.deepEqual(reader.warnings([]), [])
+  assert.deepEqual(reader.warnings(['pet espera una decisión.']), ['pet espera una decisión.'])
+})
+
+// A speaker with a fake Gemini and a fake player the test finishes by hand.
+function speakerSetup({ fail, pieceMax = 12 } = {}) {
+  const asked = []
+  const played = []
+  const states = []
+  const errors = []
+  const speaker = createSpeaker({
+    say: async text => {
+      asked.push(text)
+      if (fail?.(text)) return fail(text)
+      return { audio: `audio:${text}` }
+    },
+    play: audio => {
+      const playing = { audio, stopped: false }
+      playing.done = new Promise(resolve => (playing.finish = resolve))
+      playing.stop = () => {
+        playing.stopped = true
+        playing.finish()
+      }
+      played.push(playing)
+      return playing
+    },
+    onState: state => states.push(state),
+    onError: error => errors.push(error),
+    pieceMax,
+  })
+  return { speaker, asked, played, states, errors }
+}
+
+test('the speaker reads in order, fetching the next piece while one plays', async () => {
+  const { speaker, asked, played, states } = speakerSetup()
+  speaker.add('Hola. ¿Qué tal?')
+  speaker.add('Adiós.')
+  await tick()
+  assert.deepEqual(played.map(p => p.audio), ['audio:Hola.'])
+  assert.deepEqual(asked, ['Hola.', '¿Qué tal?'])
+  assert.deepEqual(states, ['speaking'])
+  played[0].finish()
+  await tick()
+  assert.deepEqual(played.map(p => p.audio), ['audio:Hola.', 'audio:¿Qué tal?'])
+  assert.deepEqual(asked, ['Hola.', '¿Qué tal?', 'Adiós.'])
+  played[1].finish()
+  await tick()
+  played[2].finish()
+  await tick()
+  assert.deepEqual(played.map(p => p.audio), ['audio:Hola.', 'audio:¿Qué tal?', 'audio:Adiós.'])
+  assert.deepEqual(states, ['speaking', 'idle'])
+})
+
+test('stop silences it now and drops what was waiting; muted, nothing is fetched', async () => {
+  const { speaker, asked, played, states } = speakerSetup()
+  speaker.add('Uno. Dos. Tres.')
+  await tick()
+  speaker.stop()
+  assert.equal(played[0].stopped, true)
+  await tick()
+  assert.equal(played.length, 1)
+  assert.equal(states.at(-1), 'idle')
+  speaker.setMuted(true)
+  speaker.add('Nada de esto.')
+  await tick()
+  assert.equal(asked.length, 2)
+  speaker.setMuted(false)
+  speaker.add('Esto sí.')
+  await tick()
+  assert.equal(played.at(-1).audio, 'audio:Esto sí.')
+})
+
+test('muting while it reads stops it', async () => {
+  const { speaker, played } = speakerSetup()
+  speaker.add('Uno.')
+  await tick()
+  speaker.setMuted(true)
+  assert.equal(played[0].stopped, true)
+  assert.equal(speaker.isMuted(), true)
+})
+
+test('a piece Gemini fails is skipped; without a key it stops and says so once', async () => {
+  const skip = speakerSetup({ pieceMax: 6, fail: text => (text === 'Mal.' ? { error: 'http', message: '500: boom' } : undefined) })
+  skip.speaker.add('Bien. Mal. Bien2.')
+  await tick()
+  skip.played[0].finish()
+  await tick()
+  await tick()
+  assert.deepEqual(skip.played.map(p => p.audio), ['audio:Bien.', 'audio:Bien2.'])
+  assert.deepEqual(skip.errors, [{ error: 'http', message: '500: boom' }])
+
+  const nokey = speakerSetup({ fail: () => ({ error: 'no-key' }) })
+  nokey.speaker.add('Uno. Dos.')
+  nokey.speaker.add('Tres.')
+  await tick()
+  await tick()
+  assert.equal(nokey.played.length, 0)
+  assert.deepEqual(nokey.errors, [{ error: 'no-key' }])
+  assert.equal(nokey.states.at(-1), 'idle')
+})
