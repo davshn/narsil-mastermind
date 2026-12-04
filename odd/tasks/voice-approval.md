@@ -111,3 +111,16 @@ Route evidence: T2 needs T1, and T3 needs both, so there are no parallel writers
     - The README says a lone, clear "Confirmo" from another speaker still counts.
   - **Targeted validator:** rejected. The correction narrows the finding but does not meet it, because speaker identity is not addressed. It found no regression. Follow-ups: speaker identity, and thresholds not validated against real speech.
   - The lineage is stopped (escalated). This is a decision for the owner: accept the remaining risk, or add a defence that a video cannot meet.
+- **L10** (2026-12-04) The owner's decision on the escalation, verbatim: "Aceptar el riesgo".
+  - The option's text: "Se queda como está: «Confirmo» suelto, seguro y tras la lectura. El README ya dice que un «Confirmo» claro de otra persona cuenta. La revisión queda escalada sin aprobar y el PR sale bajo tu criterio."
+  - The lineage stays stopped, with no approval. Delivery follows ordinary repository policy.
+- **L11** Close: T1–T4 done, plus the verifier's correction (2215822) and the review's bounded correction (09ef65d).
+  - Window 152, mod 79, hub 38.
+  - End to end: approval 26/26, voice 16/16, speech 13/13. Panels 11/11, cards 10/10 and warnings 10/10 were run before the corrections, which do not touch them.
+  - Not verified: real speech into the microphone (the recognizer's confidence and the thresholds for a word said on its own), and the real Gemini voice (no key on this computer).
+  - Left as advisories:
+    - the verifier's A3, A5 and A6;
+    - the review's follow-ups: speaker identity, and thresholds checked against real speech;
+    - a step-8 issue found here: chat readings that say "Narsil" wake a dictation; approvals spell it out, chat readings do not yet.
+  - The Engram mirror is pending: Engram does not know this project from its process.
+  - Next: push and the PR are the owner's call; then step 10.
