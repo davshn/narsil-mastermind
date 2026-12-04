@@ -21,7 +21,7 @@ Assumptions:
 
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1, S3, S4 | inline | done (RED module missing; GREEN window 115; verifier pending) | see L4 |
+| T1 | S1, S3, S4 | inline | done (RED module missing; GREEN window 115; verifier: no blockers) | see L4, L5 |
 | T2 | S1, S2, S3, S5 | inline | pending | |
 | T3 | S1 | inline | pending | |
 
@@ -42,3 +42,4 @@ Route evidence: T2 needs T1's call, so no parallel writers; inline. Forecast abo
   - `app/main.cjs` answers `voice:say` only for the window's own page; `app/preload.cjs` adds `voice.say`.
   - RED: the module missing; GREEN: window 115.
   - Risk: item 2 (the API key sent with text the page chooses; a new way out of the sandboxed page): own commit and one independent verifier.
+- **L5** T1's independent verifier (read-only, sonnet), on f10983c against 4e006df: no blockers; checks 1–6 pass (the key in no address, answer or error, the server's echo of it cut before the 300-character cut; `speechEndpointFrom` holds against userinfo, queries, fragments, whitespace, `https` and full-width digits; `voiceFrom` takes only a plain name; `voice:say` answers only the page, with bounded text and two at once; a malformed or huge answer is `empty`; a body stalled midway times out). Advisory taken: `fetch` follows redirects and keeps `x-goog-api-key` across hosts, so `synthesize` now refuses any redirect (`redirect: 'error'`; RED 1 fail, GREEN 8). Advisories left: the answer's body is read whole before the audio cap (bounded by the 30 s timeout; the server is Google or a local stand-in).

@@ -66,6 +66,8 @@ async function synthesize({ key, text, endpoint = SPEECH_ENDPOINT, model = SPEEC
           response_format: { type: 'audio' },
           generation_config: { speech_config: [{ voice }] },
         }),
+        // Never follow a redirect: the key's header would go with it.
+        redirect: 'error',
         signal: controller.signal,
       })
     } catch (error) {

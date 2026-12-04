@@ -28,6 +28,8 @@ test('asks Gemini to speak the text, with the key in a header, and gives back th
   assert.equal(calls[0].init.headers['x-goog-api-key'], KEY)
   assert.equal(calls[0].init.headers['content-type'], 'application/json')
   assert.equal(calls[0].url.includes(KEY), false)
+  // A redirect would carry the key's header to another host: refused.
+  assert.equal(calls[0].init.redirect, 'error')
   assert.deepEqual(calls[0].body, {
     model: SPEECH_MODEL,
     input: [{ type: 'user_input', content: [{ type: 'text', text: 'Hola, ¿qué tal?' }] }],
