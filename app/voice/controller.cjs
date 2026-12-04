@@ -2,7 +2,7 @@
 // through Gemini (gemini.cjs), turned into what the page shows. Runs in
 // Electron's main process only.
 //
-// "Narsil", or the microphone button, opens a dictation: the ear keeps the
+// "Narsil" said on purpose (on its own and clearly heard, see isolatedAt), or the microphone button, opens a dictation: the ear keeps the
 // microphone's audio from then, Gemini transcribes it, and about 1.5 s of
 // silence after you spoke ends it. The page gets, through publish:
 //   { type: 'state', ear, language?, reason?, dictation }
@@ -199,7 +199,8 @@ function createVoice({
           // While dictating, the words are the dictation's: "Confirmo" in a
           // sentence approves nothing, and "Narsil" opens nothing.
           if (dictation) return
-          if (event.word === 'wake') return begin()
+          // "Narsil" inside other talk (a video, people nearby), or not clearly heard, opens nothing.
+          if (event.word === 'wake') return (event.confidence === 'High' || event.confidence === 'Medium') && isolatedAt(now()) ? begin() : undefined
           return publish({ type: 'confirm', confidence: CONFIDENCES.has(event.confidence) ? event.confidence : 'Low', isolated: isolatedAt(now()) })
         case 'voice': {
           const at = now()
