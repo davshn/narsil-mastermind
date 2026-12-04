@@ -170,8 +170,8 @@ test('Confirmo is passed on, but not while dictating, and Narsil is ignored whil
   const { voice, opens, published } = context
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.hear({ type: 'heard', word: 'confirm' })
-  assert.deepEqual(published.at(-1), { type: 'confirm' })
+  voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
+  assert.deepEqual(published.at(-1), { type: 'confirm', confidence: 'High' })
   voice.hear({ type: 'heard', word: 'wake' })
   opens[0].accept()
   await tick()
@@ -180,6 +180,17 @@ test('Confirmo is passed on, but not while dictating, and Narsil is ignored whil
   voice.hear({ type: 'heard', word: 'wake' })
   assert.equal(published.length, before)
   assert.equal(opens.length, 1)
+})
+
+test('Confirmo carries how sure the recognizer was; anything else it calls Low', () => {
+  const { voice, published } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  for (const confidence of ['High', 'Medium', 'Low', 'Rejected', 'Sure', undefined]) voice.hear({ type: 'heard', word: 'confirm', confidence })
+  assert.deepEqual(
+    published.filter(event => event.type === 'confirm').map(event => event.confidence),
+    ['High', 'Medium', 'Low', 'Rejected', 'Low', 'Low'],
+  )
 })
 
 test('without a key, Narsil says so and nothing leaves the computer', () => {

@@ -132,8 +132,10 @@ export function createReader() {
  * the reading stops. onState gets 'speaking' and 'idle'; onError gets each failure.
  */
 export function createSpeaker({ say, play, onState = () => {}, onError = () => {}, pieceMax = PIECE_MAX }) {
+  // Each item is a piece: { text, audio?, group?, stopReason? }. A group is one first() reading.
   let items = []
   let current
+  let currentItem
   let isRunning = false
   let isMuted = false
   let state = 'idle'
@@ -143,6 +145,14 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
     if (next === state) return
     state = next
     onState(next)
+  }
+  // A first() reading ends at its last piece, or at the first piece that does not play.
+  const settle = (item, result) => {
+    const group = item.group
+    if (!group || group.isSettled) return
+    if (result === 'done' && --group.left > 0) return
+    group.isSettled = true
+    group.resolve(result)
   }
   const fetch = item => {
     item.audio ??= Promise.resolve()
@@ -162,31 +172,42 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
       if (items[0] !== item) continue
       items.shift()
       if (!result || result.error) {
+        settle(item, 'failed')
         if (result?.error === 'no-key') {
+          for (const dropped of items) settle(dropped, 'failed')
           items = []
           if (!isKeyReported) onError(result)
           isKeyReported = true
           break
         }
         onError(result ?? { error: 'empty' })
+        if (item.group) items = items.filter(other => other.group !== item.group)
         continue
       }
       isKeyReported = false
       if (items[0]) fetch(items[0])
+      let isPlayed = true
       try {
+        currentItem = item
         current = play(result.audio)
         await current.done
       } catch {
         // A piece that cannot play is skipped.
+        isPlayed = false
       }
       current = undefined
+      currentItem = undefined
+      settle(item, item.stopReason ?? (isPlayed ? 'done' : 'failed'))
     }
     isRunning = false
     setState('idle')
   }
 
-  function stop() {
+  function stop(reason = 'stopped') {
+    const dropped = items
     items = []
+    for (const item of dropped) settle(item, reason)
+    if (currentItem) currentItem.stopReason = reason
     current?.stop()
   }
 
@@ -196,10 +217,29 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
       for (const piece of pieces(text, pieceMax)) items.push({ text: piece })
       void run()
     },
-    stop,
+    /**
+     * Reads text ahead of what waits, cutting a piece of the queue that is playing. Resolves how it ended:
+     * 'done' once its last piece played, 'failed' when Gemini or the audio failed, 'stopped' (stop()) or
+     * 'muted'.
+     */
+    first(text) {
+      if (isMuted) return Promise.resolve('muted')
+      const list = pieces(text, pieceMax)
+      if (list.length === 0) return Promise.resolve('failed')
+      return new Promise(resolve => {
+        const group = { left: list.length, resolve, isSettled: false }
+        // After the first() readings already waiting, so two keep their order.
+        let at = 0
+        while (at < items.length && items[at].group) at++
+        items.splice(at, 0, ...list.map(piece => ({ text: piece, group })))
+        if (currentItem && !currentItem.group) current?.stop()
+        void run()
+      })
+    },
+    stop: () => stop(),
     setMuted(value) {
       isMuted = value
-      if (value) stop()
+      if (value) stop('muted')
     },
     isMuted: () => isMuted,
   }

@@ -10,13 +10,15 @@
 //       dictation: 'idle' | 'connecting' | 'listening' | 'finishing'
 //   { type: 'text', text }      the words so far
 //   { type: 'done', text }      the dictation's text, for the page to send
-//   { type: 'confirm' }         "Confirmo", heard outside a dictation
+//   { type: 'confirm', confidence }  "Confirmo", heard outside a dictation, with
+//       how sure the recognizer was: 'High' | 'Medium' | 'Low' | 'Rejected'
 //   { type: 'error', reason, message? }
 //       'no-key' | 'no-ear' | 'no-speech' | 'empty' | 'connect' | 'timeout' | 'closed'
 // The ear's ~200 ms voice ticks are the clock: no timers of its own.
 'use strict'
 
 const ERRORS = new Set(['connect', 'timeout', 'closed'])
+const CONFIDENCES = new Set(['High', 'Medium', 'Low', 'Rejected'])
 // Audio kept while Gemini opens: about 10 s of the ear's pieces.
 const QUEUE_MAX = 200
 
@@ -164,7 +166,7 @@ function createVoice({
           // sentence approves nothing, and "Narsil" opens nothing.
           if (dictation) return
           if (event.word === 'wake') return begin()
-          return publish({ type: 'confirm' })
+          return publish({ type: 'confirm', confidence: CONFIDENCES.has(event.confidence) ? event.confidence : 'Low' })
         case 'voice':
           return onVoice(event.talking)
         case 'audio': {
