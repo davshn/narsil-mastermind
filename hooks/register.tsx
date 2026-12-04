@@ -1,6 +1,21 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
-import { permissionSummary, toolLabel } from './label'
+import { permissionSummary } from './label'
+import {
+  feedCompactEnd,
+  feedCompactStart,
+  feedContextAdded,
+  feedPreToolUse,
+  feedPromptSubmit,
+  feedReset,
+  feedSkill,
+  feedStepEnd,
+  feedStepStart,
+  feedToolEnd,
+  feedToolStart,
+  feedTurnComplete,
+  feedTurnStart,
+} from './map/feed'
 
 type Status = 'error' | 'waiting' | 'working' | 'done' | 'idle'
 type Decision = { decision: { behavior: 'allow' } | { behavior: 'deny'; message: string } }
@@ -127,6 +142,13 @@ async function beat($: EngineInterface): Promise<void> {
   await submitDictated($).catch(() => undefined)
 }
 
+// The chat the window shows: what you said and what Claude answered, in this
+// session's main conversation only. Sent without waiting.
+function chat($: EngineInterface, from: 'you' | 'claude', text: string): void {
+  if (!sessionId || !text.trim()) return
+  void hubFetch($, `/sessions/${sessionId}/chat`, { method: 'POST', body: { from, text } })
+}
+
 async function hostSessionId($: EngineInterface): Promise<string> {
   const host = (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID').catch(() => undefined)) ?? ''
   return SESSION_ID.test(host) ? host : ''
@@ -145,41 +167,105 @@ export const register: Register = on => {
     openAsks = 0
     isSubmitting = false
     // Off the start, so a hub that has to be started does not hold the session up.
-    $.clock.after(0, () => report($).catch(() => undefined))
+    // The map starts over once the hub knows the session (before, its events would be refused).
+    $.clock.after(0, async () => {
+      await report($).catch(() => undefined)
+      if (sessionId) feedReset($, sessionId)
+    })
     $.clock.every(BEAT_MS, () => beat($))
     return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
+    feedTurnStart($, e)
     isTurnRunning = true
+    // A subagent's turn and a task's notification are no message of yours.
+    if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) chat($, 'you', e.text)
     void report($).catch(() => undefined)
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
+    feedTurnComplete($, e)
     // A subagent's turn ends inside the session's own.
     if (e.agentId !== undefined) return next(e)
     isTurnRunning = false
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
+    if (!e.isAborted) chat($, 'claude', e.answer)
     void report($).catch(() => undefined)
     return next(e)
   })
 
-  // Every call, the subagents' too, as one work-map event. Sent without
-  // waiting: the map never holds a tool up, and a hub that is down misses it.
+  // Every call, the subagents' too, opens an entry on the map and closes it
+  // once answered. Sent without waiting: the map never holds a tool up.
   on('tool.call', async ($, e, next) => {
-    if (sessionId) {
-      const body = { kind: 'tool', tool: e.tool, label: toolLabel(e as Readonly<Record<string, unknown>>) }
-      void hubFetch($, `/sessions/${sessionId}/events`, { method: 'POST', body })
+    const entry = feedToolStart($, e)
+    try {
+      // Questions follow the same rule as permissions; an answer here is the
+      // tool's result, and the engine's dialog never opens.
+      if (e.tool === 'AskUserQuestion') {
+        const questions = e.questions
+        const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions)).catch(() => undefined)
+        if (answers) {
+          feedToolEnd($, entry, e, {})
+          return { result: { questions, answers } }
+        }
+      }
+      const ran = await next(e)
+      feedToolEnd($, entry, e, ran)
+      return ran
+    } catch (failure) {
+      feedToolEnd($, entry, e, 'threw')
+      throw failure
     }
-    // Questions follow the same rule as permissions; an answer here is the
-    // tool's result, and the engine's dialog never opens.
-    if (e.tool === 'AskUserQuestion') {
-      const questions = e.questions
-      const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions)).catch(() => undefined)
-      if (answers) return { result: { questions, answers } }
+  })
+
+  on('turn.step', async function* ($, e, next) {
+    const step = feedStepStart($, e)
+    try {
+      return yield* next(e)
+    } finally {
+      await feedStepEnd($, step)
     }
+  })
+
+  on('classic.PreToolUse', async ($, e, next) => {
+    const startedAt = Date.now()
+    const decided = await next(e)
+    feedPreToolUse($, e, decided, Date.now() - startedAt)
+    return decided
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    feedPromptSubmit($, e)
     return next(e)
+  })
+
+  on('classic.UserPromptSubmit', async ($, e, next) => {
+    const result = await next(e)
+    feedContextAdded($, result.additionalContext, 'message')
+    return result
+  })
+
+  on('classic.SessionStart', async ($, e, next) => {
+    const result = await next(e)
+    feedContextAdded($, result.additionalContext, 'start')
+    return result
+  })
+
+  on('skill.prompt', async ($, e, next) => {
+    const result = await next(e)
+    feedSkill($, e.skill)
+    return result
+  })
+
+  on('session.compact', async ($, e, next) => {
+    const id = feedCompactStart($)
+    try {
+      return await next(e)
+    } finally {
+      await feedCompactEnd($, id)
+    }
   })
 
   // Fires once the engine is about to ask you (rules and mode already applied).

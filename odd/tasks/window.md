@@ -18,7 +18,7 @@ Assumptions: the panels Brief, Files, Ideas, Plan, Next steps, Warnings and Conc
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S4, S5, S6 | inline | done (RED 5 fail, GREEN 34 pass); verifier pending with T6 | see L5 |
-| T2 | S4, S6 | inline | pending | |
+| T2 | S4, S6 | inline | done (RED 10 fail against the previous mod, GREEN 42 pass, tsc clean) | see L6 |
 | T3 | S3, S5 | inline | pending | |
 | T4 | S1, S2, S4 | inline | pending | |
 | T5 | S1, S2, S6 | inline | pending | |
@@ -47,4 +47,5 @@ Route evidence: the units depend on each other in order (hub contract, then the 
   - Once listening with a token, the hub writes `hub.json` (`{ port, token, pid }`, written to a temporary file then renamed) to `MASTERMIND_STATE_DIR`, by default `%LOCALAPPDATA%\narsil-mastermind`. It removes the file at exit only while the pid in it is its own. A hub that is killed leaves a stale file, which the window must check against `/health` and the token.
   - The tests now give each hub a temporary state folder.
   - Risk: item 2 (the token on disk, in the user's own folder).
-- Next: T2.
+- **L6** T2: `hooks/map/` brings narsil-check's `classify.ts`, `stations.ts` and `words.ts` (less the pane's toggle and tone) with lot-map's license, and `feed.ts`, the logic of narsil-check's `hooks.ts` and `board.ts` turned into board operations: `reset`, `begin`, `finish`, `background`, `settle`, `skill`, `clear-faults`, `agent-done`, `turn-end`. The mod sends them one at a time through a queue, so a quick tool's `finish` never arrives before its `begin`; at most 200 wait. `reset` goes once the first report has registered the session. Hooks added: `turn.step`, `classic.PreToolUse`, `prompt.submit`, `classic.UserPromptSubmit`, `classic.SessionStart`, `skill.prompt`, `session.compact`. The chat gets your main-loop messages (not task notifications) and Claude's answers (not interrupted ones). `toolLabel` is gone (the labels are `classify`'s). The six pure classification tests are ported. RED: written after the code, then run against the previous `register.tsx`: 10 fail. GREEN 42 pass, tsc clean. Untested: `skill.prompt`, `session.compact` and the hook-context notes, which are one call each into `feed.ts`. `claude plugin validate .` shows 4 type warnings in `hooks/hub.ts` (step 3, unchanged): its type set lacks `store.set` options and `timeoutMs`, which this build's types (tsc) have. Risk: none (read-only reports; every hook passes its event on unchanged).
+- Next: T3.
