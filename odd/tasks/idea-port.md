@@ -16,8 +16,8 @@ Assumptions: the mod opens the window where the browser dashboard opened (on `/i
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3 | inline | done (RED 17 fail, GREEN 59 pass, tsc clean, validate passed) | see L3 |
-| T2 | S1, S4 | inline | done (RED: module and call missing; GREEN 50 pass in the window suite) | see L4 |
-| T3 | S2, S4 | inline | pending | |
+| T2 | S1, S4 | inline | done (RED: module and call missing; GREEN 50 pass in the window suite); verified (L5); reviewed and approved (L6) | ac53323, 703a4bb |
+| T3 | S2, S4 | inline | done (GREEN 62 in the window suite; end to end 11/11 against the real window; seeded screenshot) | see L7 |
 | T4 | S1 | inline | pending | |
 
 - T1 mod: the record, its tools, `project_mode`, `/idea`, the facilitator prompt and closing to Anduril, in `hooks/idea/`; the mode in `$.state`; the window opened in place of the browser.
@@ -53,3 +53,18 @@ Route evidence: the window units depend on T1's record shape and T2's call, so n
   - The page names the picture it holds (`known`, at most 100 characters); a picture unchanged since is not sent again (`src` left out), so a 10 MB image does not cross over every second.
   - Not taken: a case-insensitive textual check (a false negative only, the mod always writes `docs/project/concept.<ext>`); the time-of-check gap between realpath and read (needs local write access to the folder).
   - The verifier's probes are regression tests in `app/test/project.test.mjs` and `bridge.test.mjs`; 9 of them fail against ac53323 and pass now (window suite 62/62).
+- **L6** Native review of the T2 slice (c55ca9e..703a4bb, lenses risk, resilience and reliability, consent: "Review this change"): approved with no correction; acknowledged (`review-692d0c215656674c`). The reviewed boundary is now 703a4bb; T1 (c55ca9e) stays assessed medium, `under_budget`. Ten non-blocking advisories, left as later work:
+  - The record and the picture are read whole after their size was taken (a file that grows in between is read past the limit; needs write access to the folder).
+  - Reads failing for any reason but a missing file are silent; a record left broken keeps the panels stale without a sign. A record briefly missing while it is replaced clears the panels.
+  - Each read realpaths three paths with no timeout: a mapped drive that stops answering could pile up reads.
+  - The record is parsed on every read, where the picture is cached.
+  - A session whose folder is a drive root shows no project (the containment check adds a second separator).
+  - The picture's name has no folder in it (the page forgets it when the session changes, T3).
+- **L7** T3:
+  - `app/renderer/panels.js` draws the seven panels from the record, every text through `textContent`: Brief (project name, problem, goal, audience, constraints), Files, Ideas (chosen, open, then discarded, with counts and an Anduril badge for what closing sent), Concepto (the picture and its prompt, cut to three lines with the whole prompt on hover), Plan, Next steps, and Warnings ("Falta el plan…" or "Faltan … para cerrar el proyecto."). A folder without a record says how to start one.
+  - A panel is redrawn only when its part changed, and then glows for 4 s; another session redraws without the glow. The picture counts by a version number, not its megabytes.
+  - `app.js` asks `project` once per read with the picture it holds, and forgets it when the session changes.
+  - Long records scroll inside their panels; Brief and Files are capped so the map keeps its space (seen in a seeded screenshot of this repository's own record).
+  - End to end against the real window (scratch hub and folder): 11/11, including a saved change reaching the panels within seconds, the unchanged picture kept as the same element, and a path from the page reading nothing. The cards' end to end still passes 10/10.
+  - RED: the panels module was written before its tests (7 rules pinned in `app/test/panels.test.mjs`).
+  - Risk: none (drawing only; every text as text; the picture's source comes from the main process as a data URL).
