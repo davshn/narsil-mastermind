@@ -21,6 +21,7 @@ Whoever starts the hub sets its environment:
 | `MASTERMIND_PORT` | `47290` | The port, on `127.0.0.1`. `0` takes a free one. The hub prints `listening <port>` once it is up. |
 | `MASTERMIND_TOKEN` | none | The token every request but `/health` must send as `x-mastermind-token`. Without it the hub refuses them all, since an open hub would let any local program approve a permission. |
 | `MASTERMIND_IDLE_MS` | `60000` | The hub quits after this long without an authorized request. |
+| `MASTERMIND_WINDOW_MS` | `10000` | The window counts as open this long after its last beat. |
 
 Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered, against DNS rebinding. A body over 1 MB is refused with `413`. When the port is taken, a second hub exits quietly: one hub per computer.
 
@@ -31,6 +32,10 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 | `GET /sessions` | | The sessions, errors first, then those waiting for you, then those working. A session silent for an hour is dropped. |
 | `POST /sessions/<id>/events` | `{ kind, tool, label }` | `{ seq }`. An event for the work map; `400` for a malformed id, `404` for a session the hub does not know. |
 | `GET /events?since=<seq>` | | The events after `seq`, oldest first (the newest 500 are kept). |
+| `POST /sessions/<id>/prompts` | `{ text }` | `204`. Queues a dictated prompt for the session; `400` without text or for a malformed id, `404` for a session the hub does not know. |
+| `GET /sessions/<id>/prompts` | | The queued prompts, oldest first, as `[{ text }]`; reading them empties the queue. |
+| `POST /window` | | `204`. The window's beat. |
+| `GET /window` | | `{ open }`: whether the window beat within `MASTERMIND_WINDOW_MS`. The mods wait for a voice reply only while it is open. |
 | `POST /asks` | `{ sessionId, kind: "permission", tool, summary }` or `{ sessionId, kind: "question", questions }` | `201 { id }`. Opens an ask that waits for a reply. |
 | `GET /asks` | | The asks still waiting. |
 | `GET /asks/<id>?wait=<ms>` | | `{ status: "pending" }`, `{ status: "answered", reply }` or `{ status: "withdrawn" }`. With `wait`, it answers as soon as the ask settles, or after `wait` ms (at most 30 s). |

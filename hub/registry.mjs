@@ -67,6 +67,34 @@ export function createRegistry(now = () => Date.now()) {
     return events.filter(e => e.seq > seq)
   }
 
+  // Prompts dictated for a session, kept until its mod takes them.
+  const prompts = new Map()
+
+  function queuePrompt(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    const value = text(data?.text, 20_000)?.trim()
+    if (!value) throw new Refusal(400, 'a prompt has text')
+    prompts.set(sessionId, [...(prompts.get(sessionId) ?? []), { text: value }])
+  }
+
+  function takePrompts(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    const queued = prompts.get(sessionId) ?? []
+    prompts.delete(sessionId)
+    return queued
+  }
+
+  // The window beats while it is open; the mods wait for a voice reply only then.
+  let windowBeat = -Infinity
+
+  function beatWindow() {
+    windowBeat = now()
+  }
+
+  function isWindowOpen(staleMs) {
+    return now() - windowBeat <= staleMs
+  }
+
   function forgetAnswered() {
     for (const [id, entry] of asks) if (entry.state.status === 'answered' && now() - entry.answeredAt > ANSWERED_FORGET_MS) asks.delete(id)
   }
@@ -144,5 +172,19 @@ export function createRegistry(now = () => Date.now()) {
     })
   }
 
-  return { reportSession, listSessions, addEvent, eventsSince, openAsk, pendingAsks, replyAsk, withdrawAsk, readAsk }
+  return {
+    reportSession,
+    listSessions,
+    addEvent,
+    eventsSince,
+    queuePrompt,
+    takePrompts,
+    beatWindow,
+    isWindowOpen,
+    openAsk,
+    pendingAsks,
+    replyAsk,
+    withdrawAsk,
+    readAsk,
+  }
 }

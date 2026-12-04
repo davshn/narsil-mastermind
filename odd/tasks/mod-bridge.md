@@ -1,0 +1,37 @@
+# mod-bridge
+
+Objective: step 3 of the plan, the mod in every session that reports to the hub and applies its replies. Branch: `feat/mod`. Delivery: `ask-on-risk`. Runners: `claude plugin test .` (mod), `node --test --test-timeout=8000 hub/server.test.mjs` (hub).
+
+## Specs
+
+- **S1** Plan step 3, verbatim: "Mod en cada sesión: reporta al hub el estado, las llamadas a herramientas para el mapa, los permisos y las preguntas; recibe del hub las decisiones de tool.check, las respuestas a AskUserQuestion y los prompts dictados."
+- **S2** The mod starts the hub when it is not up, detached so it outlives the session (as narsil-pet does), with a token kept once in `$.store` and shared by every session.
+- **S3** The mod reports its session (`POST /sessions`) with status `working`, `waiting`, `done`, `error` or `idle`, from `session.state` and `turn.complete`, plus a heartbeat.
+- **S4** Every tool call becomes a work-map event (`POST /sessions/<id>/events`) with the tool name and a short label, never contents.
+- **S5** Permissions: the person's decision, verbatim: "Si la 1", option 1 being: "Si la ventana está abierta, espera tu respuesta por voz hasta 30 s y después muestra el aviso nativo para que hagas clic. Sin ventana, muestra el aviso nativo de inmediato." Applied at `classic.PermissionRequest` (not `tool.check`, which fires before the mode settles an ask). A hub that fails or times out falls back to the native prompt.
+- **S6** Questions (AskUserQuestion), with the same rule as S5, answered at `tool.call` with `{ result }`.
+- **S7** Dictated prompts: the hub keeps a queue per session, and the mod submits them with `$.prompt.submit({ asUser: true })`.
+- **S8** The hub knows whether a window is open: the window beats, and the mod asks the hub before waiting (needed by S5 and S6).
+
+Assumption: the native prompt is not visible while the mod waits (`classic.PermissionRequest` fires when it is about to show); to be checked in a real session.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S7, S8 | inline | pending | |
+| T2 | S2, S3 | inline | pending | |
+| T3 | S4 | inline | pending | |
+| T4 | S5 | inline | pending | |
+| T5 | S6 | inline | pending | |
+| T6 | S7, README | inline | pending | |
+
+Route evidence: one person-facing behavior per unit, each under ~150 lines; no Writer trigger (no parallel units, no context backstop). T4 and T5 name high-risk item 2 (they apply permission decisions): their own commit and an independent verifier.
+
+## Log
+
+- **L1** (2026-12-04) "Vamos con el paso 3"
+- **L2** (2026-12-04) Decision on waiting for voice: "Si la 1".
+- **L3** API map: `classic.PermissionRequest` answers `{ decision: { behavior: 'allow' | 'deny', message? } }` (types `claude-code.d.ts:10868`); AskUserQuestion answers at `tool.call` with `{ result: { questions, answers } }`; `$.process.spawn` cannot detach, so the hub starts through PowerShell `Start-Process` from `$.process.run` (narsil-pet `hooks/register.tsx:191-220`); session id from `CLAUDE_CODE_HOST_SESSION_ID`.
+- **L4** Engram mirror pending: Engram does not know the project narsil-mastermind yet and resolves to ada-jarvis-public (its process folder), where the first copy landed (observation 448). This file is the source.
+- Next: T1.

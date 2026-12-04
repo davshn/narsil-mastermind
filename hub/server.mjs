@@ -12,6 +12,8 @@ const requestedPort = Number(process.env.MASTERMIND_PORT ?? 47290)
 // local program approve a permission.
 const token = process.env.MASTERMIND_TOKEN ?? ''
 const IDLE_MS = Number(process.env.MASTERMIND_IDLE_MS ?? 60_000)
+// The window counts as open this long after its last beat.
+const WINDOW_MS = Number(process.env.MASTERMIND_WINDOW_MS ?? 10_000)
 // The longest a reader may wait for an ask to settle in one request.
 const MAX_WAIT_MS = 30_000
 const MAX_BODY = 1_000_000
@@ -69,7 +71,19 @@ async function route(req, res, url) {
     const event = registry.addEvent(eventPath[1], await readJson(req))
     return { seq: event.seq }
   }
+  const promptPath = pathname.match(/^\/sessions\/([^/]+)\/prompts$/)
+  if (promptPath && (method === 'POST' || method === 'GET')) {
+    if (!SESSION_ID.test(promptPath[1])) throw new Refusal(400, 'bad session id')
+    if (method === 'GET') return registry.takePrompts(promptPath[1])
+    registry.queuePrompt(promptPath[1], await readJson(req))
+    return undefined
+  }
   if (method === 'GET' && pathname === '/events') return registry.eventsSince(Number(url.searchParams.get('since')) || 0)
+  if (method === 'POST' && pathname === '/window') {
+    registry.beatWindow()
+    return undefined
+  }
+  if (method === 'GET' && pathname === '/window') return { open: registry.isWindowOpen(WINDOW_MS) }
   if (method === 'GET' && pathname === '/asks') return registry.pendingAsks()
   if (method === 'POST' && pathname === '/asks') {
     const ask = registry.openAsk(await readJson(req))
