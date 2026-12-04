@@ -35,8 +35,14 @@ export type IdeaSession = {
   project: Project | null
 }
 
+/** The orchestrator's mode, and whether this session was started with a brief. */
+export type BossSession = {
+  isOrchestrator: boolean
+  isProjectSession: boolean
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'narsil-mastermind': { idea: Shaped<IdeaSession> }
+    'narsil-mastermind': { idea: Shaped<IdeaSession>; boss: Shaped<BossSession> }
   }
 }

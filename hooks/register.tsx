@@ -1,6 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
+import { bossSections, noteBrief, registerBoss, startBoss } from './boss/register'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
-import { registerIdea, startIdea } from './idea/register'
+import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import {
   feedCompactEnd,
@@ -176,6 +177,8 @@ export const register: Register = on => {
     $.clock.every(BEAT_MS, () => beat($))
     // The project facilitator's commands and tools; a failure there leaves the rest of the session as it is.
     await startIdea($).catch(() => undefined)
+    // The orchestrator's command and tools, guarded the same way.
+    await startBoss($).catch(() => undefined)
     return next(e)
   })
 
@@ -183,7 +186,11 @@ export const register: Register = on => {
     feedTurnStart($, e)
     isTurnRunning = true
     // A subagent's turn and a task's notification are no message of yours.
-    if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) chat($, 'you', e.text)
+    if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) {
+      chat($, 'you', e.text)
+      // A brief makes this a project session, with the working agreement in its system prompt.
+      await noteBrief($, e.text).catch(() => undefined)
+    }
     void report($).catch(() => undefined)
     return next(e)
   })
@@ -291,6 +298,17 @@ export const register: Register = on => {
     }
   })
 
+  // The system prompt's own sections: the orchestrator's rules or a project
+  // session's working agreement, and the facilitator's. One hook for both (the
+  // engine takes one unmatched hook per event); a failure in one leaves the other.
+  on('prompt.compose', async ($, e, next) => {
+    const composed = await next(e)
+    const added = [...(await bossSections($).catch(() => [])), ...(await ideaSections($).catch(() => []))]
+    return added.length === 0 ? composed : { sections: [...composed.sections, ...added] }
+  })
+
   // The project facilitator, ported from narsil-idea.
   registerIdea(on)
+  // The orchestrator, with narsil-boss's rules.
+  registerBoss(on)
 }
