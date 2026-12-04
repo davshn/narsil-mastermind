@@ -17,7 +17,8 @@ contextBridge.exposeInMainWorld('mastermind', {
   project: call('project'),
   voice: {
     state: () => ipcRenderer.invoke('voice:state'),
-    dictate: () => ipcRenderer.invoke('voice:dictate'),
+    // { reply: true }: the microphone opened by itself for a reply, only when no dictation goes on.
+    dictate: options => ipcRenderer.invoke('voice:dictate', { reply: options?.reply === true }),
     // Gemini's voice for a piece of text: { audio } (base64 WAV) or { error, message? }.
     say: text => ipcRenderer.invoke('voice:say', text),
     // Calls back with each voice event; returns how to stop.

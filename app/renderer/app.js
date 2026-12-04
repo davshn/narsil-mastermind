@@ -4,6 +4,7 @@
 import { approvalNote, createApprover, spellWake } from './approve.js'
 import { createCards } from './cards.js'
 import { PANELS, createPanels } from './panels.js'
+import { createReplier } from './reply.js'
 import { createBoards } from './map/board.js'
 import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
@@ -101,12 +102,19 @@ const showSpeaker = () => {
   speakerButton.setAttribute('aria-label', look.title)
 }
 const reader = createReader()
+// Once the answer to a message you dictated is read, the microphone opens for your reply.
+const replier = createReplier()
+// Whether an ask holds the voice: it waits for «Confirmo» or a dictated answer.
+let isAskHeld = false
 const speaker = createSpeaker({
   say: text => (api.voice?.say ? api.voice.say(text) : Promise.resolve({ error: 'no-voice' })),
   play,
   onState: state => {
     isSpeaking = state === 'speaking'
     showSpeaker()
+    if (state === 'idle' && replier.idle({ shown: current?.sessionId, isMuted: speaker.isMuted(), isHeld: isAskHeld })) {
+      void api.voice?.dictate({ reply: true })
+    }
   },
   onError: failure => {
     if (failure.error !== 'no-voice') note.textContent = speechNote(failure)
@@ -120,13 +128,17 @@ const approver = createApprover({
   speak: text => speaker.first(text),
   reply: (askId, answer) => api.reply(askId, answer),
   nameOf: sessionId => names.get(sessionId) ?? 'Otra sesión',
-  hold: isHeld => speaker.hold(isHeld),
+  hold: isHeld => {
+    isAskHeld = isHeld
+    speaker.hold(isHeld)
+  },
   onStep: (askId, step, detail) => cards.note(askId, approvalNote(step, detail)),
 })
 
 speakerButton.addEventListener('click', () => {
   speaker.setMuted(!speaker.isMuted())
   localStorage.setItem(MUTED_KEY, String(speaker.isMuted()))
+  replier.drop()
   showSpeaker()
 })
 
@@ -202,7 +214,11 @@ async function tick() {
   if (current?.sessionId !== before) drawnChat = undefined
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
-  if (chat !== null && current !== undefined) for (const text of reader.chat(current.sessionId, sessionName(current), chat)) speaker.add(spellWake(text))
+  if (chat !== null && current !== undefined) {
+    const answers = reader.chat(current.sessionId, sessionName(current), chat)
+    if (answers.length > 0 && !speaker.isMuted()) replier.answered(current.sessionId, chat)
+    for (const text of answers) speaker.add(spellWake(text))
+  }
   drawBoard(current?.sessionId !== before)
 
   // null is no news (a record being written, the hub away): the panels keep what they show. The picture
@@ -268,7 +284,8 @@ function showVoice(state) {
 }
 
 async function sendDictation(text) {
-  if (await sendToShown(text)) return
+  const target = current?.sessionId
+  if (await sendToShown(text)) return void (target !== undefined && replier.dictated(target, text))
   input.value = input.value.trim() === '' ? text : `${input.value} ${text}`
 }
 
