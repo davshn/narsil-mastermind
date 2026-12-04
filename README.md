@@ -2,7 +2,7 @@
 
 A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates sessions across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
-It is at its sixth step: the hub, the mod, the window, the project facilitator and the orchestrator work; the voice comes next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+It is at its seventh step: the hub, the mod, the window, the project facilitator, the orchestrator and the voice input work; Gemini's spoken voice comes next, then approving by voice. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
 
 ## Install
 
@@ -18,7 +18,7 @@ In Claude Code, on Windows, with Node.js installed:
 | --- | --- | --- |
 | The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, facilitates projects in `docs/project/`, and orchestrates sessions with narsil-boss's rules. |
 | The hub | `hub/server.mjs`, `hub/registry.mjs` | One local server per computer, on `127.0.0.1` only, that the mods report to and the window reads from: sessions, work-map events, and permissions and questions waiting for a reply. |
-| The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, and a card for every permission or question waiting for you. |
+| The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, a card for every permission or question waiting for you, and the voice: Windows' recognizer for "Narsil" and "Confirmo", Gemini Live for dictations. |
 
 ## The mod
 
@@ -28,7 +28,7 @@ Every session with the mod does this on its own:
 - **Reports the session** every 5 seconds and at each turn's start and end: `working` during a turn, then `done`, `error` or `idle`, and `waiting` while it waits for you. A subagent's turn does not count.
 - **Feeds the mind map.** Each tool call, turn, model step, hook check, typed skill and compaction becomes an operation on the session's map board (`begin`, `finish`, `background`, `settle`, `skill`, `clear-faults`, `agent-done`, `turn-end`, `reset`), sent to the hub one at a time so they arrive in order. The classification, ported from narsil-check, runs inside the session: the hub gets a station and a short label (a file's name, the description Claude gave a command or an agent, a web address's host), never a command, a file's contents, a search pattern or a query; an MCP tool shows its name only.
 - **Feeds the chat** with your messages (not task notifications) and Claude's answers (not interrupted ones).
-- **Permissions.** When Claude Code is about to ask for a permission and the window is open, the session waits up to 30 seconds for your yes or no, by a click on the window's card now and by voice from step 7; then the usual prompt shows for you to click. With the window closed, the usual prompt shows at once. Only a plain yes or no counts: a hub that is down, slow or answers anything else leaves it to the usual prompt.
+- **Permissions.** When Claude Code is about to ask for a permission and the window is open, the session waits up to 30 seconds for your yes or no, by a click on the window's card now and by voice from step 9; then the usual prompt shows for you to click. With the window closed, the usual prompt shows at once. Only a plain yes or no counts: a hub that is down, slow or answers anything else leaves it to the usual prompt.
 - **Questions.** Claude's questions (AskUserQuestion) follow the same rule; a reply counts only when it answers every question.
 - **Dictated prompts.** While the session is idle, it takes the prompts queued for it in the hub and submits them in order, as if you had typed them. During a turn they wait in the hub.
 - **Feeds Warnings.** Each report also carries, when known:
@@ -163,9 +163,30 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
     - a branch behind its default branch.
   - A panel whose part of the record changed glows for a moment.
   - A long record scrolls inside its panel.
-- **The chat**, below the map, shows the chosen session's messages; its box queues a prompt for that session, which takes it when idle. The microphone waits for step 7.
+- **The chat**, below the map, shows the chosen session's messages; its box queues a prompt for that session, which takes it when idle. The microphone dictates one (see The voice).
 - **The session** shown is the one that most needs you (an error, then waiting, then working, then the latest), or the one picked in the selector, which marks the orchestrator.
 - **Cards** over the map, one per permission or question any session is waiting on: a permission shows its tool and the whole of what it approves, with Permitir and Denegar; a question shows its options and a field for another answer, with Responder once every question has one. Each counts down the session's 30 seconds, after which the usual prompt shows in Claude Code.
+
+## The voice
+
+While the window is open, it listens to the default microphone with Windows' own speech recognizer, on this computer, for two words only: **"Narsil"**, which opens a dictation, and **"Confirmo"**, the confirmation word. The recognizer runs in `app/voice/listen.ps1`, ported from narsil-pet: a closed list of the two words plus everyday words that give ordinary talk somewhere else to land, in Spanish when Windows has Spanish speech recognition. It works whichever window is in front. Approving never depends on the cloud.
+
+- **Dictating.** "Narsil", or the microphone button, opens a dictation. From then the microphone's audio goes to Gemini Live, which transcribes it; the words show under the chat as they come. About 1.5 seconds of silence after you speak ends it, and the text goes to the session shown, as the chat box sends it. Ten seconds with no speech drops it, and a minute is the longest. The button, amber while it dictates, ends it at once. Audio leaves the computer only during a dictation.
+- **"Confirmo"** shows under the chat when heard outside a dictation; step 9 uses it to approve what the window reads aloud. Inside a dictation, "Confirmo" and "Narsil" are just words of it.
+- **The key.** Dictation needs a Gemini API key: set `GEMINI_API_KEY`, or put the key on the first line of `gemini-key.txt` in the hub's folder (`MASTERMIND_STATE_DIR`, by default `%LOCALAPPDATA%
+arsil-mastermind`). It is read at each dictation, so adding it needs no restart. Only the window's main process reads it and sends it, to Google only; the page never holds it. Without it, "Narsil" says the key is missing and nothing is sent.
+- **Without a recognizer.** Outside Windows, or without a speech recognition language installed (Settings, Time & language, Speech), the button says why and stays off.
+
+The page reaches the voice through three more calls of the preload (`voice.state`, `voice.dictate`, `voice.listen`), answered only for its own page. Checks can change it:
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `MASTERMIND_VOICE` | on | `off` leaves the ear off. |
+| `MASTERMIND_VOICE_LANG` | Spanish, else Windows' language | The recognition language, such as `es-MX`. |
+| `MASTERMIND_VOICE_LOG` | none | A file where the ear traces what it hears. |
+| `MASTERMIND_VOICE_SCRIPT` | `app/voice/listen.ps1` | Another listener script in its place. |
+| `MASTERMIND_GEMINI_MODEL` | `gemini-3.5-transcribe-live` | The Gemini Live model for dictations. |
+| `MASTERMIND_GEMINI_ENDPOINT` | Google's | A stand-in on this computer: only `ws://127.0.0.1:<port>` or `ws://localhost:<port>` is taken. |
 
 ## Development
 
@@ -191,6 +212,8 @@ The mind map, its classification, its drawing and baby Narsil come from narsil-c
 The project facilitator (its tools, `/idea`, the record in `docs/project/` and the panels' dashboard) comes from narsil-idea, also by the same author, who ports it here under MIT.
 
 The orchestrator's rules, its brief template and its report format come from narsil-boss, also by the same author.
+
+The voice's listener (the recognizer with its closed list of words and the microphone reader) comes from narsil-pet, also by the same author, who ports it here under MIT.
 
 ## License
 
