@@ -1,0 +1,238 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import controller from '../voice/controller.cjs'
+
+const { createVoice } = controller
+
+const KEY = 'AIzaFakeKeyForTests_0123456789abcdef'
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+// The voice controller with a fake ear, a fake Gemini and a clock the test moves.
+function setup({ key = KEY } = {}) {
+  let clock = 1_000
+  const ear = { started: 0, stopped: 0, streams: [] }
+  ear.start = () => ear.started++
+  ear.stop = () => ear.stopped++
+  ear.stream = isOn => ear.streams.push(isOn)
+  const published = []
+  const opens = []
+  const voice = createVoice({
+    ear,
+    readKey: () => key,
+    publish: event => published.push(event),
+    now: () => clock,
+    openDictation: options => {
+      const open = { options, audio: [], closed: false, ended: false }
+      open.handle = {
+        audio: data => open.audio.push(data),
+        end: () => {
+          open.ended = true
+          return new Promise(resolve => (open.finish = resolve))
+        },
+        close: () => (open.closed = true),
+      }
+      opens.push(open)
+      return new Promise((resolve, reject) => {
+        open.accept = () => resolve(open.handle)
+        open.refuse = error => reject(error)
+      })
+    },
+  })
+  const at = ms => (clock += ms)
+  // One of the ear's ~200 ms ticks, after moving the clock.
+  const talk = (isTalking, ms = 200) => {
+    at(ms)
+    voice.hear({ type: 'voice', talking: isTalking })
+  }
+  const last = type => published.filter(event => event.type === type).at(-1)
+  return { voice, ear, published, opens, at, talk, last }
+}
+
+async function dictating(context) {
+  context.voice.start()
+  context.voice.hear({ type: 'ready', language: 'es-MX' })
+  context.voice.hear({ type: 'heard', word: 'wake' })
+  context.opens[0].accept()
+  await tick()
+}
+
+test('the window starts the ear, and says when it listens', () => {
+  const { voice, ear, last } = setup()
+  voice.start()
+  assert.equal(ear.started, 1)
+  assert.deepEqual(last('state'), { type: 'state', ear: 'starting', dictation: 'idle' })
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  assert.deepEqual(last('state'), { type: 'state', ear: 'ready', language: 'es-MX', dictation: 'idle' })
+  assert.deepEqual(voice.state(), { type: 'state', ear: 'ready', language: 'es-MX', dictation: 'idle' })
+})
+
+test('Narsil opens a dictation: the audio is kept from then, sent once Gemini is open, and the words shown', async () => {
+  const context = setup()
+  const { voice, ear, opens, last, published } = context
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.hear({ type: 'heard', word: 'wake' })
+  assert.deepEqual(ear.streams, [true])
+  assert.equal(last('state').dictation, 'connecting')
+  assert.equal(opens[0].options.key, KEY)
+  voice.hear({ type: 'audio', data: 'AAAA' })
+  voice.hear({ type: 'audio', data: 'BBBB' })
+  assert.deepEqual(opens[0].audio, [])
+
+  opens[0].accept()
+  await tick()
+  assert.deepEqual(opens[0].audio, ['AAAA', 'BBBB'])
+  assert.equal(last('state').dictation, 'listening')
+  voice.hear({ type: 'audio', data: 'CCCC' })
+  assert.deepEqual(opens[0].audio, ['AAAA', 'BBBB', 'CCCC'])
+  opens[0].options.onText('revisa el build')
+  assert.deepEqual(last('text'), { type: 'text', text: 'revisa el build' })
+  assert.equal(published.some(event => JSON.stringify(event).includes(KEY)), false)
+})
+
+test('about 1.5 s of silence after speaking ends the dictation and gives its text', async () => {
+  const context = setup()
+  const { ear, opens, talk, last } = context
+  await dictating(context)
+  talk(false)
+  talk(true)
+  talk(true)
+  talk(false, 700)
+  assert.equal(opens[0].ended, false)
+  talk(false, 800)
+  assert.equal(opens[0].ended, true)
+  assert.deepEqual(ear.streams, [true, false])
+  assert.equal(last('state').dictation, 'finishing')
+  opens[0].finish({ text: 'revisa el build' })
+  await tick()
+  assert.deepEqual(last('done'), { type: 'done', text: 'revisa el build' })
+  assert.equal(last('state').dictation, 'idle')
+})
+
+test('silence before any speech waits, then gives up without sending anything', async () => {
+  const context = setup()
+  const { opens, talk, last, published } = context
+  await dictating(context)
+  for (let i = 0; i < 49; i++) talk(false)
+  assert.equal(opens[0].closed, false)
+  talk(false)
+  assert.equal(opens[0].closed, true)
+  assert.equal(opens[0].ended, false)
+  assert.deepEqual(last('error'), { type: 'error', reason: 'no-speech' })
+  assert.equal(last('state').dictation, 'idle')
+  assert.equal(published.some(event => event.type === 'done'), false)
+})
+
+test('a dictation is capped at a minute', async () => {
+  const context = setup()
+  const { opens, talk } = context
+  await dictating(context)
+  for (let i = 0; i < 299; i++) talk(true)
+  assert.equal(opens[0].ended, false)
+  talk(true)
+  assert.equal(opens[0].ended, true)
+})
+
+test('the microphone button starts a dictation, and pressed again ends it now', async () => {
+  const { voice, ear, opens, last } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.dictate()
+  assert.equal(opens.length, 1)
+  opens[0].accept()
+  await tick()
+  voice.dictate()
+  assert.equal(opens[0].ended, true)
+  assert.deepEqual(ear.streams, [true, false])
+  opens[0].finish({ text: '' })
+  await tick()
+  assert.deepEqual(last('error'), { type: 'error', reason: 'empty' })
+})
+
+test('silence reached while Gemini still opens ends the dictation as soon as it is open', async () => {
+  const { voice, opens, talk } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.hear({ type: 'heard', word: 'wake' })
+  talk(true)
+  talk(false, 1600)
+  assert.equal(opens[0].ended, false)
+  voice.hear({ type: 'audio', data: 'AAAA' })
+  opens[0].accept()
+  await tick()
+  assert.deepEqual(opens[0].audio, ['AAAA'])
+  assert.equal(opens[0].ended, true)
+})
+
+test('Confirmo is passed on, but not while dictating, and Narsil is ignored while dictating', async () => {
+  const context = setup()
+  const { voice, opens, published } = context
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.hear({ type: 'heard', word: 'confirm' })
+  assert.deepEqual(published.at(-1), { type: 'confirm' })
+  voice.hear({ type: 'heard', word: 'wake' })
+  opens[0].accept()
+  await tick()
+  const before = published.length
+  voice.hear({ type: 'heard', word: 'confirm' })
+  voice.hear({ type: 'heard', word: 'wake' })
+  assert.equal(published.length, before)
+  assert.equal(opens.length, 1)
+})
+
+test('without a key, Narsil says so and nothing leaves the computer', () => {
+  const { voice, ear, opens, last } = setup({ key: null })
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.hear({ type: 'heard', word: 'wake' })
+  assert.deepEqual(ear.streams, [])
+  assert.equal(opens.length, 0)
+  assert.deepEqual(last('error'), { type: 'error', reason: 'no-key' })
+})
+
+test('Gemini refusing the connection is an error with its reason, and the audio stops', async () => {
+  const { voice, ear, opens, last } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.hear({ type: 'heard', word: 'wake' })
+  opens[0].refuse(Object.assign(new Error('API key not valid.'), { reason: 'closed' }))
+  await tick()
+  assert.deepEqual(ear.streams, [true, false])
+  assert.deepEqual(last('error'), { type: 'error', reason: 'closed', message: 'API key not valid.' })
+  assert.equal(last('state').dictation, 'idle')
+})
+
+test('a connection dropped mid-dictation ends it with the words so far', async () => {
+  const context = setup()
+  const { opens, last } = context
+  await dictating(context)
+  opens[0].options.onDrop('Internal error')
+  assert.equal(opens[0].ended, true)
+  opens[0].finish({ text: 'a medias', reason: 'Internal error' })
+  await tick()
+  assert.deepEqual(last('done'), { type: 'done', text: 'a medias' })
+})
+
+test('the ear going down ends a dictation; an ear that is unavailable says why and refuses one', async () => {
+  const context = setup()
+  const { voice, opens, last } = context
+  await dictating(context)
+  voice.hear({ type: 'down' })
+  assert.equal(opens[0].ended, true)
+  assert.equal(last('state').ear, 'starting')
+  voice.hear({ type: 'unavailable', reason: 'no-language' })
+  assert.deepEqual(last('state'), { type: 'state', ear: 'unavailable', reason: 'no-language', dictation: 'finishing' })
+  voice.dictate()
+  assert.deepEqual(last('error'), { type: 'error', reason: 'no-ear' })
+})
+
+test('closing the window stops the ear and drops a dictation', async () => {
+  const context = setup()
+  const { voice, ear, opens } = context
+  await dictating(context)
+  voice.stop()
+  assert.equal(ear.stopped, 1)
+  assert.equal(opens[0].closed, true)
+})

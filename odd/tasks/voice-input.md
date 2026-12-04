@@ -22,7 +22,7 @@ Assumptions:
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3, S4 | inline | done (RED module missing; GREEN 10 pass; run against Windows' recognizer) | see L4 |
-| T2 | S1, S2, S3, S5 | inline | pending | |
+| T2 | S1, S2, S3, S5 | inline | done (RED both modules missing; GREEN window 102; verifier pending) | see L5 |
 | T3 | S1, S5 | inline | pending | |
 | T4 | S1 | inline | pending | |
 
@@ -44,3 +44,9 @@ Route evidence: T2 needs T1's lines and T3 T2's events, so no parallel writers; 
   - Run against Windows' recognizer on this machine: `ready` in 1 s with `es-MX`; 2 s of streaming gave 64 000 bytes (16 kHz, 16-bit, mono); quit left no PowerShell behind. Not verified: speaking the words to it (no one at the microphone in this run).
   - RED: the test file failed with the module missing; GREEN: 10 pass.
   - Risk: none (new files; the audio stays on this computer until T2).
+- **L5** T2:
+  - `app/voice/gemini.cjs`: one Gemini Live WebSocket per dictation (`setup` with `models/gemini-3.5-transcribe-live`, text out, `inputAudioTranscription`, automatic activity detection off; `activityStart` once set up, the audio as `audio/pcm;rate=16000`, `activityEnd` at the end); the words gathered from `serverContent.inputTranscription`, the model's own answer ignored; the end settles on `turnComplete` or 4 s later with the words so far; a drop mid-dictation keeps the words. Errors are `connect`, `timeout` or `closed` with the server's reason, the key cut out of anything passed on. The key: `GEMINI_API_KEY`, else the first line of `gemini-key.txt` in the hub's folder, read at every dictation. `MASTERMIND_GEMINI_ENDPOINT` is taken only for `ws://127.0.0.1` or `ws://localhost` (a stand-in for checks), so the key goes to Google or nowhere.
+  - `app/voice/controller.cjs`: "Narsil" or the microphone button opens a dictation when the ear is ready and a key exists; the ear keeps the audio from then (queued, at most 10 s, while Gemini opens); about 1.5 s of silence after speaking ends it, 10 s with no speech drops it, a minute caps it; the ear's 200 ms ticks are the clock. While dictating, "Confirmo" and "Narsil" are the dictation's words: nothing is approved and nothing new opens. It publishes `state`, `text`, `done`, `confirm` and `error` to the page, never the key.
+  - `app/main.cjs` starts the voice with the window (not in screenshot mode, not with `MASTERMIND_VOICE=off`) and stops it when the window closes; `voice:state` and `voice:dictate` answer only the window's own page, like the hub's calls; the events go only to that page. `app/preload.cjs` adds `voice.state`, `voice.dictate` and `voice.listen`.
+  - RED: both test files failed with the modules missing; one test was wrong (`{ key: undefined }` took the default key) and was fixed. GREEN: window 102.
+  - Risk: item 2 (an API key read and sent, the microphone's audio sent to the cloud, a new way into the sandboxed page): own commit and one independent verifier.
