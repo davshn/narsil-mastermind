@@ -3,3 +3,4 @@
 node_modules/
 # Third-party style reference used during ideation; not ours to publish.
 references/
+gemini-key.txt
