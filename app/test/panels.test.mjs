@@ -135,3 +135,29 @@ test('idea counts name only the statuses some idea has', () => {
   assert.equal(ideaCounts([{ status: 'open' }, { status: 'open' }]), '2 abiertas')
   assert.equal(ideaCounts([{ status: 'chosen' }, { status: 'discarded' }, { status: 'discarded' }]), '1 elegida · 2 descartadas')
 })
+
+test('Warnings shows the orchestration warnings beside what the project needs, with or without a project', () => {
+  const { panels, text, slots } = page()
+  const alerts = ['Freno de gasto: el límite de 5 horas va al 82 %.', 'pet espera una decisión.']
+
+  panels.show(project({ plan: [] }), { alerts })
+  assert.equal(text('warnings'), ['Falta el plan para cerrar el proyecto.', ...alerts].join('|'))
+
+  panels.show(null, { alerts })
+  assert.equal(text('warnings'), alerts.join('|'))
+  panels.show(null, { alerts: [] })
+  assert.equal(text('warnings'), 'Sin avisos.')
+
+  // A new warning glows, with or without a project.
+  panels.show(null, { alerts: ['pet está bloqueada.'] })
+  assert.equal(slots.warnings.panel.classes.has('is-fresh'), true)
+})
+
+test('the same warnings are not drawn again', () => {
+  const { panels, slots } = page()
+  const alerts = ['pet espera una decisión.']
+  panels.show(project(), { alerts })
+  const draws = slots.warnings.content.draws
+  panels.show(project(), { alerts: [...alerts] })
+  assert.equal(slots.warnings.content.draws, draws)
+})

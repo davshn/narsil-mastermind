@@ -24,7 +24,7 @@ Assumptions:
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3, S5 | inline | done (RED 10 fail, GREEN 68 pass, tsc clean, validate passed) | see L4 |
 | T2 | S1, S4 | inline | done (RED hub 4 fail, mod 3 fail; GREEN hub 38, mod 79; tsc clean) | see L5 |
-| T3 | S1, S4 | inline | pending | |
+| T3 | S1, S4 | inline | done (RED 3 fail; GREEN window 70; end to end 10/10 against the real window; seeded screenshot) | see L6 |
 | T4 | S1 | inline | pending | |
 
 - T1 mod: the orchestrator mode (`/orquestar`, `orchestrator_mode`, `$.state`), the rules and templates by `prompt.compose`, the working agreement for project sessions, `plan_usage`.
@@ -53,3 +53,9 @@ Route evidence: T2's fields feed T3, and T1 and T2 both change `hooks/register.t
   - `$.clock.now()` resolves a promise: the first version subtracted it unawaited, so the two-minute limit never held; the test caught it.
   - RED: hub 4 fail, mod 3 fail (the parsers in `hooks/boss/repo.ts` were written with their tests); a plain session's report is pinned to its four earlier fields.
   - Risk: none (optional fields the hub checks; the commands are read-only and run in the session's own folder, which Claude Code already runs git in).
+  - Native assessment (0c6df2e against a4af8a8): medium, `under_budget`; no review.
+- **L6** T3:
+  - `app/renderer/warnings.js` turns the hub's sessions into Warnings' lines, most urgent first: the spending brake for each plan limit at or past 80 % (from the newest reading, with when it resets), a session waiting on a permission or question, a decision (`needs-decision`) or a block, a pull request's failing checks (pending ones alone say nothing), and a branch behind its default branch (by a count, or "no tiene lo último" when the commits were never fetched).
+  - Warnings shows them after what the shown project needs, with or without a project, and glows when they change; the record's "no news" still redraws them, keeping the picture drawn. The selector marks the orchestrator ("boss · orquestadora · trabajando").
+  - End to end against the real window (scratch hub): 10/10, including a fixed check and an answered decision leaving Warnings within seconds. Panels 11/11 and cards 10/10 still pass. A seeded screenshot shows the four kinds of warning fitting the panel.
+  - Risk: none (drawing only, every text as text).

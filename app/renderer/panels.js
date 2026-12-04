@@ -113,12 +113,11 @@ const DRAW = {
   plan(project) {
     return project?.plan.length ? [list('ol', 'plan', project.plan)] : [empty(EMPTY.plan)]
   },
-  warnings(project) {
-    if (!project) return [empty(EMPTY.warnings)]
-    const missing = missingToClose(project)
-    if (missing.length === 0) return [empty(EMPTY.warnings)]
+  warnings(project, _, alerts) {
+    const missing = project ? missingToClose(project) : []
     const verb = missing.length === 1 && missing[0] === 'el plan' ? 'Falta' : 'Faltan'
-    return [list('ul', 'warnings', [`${verb} ${missing.join(' y ')} para cerrar el proyecto.`])]
+    const lines = [...(missing.length > 0 ? [`${verb} ${missing.join(' y ')} para cerrar el proyecto.`] : []), ...alerts]
+    return lines.length > 0 ? [list('ul', 'warnings', lines)] : [empty(EMPTY.warnings)]
   },
   next(project) {
     return project?.nextSteps.length ? [list('ul', 'next', project.nextSteps)] : [empty(EMPTY.next)]
@@ -133,14 +132,15 @@ const PART = {
   ideas: p => p?.ideas,
   concept: (p, _, picture) => p?.concept && [p.concept.prompt, picture],
   plan: p => p?.plan,
-  warnings: p => p && missingToClose(p),
+  warnings: (p, _, __, alerts) => [p && missingToClose(p), alerts],
   next: p => p?.nextSteps,
 }
 
 /**
  * The panels, each `slots[name] = { content, panel }`: the element whose children it replaces and the panel
- * that glows. `show(project, { isNewSession })` draws a record (null: the folder has none); a picture whose
- * `src` is undefined keeps the one drawn.
+ * that glows. `show(project, { isNewSession, alerts })` draws a record (null: the folder has none) and the
+ * orchestration's warnings, shown in Warnings after what the project needs; a picture whose `src` is
+ * undefined keeps the one drawn.
  */
 export function createPanels(slots, { setTimer = setTimeout } = {}) {
   const drawn = new Map()
@@ -153,7 +153,7 @@ export function createPanels(slots, { setTimer = setTimeout } = {}) {
     picture++
   }
 
-  function show(project, { isNewSession = false } = {}) {
+  function show(project, { isNewSession = false, alerts = [] } = {}) {
     if (isNewSession) setSrc(null)
     const concept = project?.concept
     if (!concept) setSrc(null)
@@ -161,12 +161,13 @@ export function createPanels(slots, { setTimer = setTimeout } = {}) {
     for (const name of PANELS) {
       const slot = slots[name]
       if (!slot) continue
-      const key = JSON.stringify(PART[name](project, src, picture) ?? null)
+      const key = JSON.stringify(PART[name](project, src, picture, alerts) ?? null)
       if (drawn.get(name) === key) continue
       const isFirst = !drawn.has(name)
       drawn.set(name, key)
-      slot.content.replaceChildren(...DRAW[name](project, src))
-      if (isFirst || isNewSession || !project) continue
+      slot.content.replaceChildren(...DRAW[name](project, src, alerts))
+      // Warnings is about every session, so it glows even where the folder has no project.
+      if (isFirst || isNewSession || (!project && name !== 'warnings')) continue
       slot.panel.classList.add('is-fresh')
       setTimer(() => slot.panel.classList.remove('is-fresh'), FRESH_MS)
     }
