@@ -360,6 +360,6 @@ export const register: Register = on => {
 
   // The project facilitator, ported from narsil-idea.
   registerIdea(on)
-  // The orchestrator, with narsil-boss's rules.
+  // The orchestrator, with its rules.
   registerBoss(on)
 }
