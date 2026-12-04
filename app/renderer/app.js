@@ -1,12 +1,13 @@
 // The page: reads the hub through the preload's seven calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
-// person writes.
+// person writes or dictates.
 import { createCards } from './cards.js'
 import { PANELS, createPanels } from './panels.js'
 import { createBoards } from './map/board.js'
 import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
 import { AUTO, chatChanged, pickSession, sessionLabel } from './view.js'
+import { micFor, voiceNote } from './voice.js'
 import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
@@ -24,6 +25,7 @@ const log = $('chat-log')
 const form = $('chat-form')
 const input = $('chat-input')
 const note = $('chat-note')
+const mic = $('mic')
 
 let names = new Map()
 const cards = createCards($('asks'), {
@@ -153,22 +155,49 @@ picker.addEventListener('change', () => {
   void tick()
 })
 
+/** Queues a prompt for the session shown; whether the hub took it, with the note saying so. */
+async function sendToShown(text) {
+  if (current === undefined) {
+    note.textContent = 'No hay sesión a la que enviarlo.'
+    return false
+  }
+  const isQueued = await api.prompt(current.sessionId, text)
+  note.textContent = isQueued ? `Enviado a ${sessionLabel(current).split(' · ')[0]}.` : 'No se pudo enviar: el hub no lo aceptó.'
+  return isQueued
+}
+
 form.addEventListener('submit', async event => {
   event.preventDefault()
   const text = input.value.trim()
   if (text === '') return
-  if (current === undefined) {
-    note.textContent = 'No hay sesión a la que enviarlo.'
-    return
-  }
-  const isQueued = await api.prompt(current.sessionId, text)
-  if (isQueued) {
-    input.value = ''
-    note.textContent = `Enviado a ${sessionLabel(current).split(' · ')[0]}.`
-  } else {
-    note.textContent = 'No se pudo enviar: el hub no lo aceptó.'
-  }
+  if (await sendToShown(text)) input.value = ''
 })
+
+// The voice: "Narsil" or the microphone opens a dictation; its text goes to the session shown, as the chat
+// box's does. A dictation that cannot be sent waits in the box, never lost.
+function showVoice(state) {
+  const look = micFor(state)
+  mic.disabled = look.disabled
+  mic.setAttribute('aria-pressed', String(look.pressed))
+  mic.title = look.title
+  mic.setAttribute('aria-label', look.title)
+}
+
+async function sendDictation(text) {
+  if (await sendToShown(text)) return
+  input.value = input.value.trim() === '' ? text : `${input.value} ${text}`
+}
+
+if (api.voice) {
+  api.voice.listen(event => {
+    if (event.type === 'state') showVoice(event)
+    if (event.type === 'done') return void sendDictation(event.text)
+    const text = voiceNote(event)
+    if (text !== undefined) note.textContent = text
+  })
+  void api.voice.state().then(state => state && showVoice(state))
+  mic.addEventListener('click', () => void api.voice.dictate())
+}
 
 setInterval(() => drawBoard(), REDRAW_MS)
 void loop()

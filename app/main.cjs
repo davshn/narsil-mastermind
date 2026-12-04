@@ -2,7 +2,8 @@
 // hub (hub-client.cjs, with the token) and hands the page seven checked calls
 // (bridge.cjs) through the preload, one of them the project record of a
 // session's folder (project.cjs). While the window is open it beats, so the
-// mods wait for your reply to a permission or a question.
+// mods wait for your reply to a permission or a question, and it listens
+// (voice/): the ear for "Narsil" and "Confirmo", Gemini for dictations.
 'use strict'
 
 const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
@@ -11,8 +12,11 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { createBridge } = require('./bridge.cjs')
-const { createHubClient } = require('./hub-client.cjs')
+const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { createProjectReader } = require('./project.cjs')
+const { createVoice } = require('./voice/controller.cjs')
+const { endpointFrom, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
+const { createListener } = require('./voice/listener.cjs')
 
 // The hub counts the window as open for 10 s after a beat.
 const BEAT_MS = 3000
@@ -26,9 +30,41 @@ const SCREENSHOT_DELAY_MS = Number(process.env.MASTERMIND_SCREENSHOT_DELAY_MS ??
 const hub = createHubClient()
 const bridge = createBridge(hub, createProjectReader())
 
-// Only the window's own page may call the hub.
+// Only the window's own page may call the hub, or the voice.
+const isPage = event => event.senderFrame?.url === PAGE_URL
 for (const name of Object.keys(bridge)) {
-  ipcMain.handle(`hub:${name}`, (event, ...args) => (event.senderFrame?.url === PAGE_URL ? bridge[name](...args) : null))
+  ipcMain.handle(`hub:${name}`, (event, ...args) => (isPage(event) ? bridge[name](...args) : null))
+}
+
+// The window's voice while it is open. MASTERMIND_VOICE=off leaves the ear off;
+// MASTERMIND_VOICE_SCRIPT runs another listener script in its place (a check).
+const VOICE_OFF = { type: 'state', ear: 'off', dictation: 'idle' }
+let voice
+ipcMain.handle('voice:state', event => (isPage(event) ? (voice?.state() ?? VOICE_OFF) : null))
+ipcMain.handle('voice:dictate', event => {
+  if (isPage(event)) voice?.dictate()
+  return null
+})
+
+function startVoice(window) {
+  if (process.env.MASTERMIND_VOICE === 'off') return
+  const publish = event => {
+    if (!window.isDestroyed() && window.webContents.getURL() === PAGE_URL) window.webContents.send('voice', event)
+  }
+  const script = process.env.MASTERMIND_VOICE_SCRIPT
+  const ear = createListener({ onEvent: event => voice?.hear(event), ...(script ? { script } : {}) })
+  const endpoint = endpointFrom(process.env)
+  voice = createVoice({
+    ear,
+    publish,
+    readKey: () => readGeminiKey({ stateDir: defaultStateDir() }),
+    openDictation: options => openDictation({ ...options, endpoint }),
+  })
+  voice.start()
+  window.on('closed', () => {
+    voice.stop()
+    voice = undefined
+  })
 }
 
 function openWindow() {
@@ -66,6 +102,7 @@ function openWindow() {
   void hub.beat()
   const beat = setInterval(() => void hub.beat(), BEAT_MS)
   window.on('closed', () => clearInterval(beat))
+  startVoice(window)
 }
 
 // The concept is dark only; the map's drawing follows the page's color scheme.
