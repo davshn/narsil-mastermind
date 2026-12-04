@@ -46,3 +46,10 @@ Route evidence: the window units depend on T1's record shape and T2's call, so n
   - A record being written or too large answers null, so the page keeps what it showed; a folder without one answers `{ project: null }`.
   - `bridge.project(sessionId)` takes no path from the page: the folder is the `cwd` the hub knows for that session. The preload exposes it as the seventh call.
   - Risk: item 2 (a new call across the page's sandbox that reads files of the session's folder): own commit, independent verifier.
+- **L5** T2 verified by an independent verifier (ac53323 against c55ca9e): no blockers; S1 and S4 pass for T2's part (the panels are T3). It probed traversal, Windows path forms (`\\?\`, UNC, drive-relative, streams, trailing dots and spaces), junctions, hostile JSON shapes, sizes and the bridge's ids and hub replies; window suite 57/57, hub 34/34. Advisories taken in one correction:
+  - `docs/project` or `project.json` that really lies outside the folder (a link) now holds no project (`{ project: null }`); before, a junction `docs/project` made the window read another folder's record.
+  - A folder that is a network share (UNC) or, on Windows, has no drive is refused, so the main process never reaches a share's server with the user's credentials.
+  - `project(sessionId)` checks the id is text before asking the hub.
+  - The page names the picture it holds (`known`, at most 100 characters); a picture unchanged since is not sent again (`src` left out), so a 10 MB image does not cross over every second.
+  - Not taken: a case-insensitive textual check (a false negative only, the mod always writes `docs/project/concept.<ext>`); the time-of-check gap between realpath and read (needs local write access to the folder).
+  - The verifier's probes are regression tests in `app/test/project.test.mjs` and `bridge.test.mjs`; 9 of them fail against ac53323 and pass now (window suite 62/62).

@@ -9,6 +9,8 @@
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const PROMPT_MAX = 20_000
+// The longest picture name project.cjs gives the page, which the page sends back as `known`.
+const PICTURE_MAX = 100
 const REASON_MAX = 2000
 
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -39,12 +41,14 @@ function createBridge(hub, projects = { read: async () => null }) {
   }
   const send = async (path, body) => ((await hub.request('POST', path, body)).ok ? true : null)
 
-  // The page names a session, never a path: its folder comes from the hub.
-  async function project(sessionId) {
-    if (!SESSION_ID.test(String(sessionId))) return null
+  // The page names a session, never a path: its folder comes from the hub. `known` names the concept picture
+  // the page already holds, so it is not sent again.
+  async function project(sessionId, known) {
+    if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return null
     const sessions = await read('GET', '/sessions')
     const session = Array.isArray(sessions) ? sessions.find(s => s?.sessionId === sessionId) : undefined
-    return typeof session?.cwd === 'string' ? projects.read(session.cwd) : null
+    if (typeof session?.cwd !== 'string') return null
+    return projects.read(session.cwd, typeof known === 'string' && known.length <= PICTURE_MAX ? known : undefined)
   }
 
   return {

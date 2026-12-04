@@ -12,6 +12,7 @@ const IMAGE_MAX = 10 * 1024 * 1024
 const TEXT_MAX = 2000
 const NAME_MAX = 200
 const LIST_MAX = 200
+const PICTURE_MAX = 100
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
 const STATUSES = new Set(['open', 'chosen', 'discarded'])
 
@@ -20,7 +21,7 @@ const textOf = (value, max = TEXT_MAX) => (typeof value === 'string' ? value.sli
 const textsOf = value => (Array.isArray(value) ? value.filter(v => typeof v === 'string').slice(0, LIST_MAX).map(v => textOf(v)) : [])
 const listOf = (value, shape) => (Array.isArray(value) ? value.flatMap(item => (isObject(item) ? shape(item) : [])).slice(0, LIST_MAX) : [])
 
-/** The fields the panels draw, each checked; `concept.src` is filled in by the reader. */
+/** The fields the panels draw, each checked; the concept's picture is filled in by the reader. */
 function shapeProject(raw) {
   const sent = new Set(Array.isArray(raw.sentToAnduril) ? raw.sentToAnduril.filter(v => typeof v === 'string') : [])
   const brief = isObject(raw.brief)
@@ -38,59 +39,84 @@ function shapeProject(raw) {
     ),
     nextSteps: textsOf(raw.nextSteps),
     files: listOf(raw.files, file => (typeof file.path === 'string' ? [{ path: textOf(file.path), note: textOf(file.note) }] : [])),
-    concept: isObject(raw.concept) ? { prompt: textOf(raw.concept.prompt), src: null } : null,
+    concept: isObject(raw.concept) ? { prompt: textOf(raw.concept.prompt), picture: null, src: null } : null,
   }
 }
 
 const isInside = (dir, file) => file.startsWith(dir + path.sep)
 
-/** `fs` is the subset of node:fs/promises the reader uses (stat, readFile, realpath), for tests. */
-function createProjectReader({ fs = fsp } = {}) {
+// A folder on this machine: on Windows a drive path, never a network share (whose
+// server would be sent the user's credentials) nor a path without its drive.
+function isLocalFolder(cwd, platform) {
+  if (typeof cwd !== 'string' || cwd.includes('\0')) return false
+  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(cwd) : path.isAbsolute(cwd)
+}
+
+/**
+ * `fs` is the subset of node:fs/promises the reader uses (stat, readFile, realpath), and `platform` the
+ * system's, both for tests.
+ */
+function createProjectReader({ fs = fsp, platform = process.platform } = {}) {
   // The last picture read, kept while its file is unchanged: the page asks every second.
   let cached = { key: '', src: null }
 
-  async function conceptSrc(cwd, file) {
-    if (typeof file !== 'string') return null
+  // The picture, `{ picture, src }`: picture names this version of the file; src is left out when the page
+  // already holds that version (`known`), so megabytes do not cross over every second.
+  async function conceptImage(realDir, cwd, file, known) {
+    const none = { picture: null, src: null }
+    if (typeof file !== 'string') return none
     try {
-      const dir = path.resolve(cwd, 'docs', 'project')
       const wanted = path.resolve(cwd, file)
-      const type = IMAGE_TYPES[path.extname(wanted).toLowerCase()]
-      if (!type || !isInside(dir, wanted)) return null
+      const extension = path.extname(wanted).toLowerCase()
+      const type = IMAGE_TYPES[extension]
+      if (!type || !isInside(path.resolve(cwd, 'docs', 'project'), wanted)) return none
       // A link inside the folder may lead out of it: what counts is where it really is.
-      const [realDir, real] = await Promise.all([fs.realpath(dir), fs.realpath(wanted)])
-      if (!isInside(realDir, real)) return null
+      const real = await fs.realpath(wanted)
+      if (!isInside(realDir, real)) return none
       const info = await fs.stat(real)
-      if (!info.isFile() || info.size > IMAGE_MAX) return null
-      const key = `${real}|${info.mtimeMs}|${info.size}`
+      if (!info.isFile() || info.size > IMAGE_MAX) return none
+      const picture = `${extension.slice(1)}:${info.mtimeMs}:${info.size}`
+      if (picture === known) return { picture, src: undefined }
+      const key = `${real}|${picture}`
       if (cached.key !== key) cached = { key, src: `data:${type};base64,${(await fs.readFile(real)).toString('base64')}` }
-      return cached.src
+      return { picture, src: cached.src }
     } catch {
-      return null
+      return none
     }
   }
 
   /**
-   * `{ project }` for the folder `cwd` (project null when it holds none), or null when the record cannot be read
-   * now (being written, too large, a folder that is not absolute): the page keeps what it showed.
+   * `{ project }` for the folder `cwd` (project null when it holds none of its own), or null when the record
+   * cannot be read now (being written, too large, a folder that is not local): the page keeps what it showed.
+   * `known` is the picture the page already holds.
    */
-  async function read(cwd) {
-    if (typeof cwd !== 'string' || !path.isAbsolute(cwd)) return null
-    const file = path.join(cwd, 'docs', 'project', 'project.json')
+  async function read(cwd, known) {
+    if (!isLocalFolder(cwd, platform)) return null
+    const dir = path.join(cwd, 'docs', 'project')
+    const file = path.join(dir, 'project.json')
     let raw
+    let realDir
     try {
-      const info = await fs.stat(file)
+      // docs/project and its record are read only where they really are inside the folder.
+      const [realCwd, realFolder, realFile] = await Promise.all([fs.realpath(cwd), fs.realpath(dir), fs.realpath(file)])
+      if (!isInside(realCwd, realFolder) || !isInside(realFolder, realFile)) return { project: null }
+      realDir = realFolder
+      const info = await fs.stat(realFile)
       if (info.size > RECORD_MAX) return null
-      raw = JSON.parse(await fs.readFile(file, 'utf8'))
+      raw = JSON.parse(await fs.readFile(realFile, 'utf8'))
     } catch (error) {
       return error?.code === 'ENOENT' ? { project: null } : null
     }
     if (!isObject(raw) || raw.version !== 1) return { project: null }
     const project = shapeProject(raw)
-    if (project.concept) project.concept.src = await conceptSrc(cwd, raw.concept.file)
+    if (project.concept) {
+      const knownPicture = typeof known === 'string' && known.length <= PICTURE_MAX ? known : undefined
+      Object.assign(project.concept, await conceptImage(realDir, cwd, raw.concept.file, knownPicture))
+    }
     return { project }
   }
 
   return { read }
 }
 
-module.exports = { createProjectReader, IMAGE_MAX, RECORD_MAX }
+module.exports = { createProjectReader, IMAGE_MAX, RECORD_MAX, PICTURE_MAX }
