@@ -175,3 +175,26 @@ test('dictations go to Google, or to a stand-in on this computer, never elsewher
     assert.equal(endpointFrom({ MASTERMIND_GEMINI_ENDPOINT: elsewhere }), ENDPOINT)
   }
 })
+
+test('a dictation in a fixed language tells Gemini, so short phrases are not taken for another language', async () => {
+  const { socket } = await opened({ languageCodes: ['es-419'] })
+  assert.deepEqual(socket.sent[0].setup.inputAudioTranscription, { languageCodes: ['es-419'] })
+  const { socket: guessing } = await opened({ languageCodes: [] })
+  assert.deepEqual(guessing.sent[0].setup.inputAudioTranscription, {})
+})
+
+test('the dictation language follows the ear: Spanish as Latin American Spanish, MASTERMIND_DICTATION_LANG above it', () => {
+  const { languageCodesFor } = gemini
+  assert.deepEqual(languageCodesFor('es-MX', {}), ['es-419'])
+  assert.deepEqual(languageCodesFor('es-CO', {}), ['es-419'])
+  assert.deepEqual(languageCodesFor('es-ES', {}), ['es-419'])
+  assert.deepEqual(languageCodesFor('es-US', {}), ['es-US'])
+  assert.deepEqual(languageCodesFor('en-US', {}), ['en-US'])
+  // No language from the ear: Gemini guesses.
+  assert.deepEqual(languageCodesFor(undefined, {}), [])
+  assert.deepEqual(languageCodesFor('es-MX', { MASTERMIND_DICTATION_LANG: 'es-US' }), ['es-US'])
+  assert.deepEqual(languageCodesFor('es-MX', { MASTERMIND_DICTATION_LANG: 'auto' }), [])
+  // Not a language code: ignored.
+  assert.deepEqual(languageCodesFor('es-MX', { MASTERMIND_DICTATION_LANG: 'es"; x' }), ['es-419'])
+  assert.deepEqual(languageCodesFor('not a code', {}), [])
+})

@@ -104,6 +104,7 @@ function createVoice({
     showState()
     openDictation({
       key,
+      language: earState.language,
       onText: text => {
         if (dictation === current) publish({ type: 'text', text })
       },

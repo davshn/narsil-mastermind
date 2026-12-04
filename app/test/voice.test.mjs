@@ -76,6 +76,8 @@ test('Narsil opens a dictation: the audio is kept from then, sent once Gemini is
   assert.deepEqual(ear.streams, [true])
   assert.equal(last('state').dictation, 'connecting')
   assert.equal(opens[0].options.key, KEY)
+  // The ear's language, so Gemini transcribes in it.
+  assert.equal(opens[0].options.language, 'es-MX')
   voice.hear({ type: 'audio', data: 'AAAA' })
   voice.hear({ type: 'audio', data: 'BBBB' })
   assert.deepEqual(opens[0].audio, [])
