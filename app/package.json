@@ -1,0 +1,14 @@
+{
+  "name": "narsil-mastermind-app",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Narsil Mastermind's window",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.6.1"
+  }
+}

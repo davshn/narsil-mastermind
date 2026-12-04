@@ -1,0 +1,6 @@
+{
+  "name": "narsil-mastermind",
+  "description": "Narsil Mastermind, a voice assistant for Claude Code",
+  "owner": { "name": "Davshn" },
+  "plugins": [{ "name": "narsil-mastermind", "source": "./" }]
+}
