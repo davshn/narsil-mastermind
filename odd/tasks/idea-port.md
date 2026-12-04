@@ -16,7 +16,7 @@ Assumptions: the mod opens the window where the browser dashboard opened (on `/i
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3 | inline | done (RED 17 fail, GREEN 59 pass, tsc clean, validate passed) | see L3 |
-| T2 | S1, S4 | inline | pending | |
+| T2 | S1, S4 | inline | done (RED: module and call missing; GREEN 50 pass in the window suite) | see L4 |
 | T3 | S2, S4 | inline | pending | |
 | T4 | S1 | inline | pending | |
 
@@ -39,3 +39,10 @@ Route evidence: the window units depend on T1's record shape and T2's call, so n
   - Fixed in the port: `set_idea_status` checked the status with `in`, so `toString` passed; it now checks own keys.
   - Ported tests: 17 in `hooks/idea.test.tsx`; a refusal reaches `$.tool.call` as `{ isError, text }`.
   - Risk: none (new tools and a command; the window starts as the hub does; the shared `session.start` change is guarded).
+  - Native assessment (c55ca9e against 6c124e5): medium, `under_budget`; no review, the boundary stays at 6c124e5.
+- **L4** T2:
+  - `app/project.cjs` reads `<cwd>/docs/project/project.json` (at most 1 MB) and answers only the panels' fields, each checked: name, updatedAt, brief, plan, ideas (text, status, `isSent` from `sentToAnduril`), next steps, files, concept (prompt, `src`). Ideas with an unknown status are dropped; texts are cut to 2000 characters and lists to 200.
+  - The concept image is read only when the record's path resolves inside `docs/project/`, both as written and after following links (realpath), with a png, jpg or webp extension and at most 10 MB; it goes to the page as a data URL (the page's CSP allows `data:` images) and is read again only when its file changes.
+  - A record being written or too large answers null, so the page keeps what it showed; a folder without one answers `{ project: null }`.
+  - `bridge.project(sessionId)` takes no path from the page: the folder is the `cwd` the hub knows for that session. The preload exposes it as the seventh call.
+  - Risk: item 2 (a new call across the page's sandbox that reads files of the session's folder): own commit, independent verifier.

@@ -97,6 +97,27 @@ test('no reply shape the page could make widens a permission or reaches a hub pa
   assert.deepEqual(hub.calls, [])
 })
 
+test("project reads the record of the session's own folder, as the hub knows it", async () => {
+  const hub = fakeHub([{ sessionId: 'local_a1', cwd: 'E:\\Proyectos\\shelf' }])
+  const asked = []
+  const reader = { read: async cwd => (asked.push(cwd), { project: { name: 'Desk Shelf' } }) }
+  const bridge = createBridge(hub, reader)
+  assert.deepEqual(await bridge.project('local_a1'), { project: { name: 'Desk Shelf' } })
+  assert.deepEqual(asked, ['E:\\Proyectos\\shelf'])
+  assert.deepEqual(hub.calls, [['GET', '/sessions']])
+})
+
+test('project takes no path from the page, and answers null for a session it does not know', async () => {
+  const hub = fakeHub([{ sessionId: 'local_a1', cwd: 'E:\\Proyectos\\shelf' }])
+  const asked = []
+  const bridge = createBridge(hub, { read: async cwd => (asked.push(cwd), { project: null }) })
+  for (const id of ['../etc', 'E:\\Proyectos\\shelf', 'local_a1/../x', '', 5]) assert.equal(await bridge.project(id), null, String(id))
+  assert.equal(await bridge.project('local_b2'), null)
+  assert.deepEqual(asked, [])
+  const down = createBridge({ request: async () => ({ ok: false, status: 0, json: undefined }) }, { read: async () => ({ project: null }) })
+  assert.equal(await down.project('local_a1'), null)
+})
+
 test('answers go on as checked, a question named __proto__ included', async () => {
   const hub = fakeHub()
   const answers = Object.fromEntries([['__proto__', 'p'], ['Which?', 'A']])

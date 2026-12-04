@@ -1,4 +1,4 @@
-// The page's only way out: the six hub calls of bridge.cjs, by name. Runs
+// The page's only way out: the seven calls of bridge.cjs, by name. Runs
 // sandboxed; the token and every check stay in the main process.
 'use strict'
 
@@ -13,4 +13,5 @@ contextBridge.exposeInMainWorld('mastermind', {
   asks: call('asks'),
   prompt: call('prompt'),
   reply: call('reply'),
+  project: call('project'),
 })

@@ -1,8 +1,9 @@
-// What the page may ask of the hub, and nothing more: six calls, each checking
+// What the page may ask of the hub, and nothing more: seven calls, each checking
 // what the page sends before a request is made. The page runs sandboxed and
 // is treated as untrusted input; the token stays in the main process.
-// Each call answers the hub's JSON (or true for a send), or null when the hub
-// is down or the input is refused.
+// Each call answers the hub's JSON (or true for a send; for project, the
+// record of the session's folder), or null when the hub is down or the input
+// is refused.
 'use strict'
 
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
@@ -30,14 +31,24 @@ function checkedReply(reply) {
   return undefined
 }
 
-function createBridge(hub) {
+/** `projects` reads a folder's project record (project.cjs); the folder is the one the hub knows for the session. */
+function createBridge(hub, projects = { read: async () => null }) {
   const read = async (method, path, body) => {
     const reply = await hub.request(method, path, body)
     return reply.ok ? (reply.json ?? null) : null
   }
   const send = async (path, body) => ((await hub.request('POST', path, body)).ok ? true : null)
 
+  // The page names a session, never a path: its folder comes from the hub.
+  async function project(sessionId) {
+    if (!SESSION_ID.test(String(sessionId))) return null
+    const sessions = await read('GET', '/sessions')
+    const session = Array.isArray(sessions) ? sessions.find(s => s?.sessionId === sessionId) : undefined
+    return typeof session?.cwd === 'string' ? projects.read(session.cwd) : null
+  }
+
   return {
+    project,
     sessions: () => read('GET', '/sessions'),
     events: since => (Number.isInteger(since) && since >= 0 ? read('GET', `/events?since=${since}`) : Promise.resolve(null)),
     chat: sessionId => (SESSION_ID.test(String(sessionId)) ? read('GET', `/sessions/${sessionId}/chat`) : Promise.resolve(null)),
