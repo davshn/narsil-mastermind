@@ -4,6 +4,7 @@
   "private": true,
   "license": "MIT",
   "description": "Narsil Mastermind's window",
+  "type": "module",
   "main": "main.cjs",
   "scripts": {
     "start": "electron ."

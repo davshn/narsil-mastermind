@@ -16,6 +16,33 @@ const ANSWERED_FORGET_MS = 60 * 60_000
 
 const text = (value, max = 2000) => (typeof value === 'string' ? value.slice(0, max) : undefined)
 
+// The fields a map event may carry: the board operations of narsil-check's map
+// (begin, finish, settle...), already classified by the mod. Each is checked on
+// its own; one of the wrong shape is dropped and the event kept.
+const ID = /^[A-Za-z0-9_.:-]{1,100}$/
+const oneOf = values => value => (values.includes(value) ? value : undefined)
+const matching = pattern => value => (typeof value === 'string' && pattern.test(value) ? value : undefined)
+const between = (min, max) => value => (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : undefined)
+export const STATIONS = ['you', 'model', 'memory', 'files', 'shell', 'web', 'browser', 'agents', 'skills', 'hooks']
+const EVENT_FIELDS = {
+  tool: value => text(value, 200),
+  id: matching(ID),
+  station: oneOf(STATIONS),
+  label: value => text(value, 500),
+  from: oneOf(['core', 'agents', 'inbound']),
+  status: oneOf(['run', 'ok', 'err', 'block']),
+  agentId: matching(ID),
+  task: matching(/^[A-Za-z0-9_-]{1,64}$/),
+  mark: oneOf(['switch', 'done']),
+  uncounted: value => (value === true ? true : undefined),
+  model: value => text(value, 100),
+  step: value => (Number.isInteger(value) ? between(0, 1_000_000)(value) : undefined),
+  context: between(0, 100),
+}
+// A session's chat: what you said and what Claude answered, the newest kept.
+const CHAT_LIMIT = 50
+const CHAT_TEXT_LIMIT = 100_000
+
 // A refusal the server answers with its status code.
 export class Refusal extends Error {
   constructor(status, message) {
@@ -57,7 +84,11 @@ export function createRegistry(now = () => Date.now()) {
   function addEvent(sessionId, data) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
     if (!data || typeof data !== 'object' || !text(data.kind, 40)) throw new Refusal(400, 'bad event')
-    const event = { seq: ++lastSeq, sessionId, kind: text(data.kind, 40), tool: text(data.tool, 200), label: text(data.label, 500), at: now() }
+    const event = { seq: ++lastSeq, sessionId, kind: text(data.kind, 40), at: now() }
+    for (const [key, check] of Object.entries(EVENT_FIELDS)) {
+      const value = check(data[key])
+      if (value !== undefined) event[key] = value
+    }
     events.push(event)
     if (events.length > EVENT_LIMIT) events.splice(0, events.length - EVENT_LIMIT)
     return event
@@ -82,6 +113,22 @@ export function createRegistry(now = () => Date.now()) {
     const queued = prompts.get(sessionId) ?? []
     prompts.delete(sessionId)
     return queued
+  }
+
+  const chats = new Map()
+
+  function addChat(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (data?.from !== 'you' && data?.from !== 'claude') throw new Refusal(400, 'from is you or claude')
+    const value = text(data.text, CHAT_TEXT_LIMIT)
+    if (!value?.trim()) throw new Refusal(400, 'a chat entry has text')
+    const chat = [...(chats.get(sessionId) ?? []), { from: data.from, text: value, at: now() }]
+    chats.set(sessionId, chat.slice(-CHAT_LIMIT))
+  }
+
+  function readChat(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    return chats.get(sessionId) ?? []
   }
 
   // The window beats while it is open; the mods wait for a voice reply only then.
@@ -179,6 +226,8 @@ export function createRegistry(now = () => Date.now()) {
     eventsSince,
     queuePrompt,
     takePrompts,
+    addChat,
+    readChat,
     beatWindow,
     isWindowOpen,
     openAsk,

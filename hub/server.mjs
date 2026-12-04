@@ -3,7 +3,10 @@
 // of the work map, and the asks (permissions and questions) waiting for your
 // reply. It quits when nobody talks to it for its idle time.
 import { timingSafeEqual } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { Refusal, SESSION_ID, createRegistry } from './registry.mjs'
 
 const requestedPort = Number(process.env.MASTERMIND_PORT ?? 47290)
@@ -17,6 +20,29 @@ const WINDOW_MS = Number(process.env.MASTERMIND_WINDOW_MS ?? 10_000)
 // The longest a reader may wait for an ask to settle in one request.
 const MAX_WAIT_MS = 30_000
 const MAX_BODY = 1_000_000
+// Where the hub leaves hub.json ({ port, token, pid }) for the window: a folder
+// of the user's own, so only they (and what runs as them) can read the token.
+const STATE_DIR =
+  process.env.MASTERMIND_STATE_DIR ||
+  (process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'narsil-mastermind') : join(homedir(), '.narsil-mastermind'))
+const STATE_FILE = join(STATE_DIR, 'hub.json')
+
+// Written whole (a temporary file renamed over it), so a reader never sees half.
+function writeState(port) {
+  mkdirSync(STATE_DIR, { recursive: true })
+  const temporary = `${STATE_FILE}.${process.pid}.tmp`
+  writeFileSync(temporary, JSON.stringify({ port, token, pid: process.pid }), { mode: 0o600 })
+  renameSync(temporary, STATE_FILE)
+}
+
+// Removed only while it is still this hub's: a newer hub may have written it.
+function removeState() {
+  try {
+    if (JSON.parse(readFileSync(STATE_FILE, 'utf8')).pid === process.pid) unlinkSync(STATE_FILE)
+  } catch {
+    // Gone already, or never written.
+  }
+}
 
 const registry = createRegistry()
 let lastContact = Date.now()
@@ -76,6 +102,13 @@ async function route(req, res, url) {
     if (!SESSION_ID.test(promptPath[1])) throw new Refusal(400, 'bad session id')
     if (method === 'GET') return registry.takePrompts(promptPath[1])
     registry.queuePrompt(promptPath[1], await readJson(req))
+    return undefined
+  }
+  const chatPath = pathname.match(/^\/sessions\/([^/]+)\/chat$/)
+  if (chatPath && (method === 'POST' || method === 'GET')) {
+    if (!SESSION_ID.test(chatPath[1])) throw new Refusal(400, 'bad session id')
+    if (method === 'GET') return registry.readChat(chatPath[1])
+    registry.addChat(chatPath[1], await readJson(req))
     return undefined
   }
   if (method === 'GET' && pathname === '/events') return registry.eventsSince(Number(url.searchParams.get('since')) || 0)
@@ -151,7 +184,17 @@ const server = createServer(async (req, res) => {
 // Another hub already owns the port: this one is not needed.
 server.on('error', () => process.exit(0))
 server.listen(requestedPort, '127.0.0.1', () => {
-  console.log(`listening ${server.address().port}`)
+  const { port } = server.address()
+  // Without a token there is nothing the window could use.
+  if (token) {
+    try {
+      writeState(port)
+      process.on('exit', removeState)
+    } catch (error) {
+      console.error(`hub.json not written: ${error.message}`)
+    }
+  }
+  console.log(`listening ${port}`)
 })
 
 setInterval(() => {

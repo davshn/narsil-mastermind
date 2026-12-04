@@ -140,42 +140,162 @@ test('a hub that went away is started again at the next beat', async ($, on) => 
 
 const events = (posts: Post[]) => posts.filter(p => p.path === '/sessions/local_abc-123/events').map(p => p.body)
 
-test('every tool call becomes a work-map event with its name and a short label, never its contents', async ($, on) => {
+// The map's operations without their generated ids.
+const shape = (ops: Record<string, unknown>[]) => ops.map(({ id, ...rest }) => rest)
+const chats = (posts: Post[]) => posts.filter(p => p.path === '/sessions/local_abc-123/chat').map(p => p.body)
+
+async function mapped(on: On, $: Parameters<TestBody>[0], answer: (e: { tool: string }) => unknown = () => ({ result: {} })) {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })
-  on('tool.call', () => ({ result: {} }) as never)
+  on('tool.call', (_, e) => answer(e) as never)
   await start($)
   await clock.settle()
+  return { mod, clock }
+}
+
+test('the map starts over once the hub knows the session', async ($, on) => {
+  const { mod } = await mapped(on, $)
+
+  const first = mod.posts.findIndex(p => p.path === '/sessions')
+  const reset = mod.posts.findIndex(p => p.path.endsWith('/events'))
+  expect(first >= 0 && reset > first).toBe(true)
+  expect(events(mod.posts)).toEqual([{ kind: 'reset' }])
+})
+
+test('a tool call opens its entry, classified in the session, and closes it; its contents never leave', async ($, on) => {
+  const { mod, clock } = await mapped(on, $)
 
   await $.tool.call({ tool: 'Read', file_path: 'E:/Proyectos/landing/src/secret.env' } as never)
   await $.tool.call({ tool: 'Write', file_path: 'C:\\notes\\plan.md', content: 'hello world' } as never)
-  await $.tool.call({ tool: 'Bash', command: 'echo TOKEN=abc', description: 'Print the token' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'curl https://x.y/?key=TOKEN-abc', description: 'Fetch the page' } as never)
   await $.tool.call({ tool: 'Grep', pattern: 'password', path: 'E:/Proyectos/landing' } as never)
   await $.tool.call({ tool: 'WebFetch', url: 'https://example.com/a?q=private', prompt: 'read it' } as never)
   await $.tool.call({ tool: 'mcp__anduril__get_inbox', folder: 'Inbox' } as never)
   await clock.settle()
 
-  expect(events(mod.posts)).toEqual([
-    { kind: 'tool', tool: 'Read', label: 'secret.env' },
-    { kind: 'tool', tool: 'Write', label: 'plan.md' },
-    { kind: 'tool', tool: 'Bash', label: 'Print the token' },
-    { kind: 'tool', tool: 'Grep', label: 'landing' },
-    { kind: 'tool', tool: 'WebFetch', label: 'example.com' },
-    { kind: 'tool', tool: 'mcp__anduril__get_inbox', label: '' },
+  const ops = events(mod.posts).slice(1)
+  expect(shape(ops)).toEqual([
+    { kind: 'begin', station: 'files', label: 'src/secret.env', from: 'core', tool: 'Read' },
+    { kind: 'finish', status: 'ok' },
+    { kind: 'begin', station: 'files', label: 'notes/plan.md', from: 'core', tool: 'Write' },
+    { kind: 'finish', status: 'ok' },
+    { kind: 'begin', station: 'web', label: 'Fetch the page', from: 'core', tool: 'Bash' },
+    { kind: 'finish', status: 'ok' },
+    { kind: 'begin', station: 'files', label: 'Grep', from: 'core', tool: 'Grep' },
+    { kind: 'finish', status: 'ok' },
+    { kind: 'begin', station: 'web', label: 'example.com', from: 'core', tool: 'WebFetch' },
+    { kind: 'finish', status: 'ok' },
+    { kind: 'begin', station: 'web', label: 'anduril: get inbox', from: 'core', tool: 'mcp__anduril__get_inbox' },
+    { kind: 'finish', status: 'ok' },
   ])
-  const sent = JSON.stringify(events(mod.posts))
-  for (const secret of ['hello world', 'TOKEN=abc', 'password', 'private', 'Inbox']) expect(sent.includes(secret)).toBe(false)
+  // Each finish closes the entry its begin opened.
+  for (let i = 0; i < ops.length; i += 2) expect(ops[i + 1]?.id).toBe(ops[i]?.id)
+  const sent = JSON.stringify(ops)
+  for (const secret of ['hello world', 'TOKEN-abc', 'password', 'private', 'Inbox', 'curl']) expect(sent.includes(secret)).toBe(false)
 })
 
-test('a long label is cut to 80 characters', async ($, on) => {
-  const mod = engine(on)
-  const clock = mock.clock(on, { now: 1_000_000 })
-  on('tool.call', () => ({ result: {} }) as never)
-  await start($)
-  await $.tool.call({ tool: 'Bash', command: 'ls', description: 'x'.repeat(200) } as never)
+test("a subagent's call lands on its own lane", async ($, on) => {
+  const { mod, clock } = await mapped(on, $)
+  await $.tool.call({ tool: 'Read', file_path: 'a/b.ts', agentId: 'agent-7' } as never)
   await clock.settle()
 
-  expect(events(mod.posts)[0]?.label).toBe('x'.repeat(80))
+  expect(shape(events(mod.posts).slice(1))[0]).toEqual({ kind: 'begin', station: 'files', label: 'a/b.ts', from: 'agents', agentId: 'agent-7', tool: 'Read' })
+})
+
+test('a call that errs or throws closes as an error', async ($, on) => {
+  const { mod, clock } = await mapped(on, $, e => (e.tool === 'Read' ? { result: {}, isError: true } : { result: {} }))
+  await $.tool.call({ tool: 'Read', file_path: 'a/b.ts' } as never)
+  await clock.settle()
+
+  expect(shape(events(mod.posts)).at(-1)).toEqual({ kind: 'finish', status: 'err' })
+})
+
+test('a call a settings hook refused shows the hook stopping it, and closes as blocked', async ($, on) => {
+  on('classic.PreToolUse', () => ({ deny: 'no' }) as never)
+  const { mod, clock } = await mapped(on, $)
+  await $.tool.call({ tool: 'Bash', command: 'rm -rf /', description: 'Wipe', tool_use_id: 'toolu_1' } as never)
+  await clock.settle()
+
+  const ops = shape(events(mod.posts).slice(1))
+  expect(ops).toContainEqual({ kind: 'begin', station: 'hooks', label: 'detuvo Bash', from: 'core', status: 'block' })
+  expect(ops.at(-1)).toEqual({ kind: 'finish', status: 'block' })
+})
+
+test('a call that starts a background task stays open until its notification', async ($, on) => {
+  const { mod, clock } = await mapped(on, $, () => ({ result: { status: 'async_launched', agentId: 'task-9' } }))
+  await $.tool.call({ tool: 'Agent', description: 'Map the flow', prompt: 'secret plan' } as never)
+  await $.turn.start({ text: '<task-notification><task-id>task-9</task-id><status>failed</status><summary>secret</summary></task-notification>', turnId: 't' } as never)
+  await clock.settle()
+
+  const ops = events(mod.posts).slice(1)
+  expect(shape(ops)).toEqual([
+    { kind: 'begin', station: 'agents', label: 'Map the flow', from: 'core', tool: 'Agent' },
+    { kind: 'background', task: 'task-9' },
+    { kind: 'settle', task: 'task-9', status: 'err' },
+  ])
+  expect(ops[1]?.id).toBe(ops[0]?.id)
+  // A notification is no message of yours.
+  expect(chats(mod.posts)).toEqual([])
+})
+
+test('your message and the answer show on the map and in the chat', async ($, on) => {
+  const { mod, clock } = await mapped(on, $)
+  await $.turn.start({ text: 'Fix the login', turnId: 't' } as never)
+  await $.turn.complete({ reason: 'answer', durationMs: 10, isAborted: false, answer: 'Fixed: the token expired.', turnId: 't' } as never)
+  await clock.settle()
+
+  expect(shape(events(mod.posts).slice(1))).toEqual([
+    { kind: 'clear-faults' },
+    { kind: 'begin', station: 'you', label: 'mensaje nuevo', from: 'inbound', status: 'ok' },
+    { kind: 'begin', station: 'you', label: 'respuesta lista', from: 'core', status: 'ok', mark: 'done' },
+    { kind: 'turn-end' },
+  ])
+  expect(chats(mod.posts)).toEqual([
+    { from: 'you', text: 'Fix the login' },
+    { from: 'claude', text: 'Fixed: the token expired.' },
+  ])
+})
+
+test("each model step shows with its model and number; a switch shows as a moment; the step's end reads the context", async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  on('session.usage', () => ({ value: { context: { percent: 41 } } }) as never)
+  const { mod, clock } = await mapped(on, $)
+  const step = async (model: string, index: number, agentId?: string) => {
+    for await (const _ of $.turn.step({ turnId: 't', index, model, messageCount: 1, ...(agentId ? { agentId } : {}) } as never)) {
+      // The chunks do not matter here.
+    }
+  }
+  await step('claude-opus-5-5', 0)
+  await step('claude-sonnet-5-5', 1)
+  await step('claude-sonnet-5-5', 0, 'agent-7')
+  await clock.settle()
+
+  expect(shape(events(mod.posts).slice(1))).toEqual([
+    { kind: 'begin', station: 'model', label: 'opus 5.5 · paso 1', from: 'core', model: 'claude-opus-5-5', step: 1 },
+    { kind: 'finish', status: 'ok', context: 41 },
+    { kind: 'begin', station: 'model', label: 'opus 5.5 → sonnet 5.5', from: 'core', status: 'ok', mark: 'switch', uncounted: true },
+    { kind: 'begin', station: 'model', label: 'sonnet 5.5 · paso 2', from: 'core', model: 'claude-sonnet-5-5', step: 2 },
+    { kind: 'finish', status: 'ok', context: 41 },
+    { kind: 'begin', station: 'model', label: 'sonnet 5.5 · paso 1 · subagente', from: 'agents', agentId: 'agent-7' },
+    { kind: 'finish', status: 'ok' },
+  ])
+})
+
+test('an interrupted turn shows as such, with no answer in the chat; a subagent leaves its lane', async ($, on) => {
+  const { mod, clock } = await mapped(on, $)
+  await $.turn.start({ text: 'Go', turnId: 't' } as never)
+  await $.turn.complete({ reason: 'error', durationMs: 10, isAborted: false, answer: '', turnId: 't', agentId: 'agent-7' } as never)
+  await $.turn.complete({ reason: 'aborted', durationMs: 10, isAborted: true, answer: 'half', turnId: 't' } as never)
+  await clock.settle()
+
+  expect(shape(events(mod.posts).slice(3))).toEqual([
+    { kind: 'agent-done', agentId: 'agent-7' },
+    { kind: 'begin', station: 'you', label: 'turno interrumpido', from: 'core', status: 'err' },
+    { kind: 'turn-end' },
+  ])
+  expect(chats(mod.posts)).toEqual([{ from: 'you', text: 'Go' }])
 })
 
 test('a tool call runs unchanged while the hub is down', async ($, on) => {
@@ -336,7 +456,11 @@ test('with the window open, spoken answers answer AskUserQuestion', async ($, on
   expect(mod.posts.find(p => p.path === '/asks')?.body).toEqual({ sessionId: 'local_abc-123', kind: 'question', questions: QUESTIONS })
   expect(mod.calls).toContain('GET /asks/ask-1?wait=30000')
   expect(mod.calls).toContain('DELETE /asks/ask-1')
-  expect(events(mod.posts).at(-1)).toEqual({ kind: 'tool', tool: 'AskUserQuestion', label: '' })
+  // Answered by voice, the question still opens and closes its entry on the map.
+  expect(shape(events(mod.posts).slice(-2))).toEqual([
+    { kind: 'begin', station: 'you', label: 'pregunta para ti', from: 'core', tool: 'AskUserQuestion' },
+    { kind: 'finish', status: 'ok' },
+  ])
 })
 
 test('answers that leave a question out, or are not text, open the native dialog', async ($, on) => {
