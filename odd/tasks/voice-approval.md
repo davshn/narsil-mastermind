@@ -103,3 +103,11 @@ Route evidence: T2 needs T1, and T3 needs both, so there are no parallel writers
     - A swapped content or a later `openedAt` under the same id is not approved.
     - End to end: approval 25/25, speech 13/13, voice 16/16.
   - A3, A5 and A6 are left as advisories.
+- **L9** Native review, lineage `review-eb2d9e74ecce69f0`: e89da24..2215822, escalated as item 2, consent granted, lenses risk and resilience.
+  - **CRITICAL finding R1-background-confirmo-approval:** nothing tells the owner's voice from background speech. A sure "Confirmo" from a video or a nearby person, inside the window, approves the tool call.
+  - Bounded correction (09ef65d, 87 of 150 lines; RED 3, GREEN window 152; end to end 26/26 with a background-talk case):
+    - The controller keeps the ear's voice ticks and marks a `confirm` `isolated` only as a short burst (at most 2 s) after a silence (at least 0.6 s), heard within 2.5 s.
+    - The approver requires `isolated`.
+    - The README says a lone, clear "Confirmo" from another speaker still counts.
+  - **Targeted validator:** rejected. The correction narrows the finding but does not meet it, because speaker identity is not addressed. It found no regression. Follow-ups: speaker identity, and thresholds not validated against real speech.
+  - The lineage is stopped (escalated). This is a decision for the owner: accept the remaining risk, or add a defence that a video cannot meet.
