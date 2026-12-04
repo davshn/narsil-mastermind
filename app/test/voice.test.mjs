@@ -46,13 +46,20 @@ function setup({ key = KEY } = {}) {
     voice.hear({ type: 'voice', talking: isTalking })
   }
   const last = type => published.filter(event => event.type === type).at(-1)
-  return { voice, ear, published, opens, at, talk, last }
+  // "Narsil" said on purpose: a silence, a short burst of voice, and the recognizer sure of it.
+  const narsil = (confidence = 'High') => {
+    for (let i = 0; i < 4; i++) talk(false)
+    for (let i = 0; i < 3; i++) talk(true)
+    talk(false)
+    voice.hear({ type: 'heard', word: 'wake', confidence })
+  }
+  return { voice, ear, published, opens, at, talk, last, narsil }
 }
 
 async function dictating(context) {
   context.voice.start()
   context.voice.hear({ type: 'ready', language: 'es-MX' })
-  context.voice.hear({ type: 'heard', word: 'wake' })
+  context.narsil()
   context.opens[0].accept()
   await tick()
 }
@@ -69,10 +76,10 @@ test('the window starts the ear, and says when it listens', () => {
 
 test('Narsil opens a dictation: the audio is kept from then, sent once Gemini is open, and the words shown', async () => {
   const context = setup()
-  const { voice, ear, opens, last, published } = context
+  const { voice, narsil, ear, opens, last, published } = context
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.hear({ type: 'heard', word: 'wake' })
+  narsil()
   assert.deepEqual(ear.streams, [true])
   assert.equal(last('state').dictation, 'connecting')
   assert.equal(opens[0].options.key, KEY)
@@ -208,10 +215,10 @@ test('the microphone button starts a dictation, and pressed again ends it now', 
 })
 
 test('silence reached while Gemini still opens ends the dictation as soon as it is open', async () => {
-  const { voice, opens, talk } = setup()
+  const { voice, narsil, opens, talk } = setup()
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.hear({ type: 'heard', word: 'wake' })
+  narsil()
   talk(true)
   talk(false, 1600)
   assert.equal(opens[0].ended, false)
@@ -224,12 +231,12 @@ test('silence reached while Gemini still opens ends the dictation as soon as it 
 
 test('Confirmo is passed on, but not while dictating, and Narsil is ignored while dictating', async () => {
   const context = setup()
-  const { voice, opens, published } = context
+  const { voice, narsil, opens, published } = context
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
   voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
   assert.deepEqual(published.at(-1), { type: 'confirm', confidence: 'High', isolated: false })
-  voice.hear({ type: 'heard', word: 'wake' })
+  narsil()
   opens[0].accept()
   await tick()
   const before = published.length
@@ -251,20 +258,20 @@ test('Confirmo carries how sure the recognizer was; anything else it calls Low',
 })
 
 test('without a key, Narsil says so and nothing leaves the computer', () => {
-  const { voice, ear, opens, last } = setup({ key: null })
+  const { voice, narsil, ear, opens, last } = setup({ key: null })
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.hear({ type: 'heard', word: 'wake' })
+  narsil()
   assert.deepEqual(ear.streams, [])
   assert.equal(opens.length, 0)
   assert.deepEqual(last('error'), { type: 'error', reason: 'no-key' })
 })
 
 test('Gemini refusing the connection is an error with its reason, and the audio stops', async () => {
-  const { voice, ear, opens, last } = setup()
+  const { voice, narsil, ear, opens, last } = setup()
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.hear({ type: 'heard', word: 'wake' })
+  narsil()
   opens[0].refuse(Object.assign(new Error('API key not valid.'), { reason: 'closed' }))
   await tick()
   assert.deepEqual(ear.streams, [true, false])
@@ -335,4 +342,27 @@ test('Confirmo is isolated only as a short burst of voice after a silence, as a 
   for (let i = 0; i < 3; i++) talk(true)
   talk(false)
   assert.equal(confirmo(), false)
+})
+
+test('Narsil opens a dictation only as a word said on purpose: on its own and clearly heard', () => {
+  const { voice, opens, talk, narsil } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  // Inside talk from a video or people nearby: no silence before it.
+  for (let i = 0; i < 15; i++) talk(true)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'High' })
+  assert.equal(opens.length, 0)
+  // A short burst right after other talk.
+  talk(false)
+  for (let i = 0; i < 3; i++) talk(true)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'High' })
+  assert.equal(opens.length, 0)
+  // On its own, but the recognizer was not sure of it.
+  narsil('Low')
+  assert.equal(opens.length, 0)
+  narsil(null)
+  assert.equal(opens.length, 0)
+  // On its own and clear.
+  narsil('Medium')
+  assert.equal(opens.length, 1)
 })
