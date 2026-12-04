@@ -49,4 +49,5 @@ Route evidence: one person-facing behavior per unit, each under ~150 lines; no W
   - F5: a pending ask whose `DELETE` is lost stays in the hub (it only forgets answered ones).
   - F6: a hung hub delays the native prompt by up to about 10 s more.
   - Not checked in a real session: whether the native prompt stays hidden during the wait, and whether F2 fires at all.
-- Next: one recheck of F1-F3, then push and PR with the person's go-ahead.
+- **L12** Recheck of F1-F3 by the same verifier: all FIXED (`hooks/label.ts:34-41`, `hooks/register.tsx:77`, `:190-191`), 29 mod tests pass, no new severe finding.
+- Next: push `feat/mod` and open the PR, with the person's go-ahead.
