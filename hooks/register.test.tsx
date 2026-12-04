@@ -267,6 +267,62 @@ test('with the hub down, the native prompt shows at once', async ($, on) => {
   expect(mod.calls.some(c => c.startsWith('POST /asks'))).toBe(false)
 })
 
+const QUESTIONS = [
+  { question: 'Which database?', header: 'Database', multiSelect: false, options: [{ label: 'Postgres', description: '' }, { label: 'SQLite', description: '' }] },
+  { question: 'Which extras?', header: 'Extras', multiSelect: true, options: [{ label: 'Auth', description: '' }, { label: 'Billing', description: '' }] },
+]
+// The engine's own dialog is the bottom of the chain.
+const DIALOG = { result: 'native dialog' }
+
+async function asking(on: On, $: Parameters<TestBody>[0], askState: unknown, isWindowOpen = true) {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('tool.call', () => DIALOG as never)
+  await start($)
+  await clock.settle()
+  mod.hub.isWindowOpen = isWindowOpen
+  mod.hub.askState = askState
+  const reply = await $.tool.call({ tool: 'AskUserQuestion', questions: QUESTIONS } as never)
+  await clock.settle()
+  return { mod, reply }
+}
+
+test('with the window open, spoken answers answer AskUserQuestion', async ($, on) => {
+  const answers = { 'Which database?': 'Postgres', 'Which extras?': 'Auth, Billing' }
+  const { mod, reply } = await asking(on, $, { status: 'answered', reply: { answers } })
+
+  expect(reply.result).toEqual({ questions: QUESTIONS, answers })
+  expect(mod.posts.find(p => p.path === '/asks')?.body).toEqual({ sessionId: 'local_abc-123', kind: 'question', questions: QUESTIONS })
+  expect(mod.calls).toContain('GET /asks/ask-1?wait=30000')
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+  expect(events(mod.posts).at(-1)).toEqual({ kind: 'tool', tool: 'AskUserQuestion', label: '' })
+})
+
+test('answers that leave a question out, or are not text, open the native dialog', async ($, on) => {
+  const { reply } = await asking(on, $, { status: 'answered', reply: { answers: { 'Which database?': 'Postgres' } } })
+  expect(reply).toEqual(DIALOG)
+})
+
+test('an answer to a question nobody asked opens the native dialog', async ($, on) => {
+  const answers = { 'Which database?': 'Postgres', 'Which extras?': 'Auth', 'Which cloud?': 'Any' }
+  const { reply } = await asking(on, $, { status: 'answered', reply: { answers } })
+  expect(reply).toEqual(DIALOG)
+})
+
+test('no spoken answer within 30 s withdraws the ask and opens the native dialog', async ($, on) => {
+  const { mod, reply } = await asking(on, $, { status: 'pending' })
+
+  expect(reply).toEqual(DIALOG)
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+})
+
+test('with the window closed, the native dialog opens at once and no ask opens', async ($, on) => {
+  const { mod, reply } = await asking(on, $, { status: 'answered', reply: { answers: {} } }, false)
+
+  expect(reply).toEqual(DIALOG)
+  expect(mod.calls.some(c => c.startsWith('POST /asks'))).toBe(false)
+})
+
 test('/mastermind says whether the hub is up', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })

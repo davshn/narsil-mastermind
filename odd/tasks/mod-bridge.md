@@ -23,7 +23,7 @@ Assumption: the native prompt is not visible while the mod waits (`classic.Permi
 | T2 | S2, S3 | inline | done (GREEN 7 pass, tsc clean) | see L6 |
 | T3 | S4 | inline | done (RED 2 fail, GREEN 10 pass, tsc clean) | see L7 |
 | T4 | S5 | inline | done (RED 5 fail, GREEN 17 pass, tsc clean); verifier pending with T5 | see L8 |
-| T5 | S6 | inline | pending | |
+| T5 | S6 | inline | done (RED 2 fail, GREEN 22 pass, tsc clean); verifier pending with T4 | see L9 |
 | T6 | S7, README | inline | pending | |
 
 Route evidence: one person-facing behavior per unit, each under ~150 lines; no Writer trigger (no parallel units, no context backstop). T4 and T5 name high-risk item 2 (they apply permission decisions): their own commit and an independent verifier.
@@ -38,4 +38,5 @@ Route evidence: one person-facing behavior per unit, each under ~150 lines; no W
 - **L6** T2: `hooks/hub.ts` (token, fetch, start through `Start-Process`) and `hooks/register.tsx` (status from turns, 5 s beat, `/mastermind`). The token-race path (`ifVersion: 0` refused) is untested: the test kit resolves `ifVersion` itself and never hands it to a stub. Risk: none (no permission is applied yet; the token is local and only created).
 - **L7** T3: `tool.call` posts `{ kind: 'tool', tool, label }` without waiting; `hooks/label.ts` takes the label only from a path's last name, the `description` of Bash or Agent, or a URL's host (MCP tools: none), cut to 80 characters. Risk: none (read-only report; the call itself goes through `next(e)` unchanged, pinned by a test).
 - **L8** T4: `classic.PermissionRequest` runs `askByVoice`: `GET /window`; if open, `POST /asks`, one `GET /asks/<id>?wait=30000`, then `DELETE /asks/<id>` always. Only a literal `allow` or `deny` decides (deny without a reason gets "Denied by voice in Narsil Mastermind."); anything else, a closed window or a hub down goes to `next(e)`, the native prompt. The status is `waiting` while the ask is open. Risk: item 2 (it applies permission decisions): own commit; one independent verifier covers T4 and T5 together.
-- Next: T5.
+- **L9** T5: the `tool.call` hook, after the map event, sends AskUserQuestion through `askByVoice` (`{ kind: 'question', questions }`) and answers `{ result: { questions, answers } }` only when the answers cover every question asked, each with text, and nothing else; otherwise `next(e)`, the engine's dialog. Risk: item 2 (answers on the person's behalf): own commit, verifier shared with T4.
+- Next: T6, and the independent verifier of T4 and T5.

@@ -85,6 +85,22 @@ function permissionDecision(reply: Record<string, unknown>): Decision | undefine
   return { decision: { behavior: 'deny', message: reason } }
 }
 
+// A spoken answer stands only when it answers every question asked, each with
+// text, and nothing else; AskUserQuestion keys answers by the question's text.
+function questionAnswers(questions: readonly { question: string }[]) {
+  return (reply: Record<string, unknown>): Record<string, string> | undefined => {
+    const answers = reply.answers
+    if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return undefined
+    const asked = new Set(questions.map(q => q.question))
+    const given = Object.entries(answers as Record<string, unknown>)
+    if (given.length !== asked.size) return undefined
+    for (const [question, answer] of given) {
+      if (!asked.has(question) || typeof answer !== 'string' || !answer.trim()) return undefined
+    }
+    return Object.fromEntries(given) as Record<string, string>
+  }
+}
+
 async function hostSessionId($: EngineInterface): Promise<string> {
   const host = (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID').catch(() => undefined)) ?? ''
   return SESSION_ID.test(host) ? host : ''
@@ -128,6 +144,13 @@ export const register: Register = on => {
     if (sessionId) {
       const body = { kind: 'tool', tool: e.tool, label: toolLabel(e as Readonly<Record<string, unknown>>) }
       void hubFetch($, `/sessions/${sessionId}/events`, { method: 'POST', body })
+    }
+    // Questions follow the same rule as permissions; an answer here is the
+    // tool's result, and the engine's dialog never opens.
+    if (e.tool === 'AskUserQuestion') {
+      const questions = e.questions
+      const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions)).catch(() => undefined)
+      if (answers) return { result: { questions, answers } }
     }
     return next(e)
   })
