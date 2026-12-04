@@ -20,6 +20,8 @@ let outcome: Status = 'idle'
 let isTurnRunning = false
 // Permissions and questions this session is waiting on, by voice or click.
 let openAsks = 0
+// True while dictated prompts taken from the hub are being submitted.
+let isSubmitting = false
 
 function status(): Status {
   if (openAsks > 0) return 'waiting'
@@ -101,6 +103,29 @@ function questionAnswers(questions: readonly { question: string }[]) {
   }
 }
 
+// Dictated prompts: taken from the hub only while the session is idle, so they
+// stay queued there through a turn, and submitted in order as your own words.
+async function submitDictated($: EngineInterface): Promise<void> {
+  if (!sessionId || isTurnRunning || isSubmitting) return
+  isSubmitting = true
+  try {
+    const reply = await hubFetch($, `/sessions/${sessionId}/prompts`)
+    const queued: unknown = reply.ok ? JSON.parse(reply.text) : []
+    if (!Array.isArray(queued)) return
+    for (const entry of queued) {
+      const text = entry && typeof entry === 'object' ? (entry as { text?: unknown }).text : undefined
+      if (typeof text === 'string' && text.trim()) await $.prompt.submit({ text, asUser: true })
+    }
+  } finally {
+    isSubmitting = false
+  }
+}
+
+async function beat($: EngineInterface): Promise<void> {
+  await report($).catch(() => undefined)
+  await submitDictated($).catch(() => undefined)
+}
+
 async function hostSessionId($: EngineInterface): Promise<string> {
   const host = (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID').catch(() => undefined)) ?? ''
   return SESSION_ID.test(host) ? host : ''
@@ -117,9 +142,10 @@ export const register: Register = on => {
     outcome = 'idle'
     isTurnRunning = false
     openAsks = 0
+    isSubmitting = false
     // Off the start, so a hub that has to be started does not hold the session up.
     $.clock.after(0, () => report($).catch(() => undefined))
-    $.clock.every(BEAT_MS, () => report($).catch(() => undefined))
+    $.clock.every(BEAT_MS, () => beat($))
     return next(e)
   })
 

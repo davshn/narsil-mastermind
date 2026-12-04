@@ -12,7 +12,8 @@ const mastermind = (args: string) => ({ command: 'mastermind', args }) as never
 // unless options.isUp is false; starting it (the PowerShell run) brings it up.
 function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
-  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown }
+  // prompts: the session's dictated prompts queued in the hub.
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[] }
   const posts: Post[] = []
   const calls: string[] = []
   const runs: { argv: readonly string[]; env: Record<string, string> }[] = []
@@ -45,6 +46,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
     if (method === 'GET' && path === '/window') return json(200, { open: hub.isWindowOpen })
     if (method === 'POST' && path === '/asks') return json(201, { id: 'ask-1' })
     if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
+    if (method === 'GET' && path === '/sessions/local_abc-123/prompts') return json(200, hub.prompts.splice(0))
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
   return { hub, posts, runs, store, calls }
@@ -321,6 +323,61 @@ test('with the window closed, the native dialog opens at once and no ask opens',
 
   expect(reply).toEqual(DIALOG)
   expect(mod.calls.some(c => c.startsWith('POST /asks'))).toBe(false)
+})
+
+function submissions(on: On) {
+  const sent: { text: string; asUser: unknown }[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push({ text: e.text, asUser: (e.origin as { asUser?: unknown }).asUser })
+    return { text: e.text }
+  })
+  return sent
+}
+
+test('dictated prompts are submitted in order, as your own words, at the next beat', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const sent = submissions(on)
+  await start($)
+  await clock.settle()
+  mod.hub.prompts.push({ text: 'Run the tests' }, { text: 'Then open the PR' })
+  await clock.advance(5000)
+
+  expect(sent).toEqual([
+    { text: 'Run the tests', asUser: true },
+    { text: 'Then open the PR', asUser: true },
+  ])
+  expect(mod.hub.prompts).toEqual([])
+})
+
+test('while a turn runs, dictated prompts wait in the hub', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const sent = submissions(on)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  mod.hub.prompts.push({ text: 'Run the tests' })
+  await clock.advance(5000)
+
+  expect(sent).toEqual([])
+  expect(mod.hub.prompts.length).toBe(1)
+
+  await $.turn.complete(complete('answer'))
+  await clock.advance(5000)
+  expect(sent).toEqual([{ text: 'Run the tests', asUser: true }])
+})
+
+test('a queued entry without text is skipped', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const sent = submissions(on)
+  await start($)
+  await clock.settle()
+  mod.hub.prompts.push({ text: '' }, { nope: 1 }, 'bare', { text: 'Keep going' })
+  await clock.advance(5000)
+
+  expect(sent).toEqual([{ text: 'Keep going', asUser: true }])
 })
 
 test('/mastermind says whether the hub is up', async ($, on) => {

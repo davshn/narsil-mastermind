@@ -2,15 +2,36 @@
 
 A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates sessions across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
-It is at its first step: the skeleton. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+It is at its third step: the hub and the mod work; the window and the voice come next. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+
+## Install
+
+In Claude Code, on Windows, with Node.js installed:
+
+```
+/plugin install narsil-mastermind --marketplace davshn/narsil-mastermind
+```
 
 ## Layout
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session. Today it registers `/mastermind`. |
+| The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, and submits the prompts you dictate. |
 | The hub | `hub/server.mjs`, `hub/registry.mjs` | One local server per computer, on `127.0.0.1` only, that the mods report to and the window reads from: sessions, work-map events, and permissions and questions waiting for a reply. |
 | The window | `app/` | The Electron app. Today it opens an empty page. |
+
+## The mod
+
+Every session with the mod does this on its own:
+
+- **Starts the hub.** When the hub is not up, the session starts it hidden through PowerShell's `Start-Process`, so it outlives the session. The token is made once and kept in the mod's store, so every session sends the same one.
+- **Reports the session** every 5 seconds and at each turn's start and end: `working` during a turn, then `done`, `error` or `idle`, and `waiting` while it waits for you. A subagent's turn does not count.
+- **Reports each tool call** to the work map with the tool's name and a short label: a file's name, the description Claude gave a command or an agent, or a web address's host. A command, a file's contents, a search pattern or a query never leaves the session; an MCP tool shows its name only.
+- **Permissions.** When Claude Code is about to ask for a permission and the window is open, the session waits up to 30 seconds for your yes or no by voice; then the usual prompt shows for you to click. With the window closed, the usual prompt shows at once. Only a plain yes or no counts: a hub that is down, slow or answers anything else leaves it to the usual prompt.
+- **Questions.** Claude's questions (AskUserQuestion) follow the same rule; a spoken reply counts only when it answers every question.
+- **Dictated prompts.** While the session is idle, it takes the prompts queued for it in the hub and submits them in order, as if you had typed them. During a turn they wait in the hub.
+
+`/mastermind` says whether the hub is up.
 
 ## The hub
 
