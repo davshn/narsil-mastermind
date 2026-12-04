@@ -11,9 +11,14 @@ type Limit = { kind: string; percentUsed: number; resetsAt?: string }
 const orquestar = (args: string) => ({ command: 'orquestar', args }) as never
 const TOOL = (name: string) => `mcp__narsil-mastermind__${name}`
 
-function engine(on: On, options: { limits?: Limit[] } = {}) {
+type Ran = { exitCode: number; stdout: string }
+
+function engine(on: On, options: { limits?: Limit[]; repo?: boolean; runs?: Record<string, Ran> } = {}) {
   const files = new Map<string, string>()
   const tools: string[] = []
+  // Every report the session sent the hub, and every command it ran in its repository.
+  const reports: Array<Record<string, unknown>> = []
+  const commands: string[] = []
 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
@@ -24,6 +29,7 @@ function engine(on: On, options: { limits?: Limit[] } = {}) {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
     if (path === '/window') return { value: { status: 200, ok: true, headers: {}, text: '{"open":true}' } }
+    if (e.init?.method === 'POST' && path === '/sessions' && typeof e.init.body === 'string') reports.push(JSON.parse(e.init.body))
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
   const find = (path: string) => {
@@ -43,12 +49,21 @@ function engine(on: On, options: { limits?: Limit[] } = {}) {
   })
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('turn.start', (_, e) => ({ turnId: e.turnId }) as never)
-  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('turn.complete', () => ({ text: '' }) as never)
+  on('session.repo', () => ({ value: options.repo ? { root: '/work', remote: 'https://github.com/o/r.git', internal: false, name: null } : null }))
+  on('process.run', (_, e) => {
+    const line = e.argv.join(' ')
+    if (e.argv[0] === 'gh' || e.argv[0] === 'git') commands.push(line)
+    const ran = options.runs?.[line] ?? { exitCode: 1, stdout: '' }
+    return { value: { ...ran, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
   on('session.usage', () => ({ value: { startedAt: 0, context: { percent: 10 }, rateLimits: options.limits ?? [] } }) as never)
   // The engine's own sections, beneath the mod's.
   on('prompt.compose', () => ({ sections: [{ id: 'engine:base', text: 'You are Claude Code.', scope: 'shared' as const }] }))
-  return { tools }
+  return { tools, reports, commands, last: () => reports[reports.length - 1] ?? {} }
 }
+
+const complete = (answer: string) => ({ reason: 'answer', durationMs: 10, isAborted: false, answer, turnId: 't' }) as never
 
 const start = async ($: Parameters<TestBody>[0], on: On) => {
   const clock = mock.clock(on, { now: 1_000_000 })
@@ -214,4 +229,76 @@ test("the facilitator's section still reaches the system prompt beside the orche
 
   expect(ids).toEqual(['engine:base', 'narsil-mastermind:orchestrator', 'narsil-mastermind:facilitator'])
   expect((await section($, 'facilitator'))?.text).toContain('NARSIL MASTERMIND: PROJECT FACILITATOR MODE')
+})
+
+// What each session reports for Warnings.
+
+test('a plain session reports what it always did, and nothing for Warnings', async ($, on) => {
+  const mod = engine(on)
+  const clock = await start($, on)
+  await clock.advance(5000)
+
+  expect(Object.keys(mod.last()).sort()).toEqual(['cwd', 'sessionId', 'status', 'title'])
+  // Not a repository: neither gh nor git runs.
+  expect(mod.commands).toEqual([])
+})
+
+test("a report's status reaches the hub until the next message moves the session on", async ($, on) => {
+  const mod = engine(on)
+  await start($, on)
+
+  await $.turn.start({ text: 'Go', turnId: 't' } as never)
+  await $.turn.complete(complete('STATUS: needs-decision\nDECISION: Postgres or SQLite?\nSUMMARY: ...'))
+  expect(mod.last().report).toBe('needs-decision')
+
+  await $.turn.start({ text: 'SQLite', turnId: 't2' } as never)
+  expect(mod.last().report).toBe(undefined)
+
+  await $.turn.complete(complete('Done, no report this time.'))
+  expect(mod.last().report).toBe(undefined)
+  await $.turn.complete(complete(`${'x'.repeat(450)}\nSTATUS: blocked`))
+  // Past the first ~400 characters the orchestrator reads, it is no report.
+  expect(mod.last().report).toBe(undefined)
+})
+
+test('the orchestrator says so, and every session reports the plan limits', async ($, on) => {
+  const mod = engine(on, { limits: [{ kind: 'five_hour', percentUsed: 81, resetsAt: '2026-12-04T15:00:00Z' }] })
+  const clock = await start($, on)
+  await clock.advance(5000)
+  expect(mod.last().role).toBe(undefined)
+  expect(mod.last().limits).toEqual([{ kind: 'five_hour', percentUsed: 81, resetsAt: '2026-12-04T15:00:00Z' }])
+
+  await $.command.run(orquestar(''))
+  await clock.advance(5000)
+
+  expect(mod.last().role).toBe('orchestrator')
+})
+
+test("a repository's pull request checks and branch behind reach the hub, read at most every two minutes", async ($, on) => {
+  const SHA = 'b'.repeat(40)
+  const mod = engine(on, {
+    repo: true,
+    runs: {
+      'gh pr view --json number,state,statusCheckRollup': {
+        exitCode: 0,
+        stdout: JSON.stringify({ number: 9, state: 'OPEN', statusCheckRollup: [{ name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] }),
+      },
+      'git rev-parse --abbrev-ref HEAD': { exitCode: 0, stdout: 'feat/y' },
+      'git ls-remote --symref origin HEAD': { exitCode: 0, stdout: `ref: refs/heads/main\tHEAD\n${SHA}\tHEAD` },
+      [`git rev-list --count HEAD..${SHA}`]: { exitCode: 0, stdout: '2' },
+    },
+  })
+  const clock = await start($, on)
+  await clock.advance(5000)
+  await clock.advance(5000)
+
+  expect(mod.last().ci).toEqual({ pr: 9, failing: ['test'], pending: 0 })
+  expect(mod.last().branch).toEqual({ name: 'feat/y', base: 'main', behind: 2 })
+  const reads = () => mod.commands.filter(line => line.startsWith('gh ')).length
+  expect(reads()).toBe(1)
+
+  await clock.advance(60_000)
+  expect(reads()).toBe(1)
+  await clock.advance(65_000)
+  expect(reads()).toBe(2)
 })

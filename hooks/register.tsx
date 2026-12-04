@@ -1,5 +1,7 @@
 import type { EngineInterface, Register } from 'claude-code'
-import { bossSections, noteBrief, registerBoss, startBoss } from './boss/register'
+import { bossSections, isOrchestrator, noteBrief, planLimits, registerBoss, reportStatus, startBoss } from './boss/register'
+import { readBranch, readCi } from './boss/repo'
+import type { Branch, Ci } from './boss/repo'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
@@ -27,6 +29,8 @@ const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
 // How long a permission or a question waits for your voice before the native prompt.
 const VOICE_WAIT_MS = 30_000
+// The repository (pull request checks, branch behind) is read at most this often: gh and ls-remote ask GitHub.
+const REPO_EVERY_MS = 120_000
 
 // This session as the hub knows it, set at session.start. The module's own
 // variables start over on a hot reload, and session.start runs again then.
@@ -39,16 +43,55 @@ let isTurnRunning = false
 let openAsks = 0
 // True while dictated prompts taken from the hub are being submitted.
 let isSubmitting = false
+// What Warnings reads: the last turn's report status (the report format's STATUS),
+// and the repository as last read.
+let lastReport: string | undefined
+let ci: Ci | undefined
+let branch: Branch | undefined
+let repoReadAt = -Infinity
+let isReadingRepo = false
 
 function status(): Status {
   if (openAsks > 0) return 'waiting'
   return isTurnRunning ? 'working' : outcome
 }
 
+// The repository's pull request and branch, read off the beat at most every REPO_EVERY_MS.
+async function readRepo($: EngineInterface): Promise<void> {
+  if (isReadingRepo) return
+  isReadingRepo = true
+  try {
+    const now = await $.clock.now()
+    if (now - repoReadAt < REPO_EVERY_MS) return
+    repoReadAt = now
+    if (!(await $.session.repo())) {
+      ci = branch = undefined
+      return
+    }
+    const run = (argv: readonly string[]) => $.process.run(argv, { cwd, timeoutMs: 20_000 })
+    ci = await readCi(run).catch(() => undefined)
+    branch = await readBranch(run).catch(() => undefined)
+  } finally {
+    isReadingRepo = false
+  }
+}
+
+// The parts of a report Warnings reads, each left out when unknown.
+async function warningsFields($: EngineInterface): Promise<Record<string, unknown>> {
+  const limits = await planLimits($).catch(() => [])
+  return {
+    ...((await isOrchestrator($).catch(() => false)) ? { role: 'orchestrator' } : {}),
+    ...(limits.length > 0 ? { limits } : {}),
+    ...(lastReport ? { report: lastReport } : {}),
+    ...(ci ? { ci } : {}),
+    ...(branch ? { branch } : {}),
+  }
+}
+
 async function report($: EngineInterface): Promise<void> {
   if (!sessionId) return
   const title = cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
-  const body = { sessionId, cwd, title, status: status() }
+  const body = { sessionId, cwd, title, status: status(), ...(await warningsFields($)) }
   const sent = await hubFetch($, '/sessions', { method: 'POST', body })
   if (sent.ok) return
   // The hub went away (idle, closed, a restart): start it and say it again.
@@ -142,6 +185,8 @@ async function submitDictated($: EngineInterface): Promise<void> {
 async function beat($: EngineInterface): Promise<void> {
   await report($).catch(() => undefined)
   await submitDictated($).catch(() => undefined)
+  // Off the beat's own work: what it reads goes with the next report.
+  void readRepo($).catch(() => undefined)
 }
 
 // The chat the window shows: what you said and what Claude answered, in this
@@ -168,6 +213,9 @@ export const register: Register = on => {
     isTurnRunning = false
     openAsks = 0
     isSubmitting = false
+    lastReport = ci = branch = undefined
+    repoReadAt = -Infinity
+    isReadingRepo = false
     // Off the start, so a hub that has to be started does not hold the session up.
     // The map starts over once the hub knows the session (before, its events would be refused).
     $.clock.after(0, async () => {
@@ -188,6 +236,8 @@ export const register: Register = on => {
     // A subagent's turn and a task's notification are no message of yours.
     if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) {
       chat($, 'you', e.text)
+      // Whatever the last report waited on, this message moves the session on.
+      lastReport = undefined
       // A brief makes this a project session, with the working agreement in its system prompt.
       await noteBrief($, e.text).catch(() => undefined)
     }
@@ -202,6 +252,7 @@ export const register: Register = on => {
     isTurnRunning = false
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     if (!e.isAborted) chat($, 'claude', e.answer)
+    lastReport = e.isAborted ? undefined : reportStatus(e.answer)
     void report($).catch(() => undefined)
     return next(e)
   })

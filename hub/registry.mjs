@@ -39,6 +39,42 @@ const EVENT_FIELDS = {
   step: value => (Number.isInteger(value) ? between(0, 1_000_000)(value) : undefined),
   context: between(0, 100),
 }
+// What a session reports for Warnings, each field checked on its own and dropped
+// when malformed: whether it is the orchestrator, the plan's limits, its last
+// report's status, its pull request's checks, and how far its branch is behind.
+const REPORTS = ['plan', 'working', 'needs-decision', 'blocked', 'done']
+const FAILING_KEPT = 10
+const count = max => value => (Number.isInteger(value) ? between(0, max)(value) : undefined)
+const limitOf = value => {
+  if (!value || typeof value !== 'object') return undefined
+  const kind = matching(/^[a-z_]{1,40}$/)(value.kind)
+  const percentUsed = between(0, 1000)(value.percentUsed)
+  if (kind === undefined || percentUsed === undefined) return undefined
+  const resetsAt = matching(/^[0-9T:.+Z-]{1,40}$/)(value.resetsAt)
+  return { kind, percentUsed, ...(resetsAt === undefined ? {} : { resetsAt }) }
+}
+const SESSION_FIELDS = {
+  role: oneOf(['orchestrator']),
+  limits: value => {
+    const kept = Array.isArray(value) ? value.slice(0, 5).map(limitOf).filter(Boolean) : []
+    return kept.length > 0 ? kept : undefined
+  },
+  report: oneOf(REPORTS),
+  ci: value => {
+    if (!value || typeof value !== 'object') return undefined
+    const pr = Number.isInteger(value.pr) ? between(1, 1e9)(value.pr) : undefined
+    const pending = count(1000)(value.pending)
+    if (pr === undefined || pending === undefined || !Array.isArray(value.failing)) return undefined
+    return { pr, failing: value.failing.filter(name => typeof name === 'string').slice(0, FAILING_KEPT).map(name => name.slice(0, 200)), pending }
+  },
+  branch: value => {
+    if (!value || typeof value !== 'object') return undefined
+    const name = text(value.name, 200)
+    const base = text(value.base, 200)
+    const behind = value.behind === null ? null : count(1_000_000)(value.behind)
+    return name && base && behind !== undefined ? { name, base, behind } : undefined
+  },
+}
 // A session's chat: what you said and what Claude answered, the newest kept.
 const CHAT_LIMIT = 50
 const CHAT_TEXT_LIMIT = 100_000
@@ -67,13 +103,18 @@ export function createRegistry(now = () => Date.now()) {
     if (!data || typeof data !== 'object') throw new Refusal(400, 'bad session')
     if (!SESSION_ID.test(data.sessionId ?? '')) throw new Refusal(400, 'bad session id')
     if (!STATUSES.has(data.status)) throw new Refusal(400, 'bad status')
-    sessions.set(data.sessionId, {
+    const session = {
       sessionId: data.sessionId,
       cwd: text(data.cwd, 500) ?? '',
       title: text(data.title, 200) ?? '',
       status: data.status,
       at: now(),
-    })
+    }
+    for (const [key, check] of Object.entries(SESSION_FIELDS)) {
+      const value = check(data[key])
+      if (value !== undefined) session[key] = value
+    }
+    sessions.set(data.sessionId, session)
   }
 
   function listSessions() {

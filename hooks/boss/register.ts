@@ -68,6 +68,13 @@ export async function planLimits($: EngineInterface): Promise<Limit[]> {
   return usage.rateLimits.map(limit => ({ kind: limit.kind, percentUsed: limit.percentUsed, ...(limit.resetsAt ? { resetsAt: limit.resetsAt } : {}) }))
 }
 
+const REPORT_STATUS = /^\s*STATUS:\s*(plan|working|needs-decision|blocked|done)\b/m
+
+/** The status a report starts with (the report format's first line), in the first ~400 characters the orchestrator reads. */
+export function reportStatus(answer: string): string | undefined {
+  return REPORT_STATUS.exec(answer.slice(0, 400))?.[1]
+}
+
 export async function isOrchestrator($: EngineInterface): Promise<boolean> {
   return (await read($, session)).isOrchestrator
 }

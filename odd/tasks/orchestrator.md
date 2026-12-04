@@ -23,7 +23,7 @@ Assumptions:
 | ID | Specs | Route | Status | Commit |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S3, S5 | inline | done (RED 10 fail, GREEN 68 pass, tsc clean, validate passed) | see L4 |
-| T2 | S1, S4 | inline | pending | |
+| T2 | S1, S4 | inline | done (RED hub 4 fail, mod 3 fail; GREEN hub 38, mod 79; tsc clean) | see L5 |
 | T3 | S1, S4 | inline | pending | |
 | T4 | S1 | inline | pending | |
 
@@ -46,3 +46,10 @@ Route evidence: T2's fields feed T3, and T1 and T2 both change `hooks/register.t
   - The engine answers `$.tool.register` with `{ tool }` only, so `plan_usage` stays listed after the mode closes and refuses there, as the facilitator's tools do.
   - RED: 10 fail against the base code (9 new tests and the facilitator test that now also lists `orchestrator_mode`); GREEN: 68 pass.
   - Risk: none (new command, tools and sections; the shared `prompt.compose` change is pinned by a test).
+  - Native assessment (e91db3e against a4af8a8): medium, `under_budget`; no review, the boundary stays at a4af8a8.
+- **L5** T2:
+  - Each session's report adds, when known: `role: 'orchestrator'`; `limits` (the plan's `rateLimits`, account-wide, so any session's reading serves); `report`, the status a turn's answer starts with in its first 400 characters (`STATUS: …`), cleared by the next message; `ci` (`{ pr, failing, pending }` of the branch's open pull request, from `gh pr view`); `branch` (`{ name, base, behind }`, from `git rev-parse`, `git ls-remote --symref origin HEAD` and `git rev-list --count`; `behind: null` when the default branch is at a commit never fetched here). The repository is read only in a repository, off the beat, at most every two minutes, and never fetched or changed.
+  - The hub keeps each field only in its shape (`hub/registry.mjs`, `SESSION_FIELDS`): a malformed one is dropped and the session kept, at most five limits and ten failing check names.
+  - `$.clock.now()` resolves a promise: the first version subtracted it unawaited, so the two-minute limit never held; the test caught it.
+  - RED: hub 4 fail, mod 3 fail (the parsers in `hooks/boss/repo.ts` were written with their tests); a plain session's report is pinned to its four earlier fields.
+  - Risk: none (optional fields the hub checks; the commands are read-only and run in the session's own folder, which Claude Code already runs git in).
