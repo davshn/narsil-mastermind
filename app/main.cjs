@@ -16,7 +16,7 @@ const { createBridge } = require('./bridge.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
-const { endpointFrom, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
+const { endpointFrom, languageCodesFor, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
 const { createListener } = require('./voice/listener.cjs')
 const { createSayer, readFishKey, readFishVoice, speechEndpointFrom, synthesize } = require('./voice/speech.cjs')
 
@@ -70,7 +70,7 @@ function startVoice(window) {
     ear,
     publish,
     readKey: () => readGeminiKey({ stateDir: defaultStateDir() }),
-    openDictation: options => openDictation({ ...options, endpoint }),
+    openDictation: options => openDictation({ ...options, endpoint, languageCodes: languageCodesFor(options.language, process.env) }),
   })
   voice.start()
   window.on('closed', () => {

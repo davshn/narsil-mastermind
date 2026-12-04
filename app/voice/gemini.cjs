@@ -32,6 +32,21 @@ function readGeminiKey({ env = process.env, stateDir }) {
   return undefined
 }
 
+// A language code as Gemini takes it (BCP-47: es-419, en-US, cmn-Hans-CN).
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/
+
+// The language Gemini transcribes a dictation in: MASTERMIND_DICTATION_LANG ('auto' to let Gemini guess), else the
+// ear's language (MASTERMIND_VOICE_LANG or Windows'). Spanish is Latin American Spanish (es-419), but for es-US:
+// Gemini lists no other Spanish. Left to guess, Gemini took short Spanish phrases for Hindi or Korean.
+function languageCodesFor(language, env = process.env) {
+  const asked = env.MASTERMIND_DICTATION_LANG?.trim()
+  if (asked === 'auto') return []
+  if (asked && LANGUAGE.test(asked)) return [asked]
+  if (typeof language !== 'string' || !LANGUAGE.test(language)) return []
+  if (language.startsWith('es-') && language !== 'es-US') return ['es-419']
+  return [language]
+}
+
 // MASTERMIND_GEMINI_ENDPOINT points dictations at a stand-in on this computer
 // (an end-to-end check); anything else is ignored, so the key goes to Google only.
 const LOCAL_ENDPOINT = /^ws:\/\/(127\.0\.0\.1|localhost):\d{1,5}(\/[^?#\s]*)?$/
@@ -72,6 +87,8 @@ function openDictation({
   WebSocket = globalThis.WebSocket,
   onText = () => {},
   onDrop = () => {},
+  // The languages to transcribe in (languageCodesFor); none lets Gemini guess.
+  languageCodes = [],
   setupMs = 10_000,
   settleMs = 4_000,
 }) {
@@ -143,7 +160,7 @@ function openDictation({
         setup: {
           model: `models/${model}`,
           generationConfig: { responseModalities: ['TEXT'] },
-          inputAudioTranscription: {},
+          inputAudioTranscription: languageCodes.length > 0 ? { languageCodes } : {},
           realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
         },
       })
@@ -194,4 +211,4 @@ function openDictation({
   })
 }
 
-module.exports = { openDictation, readGeminiKey, endpointFrom, DictationError, ENDPOINT, MODEL }
+module.exports = { openDictation, readGeminiKey, endpointFrom, languageCodesFor, DictationError, ENDPOINT, MODEL }
