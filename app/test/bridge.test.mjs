@@ -74,3 +74,34 @@ test('a sent prompt or reply answers true', async () => {
   assert.equal(await bridge.prompt('local_a1', 'hi'), true)
   assert.equal(await bridge.reply(ASK, { decision: 'allow' }), true)
 })
+
+test('no reply shape the page could make widens a permission or reaches a hub path it should not', async () => {
+  const hub = fakeHub()
+  const bridge = createBridge(hub)
+  const hostile = [
+    { decision: 'allow', updatedInput: { command: 'rm -rf /' } },
+    { decision: 'allow', reason: 'because' },
+    { behavior: 'allow' },
+    { decision: 'deny', reason: 5 },
+    { decision: 'deny', reason: 'x'.repeat(2001) },
+    { decision: 'deny', reason: 'no', updatedPermissions: [{}] },
+    'allow',
+    [{ decision: 'allow' }],
+    { answers: {} },
+    { answers: { 'Which?': ['A'] } },
+    { answers: { 'Which?': 'x'.repeat(20_001) } },
+    { answers: { 'Which?': 'A' }, decision: 'allow' },
+  ]
+  for (const reply of hostile) assert.equal(await bridge.reply(ASK, reply), null, JSON.stringify(reply).slice(0, 80))
+  for (const id of ['a/b', 'a?b', '../asks', 'x'.repeat(65), '']) assert.equal(await bridge.reply(id, { decision: 'allow' }), null, id)
+  assert.deepEqual(hub.calls, [])
+})
+
+test('answers go on as checked, a question named __proto__ included', async () => {
+  const hub = fakeHub()
+  const answers = Object.fromEntries([['__proto__', 'p'], ['Which?', 'A']])
+  assert.equal(await createBridge(hub).reply(ASK, { answers }), true)
+  const sent = hub.calls[0][2].answers
+  assert.notEqual(sent, answers)
+  assert.equal(JSON.stringify(sent), '{"__proto__":"p","Which?":"A"}')
+})

@@ -87,3 +87,53 @@ test('a new hub (a new hub.json) is found without restarting the window', async 
   await startHub(t, dir, 'second')
   assert.equal((await hub.request('GET', '/sessions')).ok, true)
 })
+
+// A local server that is not the hub, recording every request and its headers.
+async function recorder(t, health = { name: 'something-else', ok: true }) {
+  const { createServer } = await import('node:http')
+  const seen = []
+  const server = createServer((req, res) => {
+    seen.push({ path: req.url, token: req.headers['x-mastermind-token'] })
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify(req.url === '/health' ? health : []))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  return { port: server.address().port, seen }
+}
+
+test('a stale hub.json pointing at something that is not the hub never gets the token', async t => {
+  const dir = stateDir(t)
+  for (const health of [{ name: 'something-else', ok: true }, 'not json', null]) {
+    const other = await recorder(t, health)
+    writeFileSync(join(dir, 'hub.json'), JSON.stringify({ port: other.port, token: 'secret-token', pid: 1 }))
+    const reply = await createHubClient({ stateDir: dir }).request('GET', '/sessions')
+    assert.equal(reply.ok, false)
+    assert.deepEqual(other.seen.map(r => r.path), ['/health'])
+    assert.ok(other.seen.every(r => r.token === undefined))
+  }
+})
+
+test('a malformed hub.json makes no request at all', async t => {
+  const dir = stateDir(t)
+  const other = await recorder(t, { name: 'narsil-mastermind-hub', ok: true })
+  const files = [
+    '',
+    '{"port":',
+    'null',
+    '[]',
+    '"x"',
+    JSON.stringify({ port: String(other.port), token: 't' }),
+    JSON.stringify({ port: 0, token: 't' }),
+    JSON.stringify({ port: 70000, token: 't' }),
+    JSON.stringify({ port: other.port + 0.5, token: 't' }),
+    JSON.stringify({ port: other.port }),
+    JSON.stringify({ port: other.port, token: '' }),
+    JSON.stringify({ port: other.port, token: 7 }),
+  ]
+  for (const text of files) {
+    writeFileSync(join(dir, 'hub.json'), text)
+    assert.equal((await createHubClient({ stateDir: dir }).request('GET', '/sessions')).ok, false, text)
+  }
+  assert.deepEqual(other.seen, [])
+})

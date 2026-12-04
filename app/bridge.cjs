@@ -24,7 +24,8 @@ function checkedReply(reply) {
   }
   if (keys === 'answers' && isPlainObject(reply.answers)) {
     const entries = Object.entries(reply.answers)
-    if (entries.length > 0 && entries.every(([q, a]) => q.length <= 2000 && typeof a === 'string' && a.length <= PROMPT_MAX)) return { answers: reply.answers }
+    // The checked entries go on, not the page's object: what was checked is what is sent.
+    if (entries.length > 0 && entries.every(([q, a]) => q.length <= 2000 && typeof a === 'string' && a.length <= PROMPT_MAX)) return { answers: Object.fromEntries(entries) }
   }
   return undefined
 }

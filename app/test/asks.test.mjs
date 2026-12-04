@@ -46,3 +46,11 @@ test('the card counts down the time the session waits before its native prompt',
   assert.equal(secondsLeft({ openedAt: 1000 }, 60_000), 0)
   assert.equal(secondsLeft({}, 5), 0)
 })
+
+test('a question whose text is __proto__ keeps its answer as its own key', () => {
+  const odd = { question: '__proto__', header: '', multiSelect: false, options: [{ label: 'p', description: '' }] }
+  const answers = answersFrom([odd, color], { __proto__: null, ['__proto__']: { chosen: ['p'], other: '' }, '¿Qué color?': { chosen: ['Rojo'], other: '' } })
+  assert.deepEqual(Object.keys(answers).sort(), ['__proto__', '¿Qué color?'])
+  assert.equal(Object.getOwnPropertyDescriptor(answers, '__proto__').value, 'p')
+  assert.equal(JSON.stringify(answers), '{"__proto__":"p","¿Qué color?":"Rojo"}')
+})

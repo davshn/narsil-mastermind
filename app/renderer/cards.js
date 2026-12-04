@@ -71,7 +71,8 @@ export function createCards(container, { reply, nameOf }) {
     const { header, left } = head(ask, 'Pregunta')
     node.append(header)
     const questions = questionsOf(ask)
-    const picks = {}
+    // Keyed by question text, so no prototype a text like `__proto__` could reach.
+    const picks = Object.create(null)
     const inputs = []
     const answer = button('Responder', 'primary', () => {
       const answers = answersFrom(questions, picks)

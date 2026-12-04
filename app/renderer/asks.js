@@ -30,16 +30,17 @@ export function questionsOf(ask) {
  * choice of a single question and joins the choices of a multiple one.
  */
 export function answersFrom(questions, picks) {
-  const answers = {}
+  // Entries, not assignments: a question whose text is `__proto__` keeps its answer as its own key.
+  const answers = []
   for (const q of questions) {
     const pick = picks[q.question]
     const other = pick?.other?.trim() ?? ''
     const chosen = pick?.chosen ?? []
     const parts = q.multiSelect ? [...chosen, ...(other ? [other] : [])] : other ? [other] : chosen.slice(0, 1)
     if (parts.length === 0) return undefined
-    answers[q.question] = parts.join(', ')
+    answers.push([q.question, parts.join(', ')])
   }
-  return answers
+  return Object.fromEntries(answers)
 }
 
 /** Whole seconds until the session gives up on the window and asks natively. */
