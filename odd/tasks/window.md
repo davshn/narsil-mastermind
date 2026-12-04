@@ -1,0 +1,50 @@
+# window
+
+Objective: step 4 of the plan, the Electron window with the concept's layout, its mind map fed live through the hub, and permissions and questions answered with a click. Branch: `feat/window`. Delivery: `ask-on-risk`. Runners: `claude plugin test .` (mod), `node --test --test-timeout=8000 hub/*.test.mjs app/test/*.test.mjs` (hub and window), tsc on the mod, an Electron screenshot (`MASTERMIND_SCREENSHOT`) for the layout.
+
+## Specs
+
+- **S1** Plan step 4, verbatim: "Ventana Electron con el diseño del concepto: mapa mental portado de narsil-check al centro; paneles Brief, Files, Ideas, Plan, Next steps, Warnings y Concepto/diagrama alrededor; chat abajo."
+- **S2** The idea behind it (`dzdprx`), verbatim: "Ventana del concepto: al centro el mapa mental de narsil-check con toda su funcionalidad; alrededor Brief, Files, Ideas, Plan, Next steps y Warnings; un cuadro de imagen conceptual o diagrama de flujo según el tipo de proyecto; y el chat con su cuadro de texto como en la app." The layout follows `docs/project/concept.jpg`.
+- **S3** Permissions and questions, the person's choice, verbatim: "Mostrarlos con botones (Recomendado)", that option being: "La ventana muestra cada permiso (con lo que aprueba, completo) y cada pregunta con sus opciones, y respondes con un clic ahí; si no respondes en 30 s sale el aviso nativo. La voz del paso 7 se suma a esos mismos botones."
+- **S4** The map keeps narsil-check's full behavior (stations, pulses, faults, subagents, background tasks, model and step, context ring, Narsil at the core), with the classification run inside the mod: the hub receives the station and the safe label only, never a command, a file's contents, a pattern, a query or a full URL (as in step 3's S4).
+- **S5** The window reads the hub's token from a state file the hub writes for its user; the page itself never holds the token (sandbox, context isolation, a preload with a narrow API).
+- **S6** The chat shows the chosen session's prompts and Claude's answers; its box queues a prompt for that session through the hub; the microphone button is there and inert until step 7.
+
+Assumptions: the panels Brief, Files, Ideas, Plan, Next steps, Warnings and Concept are laid out with empty states and filled in step 5 (porting narsil-idea); the window follows the session that most needs you (waiting, then working, then the latest), and a selector picks another; dark theme only, as in the concept; Spanish copy. narsil-check is GPL-3.0-or-later by the same author (Davshn), who ports it here under MIT; its map comes from lot-map (MIT, Aleksei Volodin), whose notice travels with it.
+
+## Tasks
+
+| ID | Specs | Route | Status | Commit |
+| --- | --- | --- | --- | --- |
+| T1 | S4, S5, S6 | inline | done (RED 5 fail, GREEN 34 pass); verifier pending with T6 | see L5 |
+| T2 | S4, S6 | inline | pending | |
+| T3 | S3, S5 | inline | pending | |
+| T4 | S1, S2, S4 | inline | pending | |
+| T5 | S1, S2, S6 | inline | pending | |
+| T6 | S3 | inline | pending | |
+| T7 | S1 | inline | pending | |
+
+- T1 hub: map fields on events; a chat log per session; the state file `hub.json` with port and token.
+- T2 mod: classification ported from narsil-check; start and end events for tool calls, turns, steps, hook checks and skills; chat entries.
+- T3 window main and preload: hub client, beat, narrow IPC, screenshot mode.
+- T4 the map in the page: board reducer, drawing and Narsil's pictures.
+- T5 the layout: panels, chat, session selector.
+- T6 permission and question cards with buttons.
+- T7 README, licenses, credits.
+
+Route evidence: the units depend on each other in order (hub contract, then the mod and the window), so no parallel writers; inline. Forecast well over 400 authored lines (the drawing and classification ports alone are about 1100), so `ask-on-risk` applies at publish. T1 (the token file) and T6 (answering permissions) name high-risk item 2: their own commits and one independent verifier.
+
+## Log
+
+- **L1** (2026-12-04) "Paso 4"
+- **L2** (2026-12-04) Electron download, asked and answered: "Sí, descárgalo". Electron 45.6.1 installed in `app/node_modules` (the binary through `node node_modules/electron/install.js`, since npm left it out).
+- **L3** (2026-12-04) Permissions in the window, asked and answered: "Mostrarlos con botones (Recomendado)".
+- **L4** Map of narsil-check's map: `classify.ts` (tool and shell classification, needs the command text: it must run in the mod), `board.ts` (state, caps 80 and 16, expiry 1 h, 400 ms redraw), `hooks.ts` (events), `draw.ts` (a plain SVG string with SMIL, dark palette, no UI API), `narsil-art.ts` and `narsil-anim.ts` (PNG and animated WebP data URIs). Pure tests in `tests/map.test.tsx` port to `node:test`.
+- **L5** T1:
+  - Events keep only the board's fields, each checked and dropped when malformed: `tool`, `id`, `station` (one of the 10), `label`, `from`, `status`, `agentId`, `task`, `mark`, `uncounted`, `model`, `step`, `context`.
+  - `POST/GET /sessions/<id>/chat` keeps `{ from: 'you' | 'claude', text, at }`, the newest 50, at most 100,000 characters each.
+  - Once listening with a token, the hub writes `hub.json` (`{ port, token, pid }`, written to a temporary file then renamed) to `MASTERMIND_STATE_DIR`, by default `%LOCALAPPDATA%\narsil-mastermind`. It removes the file at exit only while the pid in it is its own. A hub that is killed leaves a stale file, which the window must check against `/health` and the token.
+  - The tests now give each hub a temporary state folder.
+  - Risk: item 2 (the token on disk, in the user's own folder).
+- Next: T2.

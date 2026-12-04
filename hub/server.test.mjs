@@ -1,6 +1,9 @@
 import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { request } from 'node:http'
 import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -8,10 +11,17 @@ import assert from 'node:assert/strict'
 const serverPath = fileURLToPath(new URL('./server.mjs', import.meta.url))
 const TOKEN = 'test-token'
 
+// A state folder of the test's own, so no test writes the real hub.json.
+function stateDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'mastermind-hub-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
 // Starts a hub and resolves once it says which port it listens on.
 function startHub(t, env = {}) {
   const child = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, MASTERMIND_PORT: '0', MASTERMIND_TOKEN: TOKEN, ...env },
+    env: { ...process.env, MASTERMIND_PORT: '0', MASTERMIND_TOKEN: TOKEN, MASTERMIND_STATE_DIR: stateDir(t), ...env },
   })
   t.after(() => child.kill())
   return new Promise((resolve, reject) => {
@@ -322,7 +332,105 @@ test('POST /quit stops the hub', async t => {
 
 test('a second hub on a busy port leaves quietly', async t => {
   const { port } = await startHub(t)
-  const second = spawn(process.execPath, [serverPath], { env: { ...process.env, MASTERMIND_PORT: String(port), MASTERMIND_TOKEN: TOKEN } })
+  const second = spawn(process.execPath, [serverPath], { env: { ...process.env, MASTERMIND_PORT: String(port), MASTERMIND_TOKEN: TOKEN, MASTERMIND_STATE_DIR: stateDir(t) } })
   t.after(() => second.kill())
   assert.equal(await exited(second), 0)
+})
+
+const session = (port, sessionId = 'local_a1') => call(port, 'POST', '/sessions', { body: { sessionId, cwd: 'E:/x', status: 'working' } })
+
+test('a map event keeps the board fields it carries, each checked, and drops the rest', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  const body = {
+    kind: 'begin',
+    tool: 'Bash',
+    id: 'toolu_01AbC-9',
+    station: 'shell',
+    label: 'Run the tests',
+    from: 'agents',
+    status: 'run',
+    agentId: 'a3765dafb99c09c43',
+    task: 'bqooi6xnw',
+    mark: 'switch',
+    uncounted: true,
+    model: 'claude-opus-5-5',
+    step: 3,
+    context: 41.5,
+    command: 'echo TOKEN=abc',
+  }
+  await call(port, 'POST', '/sessions/local_a1/events', { body })
+  const [event] = (await call(port, 'GET', '/events?since=0')).json
+  const { seq, at, ...kept } = event
+  assert.equal(typeof seq, 'number')
+  assert.equal(typeof at, 'number')
+  const { command, ...expected } = body
+  assert.deepEqual(kept, { sessionId: 'local_a1', ...expected })
+})
+
+test('a map field of the wrong shape is dropped, the event kept', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  const body = {
+    kind: 'begin',
+    id: 'has space',
+    station: 'kitchen',
+    from: 'nowhere',
+    status: 'maybe',
+    agentId: '../x',
+    task: 'a/b',
+    mark: 'big',
+    uncounted: 'yes',
+    model: 42,
+    step: -1,
+    context: 140,
+  }
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/events', { body })).status, 200)
+  const [event] = (await call(port, 'GET', '/events?since=0')).json
+  assert.deepEqual(Object.keys(event).sort(), ['at', 'kind', 'seq', 'sessionId'])
+})
+
+test('the chat keeps a session\'s prompts and answers, oldest first, the newest 50', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  for (let i = 1; i <= 52; i++) {
+    const from = i % 2 ? 'you' : 'claude'
+    assert.equal((await call(port, 'POST', '/sessions/local_a1/chat', { body: { from, text: `message ${i}` } })).status, 204)
+  }
+  const chat = (await call(port, 'GET', '/sessions/local_a1/chat')).json
+  assert.equal(chat.length, 50)
+  assert.deepEqual(chat[0], { from: 'you', text: 'message 3', at: chat[0].at })
+  assert.equal(chat.at(-1).text, 'message 52')
+  assert.equal(chat.at(-1).from, 'claude')
+})
+
+test('a chat entry needs text, a speaker and a session the hub knows', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'you', text: ' ' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'robot', text: 'hi' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/chat', { body: { from: 'you', text: 'hi' } })).status, 404)
+  assert.equal((await call(port, 'GET', '/sessions/%E0/chat')).status, 400)
+  assert.equal((await call(port, 'GET', '/sessions/local_zz/chat')).status, 404)
+})
+
+test('once listening, the hub writes its port and token to hub.json, and removes it when it quits', async t => {
+  const dir = stateDir(t)
+  const { port, child } = await startHub(t, { MASTERMIND_STATE_DIR: dir })
+  const file = join(dir, 'hub.json')
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { port, token: TOKEN, pid: child.pid })
+
+  const stopping = exited(child)
+  await call(port, 'POST', '/quit')
+  await stopping
+  assert.equal(existsSync(file), false)
+})
+
+test("a second hub on a busy port leaves the first one's hub.json alone", async t => {
+  const dir = stateDir(t)
+  const { port, child } = await startHub(t, { MASTERMIND_STATE_DIR: dir })
+  const second = spawn(process.execPath, [serverPath], { env: { ...process.env, MASTERMIND_PORT: String(port), MASTERMIND_TOKEN: 'other', MASTERMIND_STATE_DIR: dir } })
+  t.after(() => second.kill())
+  await exited(second)
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'hub.json'), 'utf8')), { port, token: TOKEN, pid: child.pid })
 })
