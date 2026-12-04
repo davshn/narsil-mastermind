@@ -1,0 +1,5 @@
+# Written by Claude Code when it loads the mod: the API types for the editor.
+.claude-plugin/types/
+node_modules/
+# Third-party style reference used during ideation; not ours to publish.
+references/

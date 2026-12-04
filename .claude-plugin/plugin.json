@@ -1,0 +1,6 @@
+{
+  "name": "narsil-mastermind",
+  "version": "0.1.0",
+  "description": "A voice assistant for Claude Code: orchestrates sessions, facilitates projects and approves by voice from one window",
+  "author": { "name": "Davshn" }
+}
