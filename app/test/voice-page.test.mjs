@@ -43,3 +43,13 @@ test('each failure reads plainly, and the server reason is shown as given', () =
   assert.equal(voiceNote({ type: 'error', reason: 'something new' }), 'La voz falló.')
   assert.equal(voiceNote({ type: 'done', text: 'x' }), undefined)
 })
+
+test('the speaker button and its note: muted or not, and why a reading failed', async () => {
+  const { speakerFor, speechNote } = await import('../renderer/voice.js')
+  assert.deepEqual(speakerFor({ isMuted: false, isSpeaking: false }), { pressed: false, speaking: false, title: 'Silenciar la voz de la ventana' })
+  assert.deepEqual(speakerFor({ isMuted: false, isSpeaking: true }), { pressed: false, speaking: true, title: 'Callar y silenciar la voz de la ventana' })
+  assert.deepEqual(speakerFor({ isMuted: true, isSpeaking: false }), { pressed: true, speaking: false, title: 'Activar la voz de la ventana' })
+  assert.equal(speechNote({ error: 'no-key' }), 'Falta la clave de Gemini: ponla en GEMINI_API_KEY o en gemini-key.txt, junto al hub.')
+  assert.equal(speechNote({ error: 'http', message: '429: quota' }), 'Gemini no pudo leerlo en voz alta: 429: quota')
+  assert.equal(speechNote({ error: 'timeout' }), 'Gemini no pudo leerlo en voz alta.')
+})
