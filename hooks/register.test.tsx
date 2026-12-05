@@ -18,8 +18,14 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   const calls: string[] = []
   const runs: { argv: readonly string[]; env: Record<string, string> }[] = []
   const store: Record<string, unknown> = options.token === undefined ? { hubToken: TOKEN } : options.token ? { hubToken: options.token } : {}
+  // The folder the session runs in now: where it started, until a test moves it.
+  const dir = { cwd: '' }
 
-  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.start', (_, e) => {
+    dir.cwd ||= e.cwd
+    return { cwd: e.cwd }
+  })
+  on('session.cwd', () => ({ value: dir.cwd }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_HOST_SESSION_ID' ? 'local_abc-123' : e.name === 'OS' ? 'Windows_NT' : undefined }))
   on('store.get', (_, e) => ({ value: store[e.key] }))
@@ -49,7 +55,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
     if (method === 'GET' && path === '/sessions/local_abc-123/prompts') return json(200, hub.prompts.splice(0))
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
-  return { hub, posts, runs, store, calls }
+  return { hub, posts, runs, store, calls, dir }
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: true })
@@ -124,6 +130,20 @@ test('the session beats every 5 seconds', async ($, on) => {
   await clock.advance(5000)
 
   expect(reports(mod.posts).length).toBe(before + 2)
+})
+
+test('a session the app moves to another folder reports the new one at the next beat', async ($, on) => {
+  // The desktop app starts a conversation in a spare session it warmed up, then moves it to the project.
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await $.session.start({ cwd: 'C:/Users/davsh/.claude/spares/spare-ljqDPd', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  const sessionPosts = () => mod.posts.filter(p => p.path === '/sessions')
+  expect(sessionPosts().at(-1)?.body).toMatchObject({ cwd: 'C:/Users/davsh/.claude/spares/spare-ljqDPd', title: 'spare-ljqDPd' })
+
+  mod.dir.cwd = 'E:/Proyectos/anduril-bot'
+  await clock.advance(5000)
+  expect(sessionPosts().at(-1)?.body).toMatchObject({ cwd: 'E:/Proyectos/anduril-bot', title: 'anduril-bot' })
 })
 
 test('a hub that went away is started again at the next beat', async ($, on) => {

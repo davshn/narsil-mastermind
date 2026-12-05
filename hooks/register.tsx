@@ -88,6 +88,13 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
   }
 }
 
+// The folder the session runs in now. The desktop app starts a conversation in a spare session it warmed up
+// (in ~/.claude/spares) and then moves it to the project, so the folder of session.start does not last.
+async function followCwd($: EngineInterface): Promise<void> {
+  const now = await $.session.cwd().catch(() => undefined)
+  if (typeof now === 'string' && now) cwd = now
+}
+
 async function report($: EngineInterface): Promise<void> {
   if (!sessionId) return
   const title = cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
@@ -183,6 +190,8 @@ async function submitDictated($: EngineInterface): Promise<void> {
 }
 
 async function beat($: EngineInterface): Promise<void> {
+  // Read here, not in report(): a turn's report goes out at once with the folder last read.
+  await followCwd($)
   await report($).catch(() => undefined)
   await submitDictated($).catch(() => undefined)
   // Off the beat's own work: what it reads goes with the next report.
