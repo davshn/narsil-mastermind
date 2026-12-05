@@ -223,6 +223,40 @@ test("a malformed Warnings field is dropped and the session kept", async t => {
   assert.deepEqual(session.limits, [{ kind: 'seven_day', percentUsed: 12 }])
 })
 
+test("a session report keeps the conversation's task list, with who runs each step, and Claude's warnings", async t => {
+  const { port } = await startHub(t)
+  const steps = [
+    { text: 'Update main', status: 'completed', runner: 'main' },
+    { text: 'Port the scanner', status: 'in_progress', runner: 'subagent', by: 'Port narsil-check audit' },
+    { text: 'Review', status: 'pending', runner: 'session', by: 'review-pr' },
+  ]
+  const notes = ['Falta probar en vivo', 'OSV.dev no respondió']
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', steps, notes } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.deepEqual(session.steps, steps)
+  assert.deepEqual(session.notes, notes)
+})
+
+test('a malformed step or warning is dropped; long ones are cut and the lists capped', async t => {
+  const { port } = await startHub(t)
+  const steps = [
+    { text: 'x'.repeat(300), status: 'pending', runner: 'main', by: 'y'.repeat(150) },
+    { text: 'Bad status', status: 'done', runner: 'main' },
+    { text: 'Bad runner', status: 'pending', runner: 'robot' },
+    { status: 'pending', runner: 'main' },
+    ...Array.from({ length: 14 }, (_, i) => ({ text: `step ${i}`, status: 'pending', runner: 'main' })),
+  ]
+  const notes = ['n'.repeat(400), 7, '', ...Array.from({ length: 12 }, (_, i) => `note ${i}`)]
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', steps, notes } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.equal(session.steps.length, 12)
+  assert.deepEqual(session.steps[0], { text: 'x'.repeat(200), status: 'pending', runner: 'main', by: 'y'.repeat(100) })
+  assert.equal(session.steps[1].text, 'step 0')
+  assert.equal(session.notes.length, 10)
+  assert.equal(session.notes[0], 'n'.repeat(300))
+  assert.equal(session.notes[1], 'note 0')
+})
+
 test('the checks keep at most ten failing names, each text', async t => {
   const { port } = await startHub(t)
   const failing = [...Array.from({ length: 12 }, (_, i) => `check ${i}`), 7]

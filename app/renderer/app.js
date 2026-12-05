@@ -297,14 +297,26 @@ async function tick() {
   const isNewSession = current?.sessionId !== projectOf
   const known = isNewSession ? undefined : heldPicture
   const record = current === undefined ? { project: null } : await api.project(current.sessionId, known)
+  // Plan: the conversation's own task list; Warnings: what Claude flagged and the repository's vulnerabilities.
+  const work = {
+    steps: current?.steps ?? [],
+    notes: current?.notes ?? [],
+    audit: current === undefined ? null : await api.audit(current.sessionId),
+  }
   if (record !== null) {
-    panels.show(record.project, { isNewSession, alerts })
+    panels.show(record.project, { isNewSession, alerts, ...work })
     projectOf = current?.sessionId
     shownProject = record.project
+    // The concept picture is no panel's now; naming the one held still keeps it from crossing over every second.
     heldPicture = record.project?.concept?.picture ?? undefined
-  } else if (!isNewSession) {
-    // No news of the record: it stays as drawn, and the picture drawn stays (src left out).
-    panels.show(shownProject && { ...shownProject, concept: shownProject.concept && { ...shownProject.concept, src: undefined } }, { alerts })
+  } else {
+    // No news of the record: it stays as drawn. Another session's record not readable yet still shows that session's
+    // Plan and Warnings, which are no part of the record; the record follows once it reads.
+    panels.show(isNewSession ? null : shownProject, { isNewSession, alerts, ...work })
+    if (isNewSession) {
+      projectOf = current?.sessionId
+      shownProject = null
+    }
   }
 }
 

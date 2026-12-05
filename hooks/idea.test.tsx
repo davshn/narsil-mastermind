@@ -142,7 +142,7 @@ test('a session whose /idea is held by narsil-idea still starts, reports and lis
   await start($, on)
 
   expect(mod.sessionsReported.length > 0).toBe(true)
-  expect(mod.tools).toEqual(['project_mode', 'orchestrator_mode'])
+  expect(mod.tools).toEqual(['project_mode', 'orchestrator_mode', 'set_warnings'])
 })
 
 test('project_mode opens a project from a request in plain words, and closes it', async ($, on) => {

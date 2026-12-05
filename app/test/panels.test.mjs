@@ -29,7 +29,7 @@ class Node {
 }
 
 globalThis.document = { createElement: tag => new Node(tag) }
-const { PANELS, createPanels, ideaCounts, missingToClose } = await import('../renderer/panels.js')
+const { PANELS, createPanels, ideaCounts, runnerName, vulnLine } = await import('../renderer/panels.js')
 
 /** The text a node shows, its children's joined by '|'. */
 const shown = node => [node.textContent, ...node.children.map(shown)].filter(Boolean).join('|')
@@ -59,30 +59,20 @@ const project = (overrides = {}) => ({
   ...overrides,
 })
 
-test('a record fills every panel, each text as text', async () => {
-  const { panels, text, slots } = page()
-  panels.show(project({ name: '<img src=x onerror=alert(1)>' }))
-  assert.equal(text('brief'), '<img src=x onerror=alert(1)>|Problema|No room|Objetivo|A shelf|Restricciones|Cheap')
-  assert.equal(text('files'), 'sketch.jpg|First idea')
-  assert.equal(text('ideas'), '1 elegida · 1 abierta · 1 descartada|✓|Towers|Anduril|○|Magnets|✗|Glass')
-  assert.equal(text('plan'), 'Measure|Draw')
-  assert.equal(slots.plan.content.children[0].tag, 'ol')
-  assert.equal(text('next'), 'Buy plywood')
-  assert.equal(text('warnings'), 'Sin avisos.')
-  const image = find(slots.concept.content.children[0], 'img')
-  assert.deepEqual(image.attributes, { src: 'data:image/png;base64,AAAA', alt: 'Imagen conceptual: A castle shelf' })
-  assert.equal(text('concept'), 'A castle shelf')
+test('the window shows Ideas and Brief on the left, Plan and Warnings on the right, and nothing else', () => {
+  assert.deepEqual(PANELS, ['ideas', 'brief', 'plan', 'warnings'])
 })
 
-test('Warnings says what the project still needs before it can close', () => {
+test('a record fills Ideas and Brief, each text as text', () => {
   const { panels, text } = page()
+  panels.show(project({ name: '<img src=x onerror=alert(1)>' }))
+  assert.equal(text('brief'), '<img src=x onerror=alert(1)>|Problema|No room|Objetivo|A shelf|Restricciones|Cheap')
+  assert.equal(text('ideas'), '1 elegida · 1 abierta · 1 descartada|✓|Towers|Anduril|○|Magnets|✗|Glass')
+  // The record's plan, next steps, files and concept are no panel's any more; a missing plan warns of nothing.
+  assert.equal(text('plan'), 'Sin tareas en esta conversación todavía.')
+  assert.equal(text('warnings'), 'Sin avisos.')
   panels.show(project({ plan: [], nextSteps: [] }))
-  assert.equal(text('warnings'), 'Faltan el plan y los próximos pasos para cerrar el proyecto.')
-  panels.show(project({ nextSteps: [] }))
-  assert.equal(text('warnings'), 'Faltan los próximos pasos para cerrar el proyecto.')
-  panels.show(project({ plan: [] }))
-  assert.equal(text('warnings'), 'Falta el plan para cerrar el proyecto.')
-  assert.deepEqual(missingToClose(project({ plan: [] })), ['el plan'])
+  assert.equal(text('warnings'), 'Sin avisos.')
 })
 
 test('a folder without a project shows how to start one and empty panels', () => {
@@ -90,19 +80,42 @@ test('a folder without a project shows how to start one and empty panels', () =>
   panels.show(null)
   assert.equal(text('brief'), 'Sin proyecto en esta carpeta: /idea <nombre> empieza uno.')
   assert.equal(text('ideas'), 'Sin ideas todavía.')
-  assert.equal(text('concept'), 'Sin imagen conceptual ni diagrama todavía.')
+  assert.equal(text('plan'), 'Sin tareas en esta conversación todavía.')
   assert.equal(text('warnings'), 'Sin avisos.')
-  assert.equal(text('next'), 'Sin próximos pasos todavía.')
+})
+
+const STEPS = [
+  { text: 'Actualizar main', status: 'completed', runner: 'main' },
+  { text: 'Portar el escáner', status: 'in_progress', runner: 'subagent', by: 'Port narsil-check audit' },
+  { text: 'Revisar el PR', status: 'pending', runner: 'session', by: 'review-pr' },
+]
+
+test("Plan shows the conversation's steps, their status and who runs each, with or without a project", () => {
+  const { panels, text, slots } = page()
+  panels.show(null, { steps: STEPS })
+  assert.equal(
+    text('plan'),
+    '1 de 3 hechas|✓|Actualizar main|Principal|▸|Portar el escáner|Subagente: Port narsil-check audit|○|Revisar el PR|Sesión: review-pr',
+  )
+  assert.equal(slots.plan.content.children[1].tag, 'ol')
+  const running = slots.plan.content.children[1].children[1]
+  assert.equal(running.className, 'step in_progress')
+})
+
+test('who runs a step reads as the window says it', () => {
+  assert.equal(runnerName({ runner: 'main' }), 'Principal')
+  assert.equal(runnerName({ runner: 'session' }), 'Sesión aparte')
+  assert.equal(runnerName({ runner: 'subagent' }), 'Subagente')
 })
 
 test('only a panel whose part changed is redrawn, and it glows for a moment', () => {
   const { panels, slots, timers } = page()
-  panels.show(project())
-  panels.show(project())
+  panels.show(project(), { steps: STEPS })
+  panels.show(project(), { steps: [...STEPS] })
   assert.deepEqual(PANELS.map(name => slots[name].content.draws), PANELS.map(() => 1))
   assert.equal(timers.length, 0)
 
-  panels.show(project({ plan: ['Measure', 'Draw', 'Cut'] }))
+  panels.show(project(), { steps: [...STEPS.slice(0, 2), { ...STEPS[2], status: 'in_progress' }] })
   assert.equal(slots.plan.content.draws, 2)
   assert.equal(slots.brief.content.draws, 1)
   assert.equal(slots.plan.panel.classes.has('is-fresh'), true)
@@ -113,22 +126,11 @@ test('only a panel whose part changed is redrawn, and it glows for a moment', ()
 
 test('another session redraws without the glow', () => {
   const { panels, slots, timers } = page()
-  panels.show(project())
-  panels.show(project({ name: 'Other', plan: ['One'] }), { isNewSession: true })
+  panels.show(project(), { steps: STEPS })
+  panels.show(project({ name: 'Other' }), { isNewSession: true, steps: STEPS.slice(0, 1) })
   assert.equal(slots.plan.content.draws, 2)
   assert.equal(slots.plan.panel.classes.has('is-fresh'), false)
   assert.equal(timers.length, 0)
-})
-
-test('a picture left out keeps the one drawn, and one that cannot be shown says so', () => {
-  const { panels, slots, text } = page()
-  panels.show(project())
-  panels.show(project({ concept: { prompt: 'A castle shelf', src: undefined } }))
-  assert.equal(slots.concept.content.draws, 1)
-  panels.show(project({ concept: { prompt: 'A castle shelf', src: 'data:image/png;base64,BBBB' } }))
-  assert.equal(find(slots.concept.content.children[0], 'img').attributes.src, 'data:image/png;base64,BBBB')
-  panels.show(project({ concept: { prompt: 'A castle shelf', src: null } }))
-  assert.equal(text('concept'), 'La imagen conceptual no se puede mostrar.|A castle shelf')
 })
 
 test('idea counts name only the statuses some idea has', () => {
@@ -136,19 +138,80 @@ test('idea counts name only the statuses some idea has', () => {
   assert.equal(ideaCounts([{ status: 'chosen' }, { status: 'discarded' }, { status: 'discarded' }]), '1 elegida · 2 descartadas')
 })
 
-test('Warnings shows the orchestration warnings beside what the project needs, with or without a project', () => {
+const AUDIT = {
+  state: 'done',
+  checked: 120,
+  findings: [
+    {
+      name: 'electron',
+      ecosystem: 'npm',
+      version: '45.6.1',
+      isDirect: true,
+      vulns: [{ id: 'GHSA-aaaa', aliases: [], summary: 'Heap overflow', severity: 'high', fixed: '45.6.2' }],
+    },
+    {
+      name: 'minimist',
+      ecosystem: 'npm',
+      version: '1.2.0',
+      isDirect: false,
+      vulns: [
+        { id: 'GHSA-bbbb', aliases: [], summary: 'Prototype pollution', severity: 'critical' },
+        { id: 'GHSA-cccc', aliases: [], summary: '', severity: 'unknown', fixed: '1.2.6' },
+      ],
+    },
+  ],
+}
+
+test("Warnings shows what needs you, then Claude's warnings, then the repository's vulnerabilities", () => {
+  const { panels, text } = page()
+  const alerts = ['Freno de gasto: el límite de 5 horas va al 82 %.']
+  const notes = ['Falta probar en vivo']
+  panels.show(null, { alerts, notes, audit: AUDIT })
+  assert.equal(
+    text('warnings'),
+    [
+      ...alerts,
+      'Para revisar',
+      ...notes,
+      'Vulnerabilidades · 3',
+      'electron 45.6.1 · GHSA-aaaa · alta: Heap overflow. Se corrige en 45.6.2.',
+      'minimist 1.2.0 (indirecta) · GHSA-bbbb · crítica: Prototype pollution. Sin versión que la corrija.',
+      'minimist 1.2.0 (indirecta) · GHSA-cccc · sin severidad. Se corrige en 1.2.6.',
+    ].join('|'),
+  )
+})
+
+test('an audit with nothing found adds nothing; one that failed says so; one under way keeps the last drawn', () => {
+  const { panels, text, slots } = page()
+  panels.show(null, { audit: { state: 'done', findings: [], checked: 40 } })
+  assert.equal(text('warnings'), 'Sin avisos.')
+  panels.show(null, { audit: { state: 'error', message: 'OSV.dev no respondió' } })
+  assert.equal(text('warnings'), 'Vulnerabilidades|No se pudieron revisar: OSV.dev no respondió')
+  panels.show(null, { audit: AUDIT })
+  const draws = slots.warnings.content.draws
+  panels.show(null, { audit: { state: 'scanning' } })
+  panels.show(null)
+  assert.equal(slots.warnings.content.draws, draws)
+  assert.equal(text('warnings').startsWith('Vulnerabilidades · 3'), true)
+  // Another session starts without the last one's audit.
+  panels.show(null, { isNewSession: true })
+  assert.equal(text('warnings'), 'Sin avisos.')
+})
+
+test('a vulnerability names its package by its display name when it has one', () => {
+  const finding = { name: 'io.ktor:ktor-client', display: 'ktor', version: '2.0.0', isDirect: true, vulns: [] }
+  assert.equal(vulnLine(finding, { id: 'X-1', summary: 'Bad', severity: 'low' }), 'ktor 2.0.0 · X-1 · baja: Bad. Sin versión que la corrija.')
+})
+
+test('Warnings shows the orchestration warnings with or without a project, and a new one glows', () => {
   const { panels, text, slots } = page()
   const alerts = ['Freno de gasto: el límite de 5 horas va al 82 %.', 'pet espera una decisión.']
-
-  panels.show(project({ plan: [] }), { alerts })
-  assert.equal(text('warnings'), ['Falta el plan para cerrar el proyecto.', ...alerts].join('|'))
-
+  panels.show(project(), { alerts })
+  assert.equal(text('warnings'), alerts.join('|'))
   panels.show(null, { alerts })
   assert.equal(text('warnings'), alerts.join('|'))
   panels.show(null, { alerts: [] })
   assert.equal(text('warnings'), 'Sin avisos.')
-
-  // A new warning glows, with or without a project.
   panels.show(null, { alerts: ['pet está bloqueada.'] })
   assert.equal(slots.warnings.panel.classes.has('is-fresh'), true)
 })
@@ -156,8 +219,8 @@ test('Warnings shows the orchestration warnings beside what the project needs, w
 test('the same warnings are not drawn again', () => {
   const { panels, slots } = page()
   const alerts = ['pet espera una decisión.']
-  panels.show(project(), { alerts })
+  panels.show(project(), { alerts, notes: ['x'] })
   const draws = slots.warnings.content.draws
-  panels.show(project(), { alerts: [...alerts] })
+  panels.show(project(), { alerts: [...alerts], notes: ['x'] })
   assert.equal(slots.warnings.content.draws, draws)
 })
