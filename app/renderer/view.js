@@ -20,10 +20,15 @@ export function sessionName(session) {
   return session.title || folder || session.sessionId.slice(0, 8)
 }
 
+/** What it is doing, in words: «trabajando», «te espera»… */
+export function sessionDoing(session) {
+  return DOING[session.status] ?? session.status
+}
+
 /** Its name, whether it is the orchestrator, then what it is doing. */
 export function sessionLabel(session) {
   const role = session.role === 'orchestrator' ? ' · orquestadora' : ''
-  return `${sessionName(session)}${role} · ${DOING[session.status] ?? session.status}`
+  return `${sessionName(session)}${role} · ${sessionDoing(session)}`
 }
 
 /** Whether a newly read chat differs from the one drawn. */

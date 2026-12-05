@@ -12,6 +12,7 @@ import { createReader, createSpeaker } from './speech.js'
 import { AUTO, chatChanged, pickSession, sessionLabel, sessionName } from './view.js'
 import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { playChime } from './chime.js'
+import { createSwitcher } from './switch.js'
 import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
@@ -51,6 +52,8 @@ let shownProject = null
 const boards = createBoards()
 let chosen = AUTO
 let current
+// The hub's sessions at the last poll, for a dictation that names one.
+let knownSessions = []
 let isHubDown = false
 /** The chat as drawn; undefined until the first draw for the session shown. */
 let drawnChat
@@ -211,6 +214,7 @@ async function tick() {
   isHubDown = false
   showHub(true, sessions.length)
   showSessions(sessions)
+  knownSessions = sessions
   names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
   const asks = await api.asks()
   if (asks !== null) {
@@ -295,6 +299,19 @@ function showVoice(state) {
   mic.setAttribute('aria-label', look.title)
 }
 
+// Changing the session shown by voice. What it says shows under the chat too, so a muted voice still tells you.
+const switcher = createSwitcher({
+  speak: text => {
+    note.textContent = text
+    void speaker.first(text)
+  },
+  show: id => {
+    chosen = id
+    picker.value = id
+    void tick()
+  },
+})
+
 async function sendDictation(text) {
   const target = current?.sessionId
   if (await sendToShown(text)) return void (target !== undefined && replier.dictated(target, text))
@@ -317,7 +334,10 @@ if (api.voice) {
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
     if (event.type === 'confirm') approver.confirm(event)
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
-    if (event.type === 'done') return void (approver.dictation(event.text) || sendDictation(event.text))
+    // Then «cambia a…» or «ve a…» and a session's name shows that session; anything else is sent to the one shown.
+    if (event.type === 'done') {
+      return void (approver.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+    }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text
   })
