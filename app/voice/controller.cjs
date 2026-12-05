@@ -23,11 +23,14 @@ const ERRORS = new Set(['connect', 'timeout', 'closed'])
 const CONFIDENCES = new Set(['High', 'Medium', 'Low', 'Rejected'])
 // Audio kept while Gemini opens: about 10 s of the ear's pieces.
 const QUEUE_MAX = 200
-// A word said on purpose: at most this much voice, after at least this much silence, heard at most this long
-// after it ended (the recognizer's delay). Background talk (a video, people nearby) is longer or unbroken.
-const WORD_MAX_MS = 2_000
-const SILENCE_BEFORE_MS = 600
-const HEARD_WITHIN_MS = 2_500
+// A word said on purpose: at most wordMaxMs of voice, after at least silenceBeforeMs of silence, heard at most
+// heardWithinMs after it ended (the recognizer's delay). Background talk (a video, people nearby) is longer or
+// unbroken. "Confirmo" approves: it stays strict. "Narsil" only opens a dictation, and was hard to say right: it
+// takes a longer burst ("Narsil, tengo…"), heard later, at any confidence but Rejected. A 20-minute video did not
+// open one at the strict rules.
+const CONFIRM_WORD = { wordMaxMs: 2_000, silenceBeforeMs: 600, heardWithinMs: 2_500 }
+const WAKE_WORD = { wordMaxMs: 3_000, silenceBeforeMs: 600, heardWithinMs: 3_000 }
+const WAKE_CONFIDENCES = new Set(['High', 'Medium', 'Low'])
 const TICK_MS = 200
 
 function createVoice({
@@ -151,19 +154,19 @@ function createVoice({
   }
 
   // Whether a word heard now was a short burst of voice after a silence. A one-tick gap does not split a burst.
-  function isolatedAt(at) {
-    const recent = ticks.filter(tick => at - tick.at <= HEARD_WITHIN_MS + WORD_MAX_MS + SILENCE_BEFORE_MS)
+  function isolatedAt(at, { wordMaxMs, silenceBeforeMs, heardWithinMs } = CONFIRM_WORD) {
+    const recent = ticks.filter(tick => at - tick.at <= heardWithinMs + wordMaxMs + silenceBeforeMs)
     let end = recent.length - 1
     while (end >= 0 && !recent[end].isTalking) end--
-    if (end < 0 || at - recent[end].at > HEARD_WITHIN_MS) return false
+    if (end < 0 || at - recent[end].at > heardWithinMs) return false
     let start = end
     for (let i = end - 1, gap = 0; i >= 0; i--) {
       if (recent[i].isTalking) (start = i), (gap = 0)
       else if (++gap > 1) break
     }
-    if (recent[end].at - recent[start].at + TICK_MS > WORD_MAX_MS) return false
-    const before = recent.filter(tick => tick.at < recent[start].at && tick.at >= recent[start].at - SILENCE_BEFORE_MS)
-    return before.length >= SILENCE_BEFORE_MS / TICK_MS - 1 && before.every(tick => !tick.isTalking)
+    if (recent[end].at - recent[start].at + TICK_MS > wordMaxMs) return false
+    const before = recent.filter(tick => tick.at < recent[start].at && tick.at >= recent[start].at - silenceBeforeMs)
+    return before.length >= silenceBeforeMs / TICK_MS - 1 && before.every(tick => !tick.isTalking)
   }
 
   return {
@@ -203,9 +206,9 @@ function createVoice({
           // While dictating, the words are the dictation's: "Confirmo" in a
           // sentence approves nothing, and "Narsil" opens nothing.
           if (dictation) return
-          // "Narsil" inside other talk (a video, people nearby), or not clearly heard, opens nothing.
-          if (event.word === 'wake') return (event.confidence === 'High' || event.confidence === 'Medium') && isolatedAt(now()) ? begin() : undefined
-          return publish({ type: 'confirm', confidence: CONFIDENCES.has(event.confidence) ? event.confidence : 'Low', isolated: isolatedAt(now()) })
+          // "Narsil" inside other talk (a video, people nearby), or rejected by the recognizer, opens nothing.
+          if (event.word === 'wake') return WAKE_CONFIDENCES.has(event.confidence) && isolatedAt(now(), WAKE_WORD) ? begin() : undefined
+          return publish({ type: 'confirm', confidence: CONFIDENCES.has(event.confidence) ? event.confidence : 'Low', isolated: isolatedAt(now(), CONFIRM_WORD) })
         case 'voice': {
           const at = now()
           ticks = [...ticks.filter(tick => at - tick.at <= 10_000), { at, isTalking: event.talking === true }]
