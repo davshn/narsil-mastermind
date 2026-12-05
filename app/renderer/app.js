@@ -4,6 +4,7 @@
 import { approvalNote, createApprover, spellWake } from './approve.js'
 import { createCards } from './cards.js'
 import { createHeard } from './heard.js'
+import { planLimits } from './limits.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { createReplier } from './reply.js'
@@ -27,6 +28,7 @@ const REFRESH_MS = 10_000
 const $ = id => document.getElementById(id)
 const picker = $('session')
 const hub = $('hub')
+const limits = $('limits')
 const map = $('map')
 const log = $('chat-log')
 const form = $('chat-form')
@@ -180,6 +182,19 @@ function showHub(isUp, count = 0) {
   hub.textContent = isUp ? `Hub conectado · ${count} ${count === 1 ? 'sesión' : 'sesiones'}` : 'El hub no responde'
 }
 
+/** The plan's 5-hour and weekly limits, as the sessions last read them. */
+function showLimits(sessions) {
+  const chips = planLimits(sessions).map(limit => {
+    const chip = document.createElement('span')
+    chip.className = limit.isHigh ? 'limit high' : 'limit'
+    chip.style.setProperty('--used', `${Math.min(100, Math.max(0, limit.percent))}%`)
+    chip.textContent = limit.text
+    return chip
+  })
+  const same = chips.length === limits.children.length && chips.every((chip, i) => limits.children[i].textContent === chip.textContent && limits.children[i].className === chip.className)
+  if (!same) limits.replaceChildren(...chips)
+}
+
 function showSessions(sessions) {
   const options = sessions.map(s => new Option(sessionLabel(s), s.sessionId))
   const same = picker.options.length === options.length && options.every((o, i) => picker.options[i].value === o.value && picker.options[i].text === o.text)
@@ -235,6 +250,7 @@ async function tick() {
   chosen = next.chosen
   awaited = next.awaited
   showSessions(sessions)
+  showLimits(sessions)
   knownSessions = sessions
   for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
   names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
