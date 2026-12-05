@@ -189,8 +189,9 @@ test('a session started with a brief gets the working agreement and the report f
   engine(on)
   await start($, on)
 
+  // Before a brief, a plain conversation: the agreement for working with the owner directly.
   await $.turn.start({ text: 'Fix the login', turnId: 't1' } as never)
-  expect(await section($, 'working-agreement')).toBe(undefined)
+  expect((await section($, 'working-agreement'))?.text.startsWith('NARSIL MASTERMIND: DIRECT SESSION')).toBe(true)
 
   await $.turn.start({ text: '  # Brief: narsil-pet — fix the login\n\nYou are one of several sessions...', turnId: 't2' } as never)
 
@@ -202,6 +203,41 @@ test('a session started with a brief gets the working agreement and the report f
   expect(agreement).toContain('9. **Pause and resume.**')
   expect(agreement).toContain('STATUS: plan | working | needs-decision | blocked | done')
   expect(agreement).not.toContain('## Starting work in a project')
+})
+
+test('a conversation the owner opened gets the working agreement and the report format, approved in the conversation itself', async ($, on) => {
+  engine(on)
+  await start($, on)
+
+  expect(await section($, 'orchestrator')).toBe(undefined)
+  const agreement = (await section($, 'working-agreement'))?.text ?? ''
+  expect(agreement.startsWith('NARSIL MASTERMIND: DIRECT SESSION')).toBe(true)
+  expect(agreement).toContain('The owner talks to you directly in this conversation')
+  expect(agreement).toContain("## The owner's working agreement")
+  expect(agreement).toContain('1. **Plan first.**')
+  expect(agreement).toContain('Change nothing until the owner approves in this conversation.')
+  expect(agreement).toContain('git fetch origin && git merge origin/main')
+  expect(agreement).toContain('in your own worktree when the session has one.')
+  expect(agreement).toContain('changing something outside what the owner asked')
+  expect(agreement).toContain("Anduril's **Pendientes** with the `anduril` MCP `save_task` tool")
+  expect(agreement).toContain('8. **When finished,** go back to `main`')
+  expect(agreement).toContain('9. **Pause and resume.** When the owner asks you to pause')
+  expect(agreement).toContain('STATUS: plan | working | needs-decision | blocked | done')
+  // Nothing in it waits on an orchestrator that is not there.
+  expect(agreement).not.toContain('orchestrator')
+  expect(agreement).not.toContain('brief')
+})
+
+test("a project session's and the orchestrator's agreement read as they did", async ($, on) => {
+  engine(on)
+  await start($, on)
+  await $.turn.start({ text: '# Brief: narsil-pet — fix the login', turnId: 't' } as never)
+  const agreement = (await section($, 'working-agreement'))?.text ?? ''
+  expect(agreement).toContain('Change nothing until the owner approves, through the orchestrator.')
+  expect(agreement).toContain('changing something outside the brief.')
+  expect(agreement).toContain('7. **Ideas and corrections** you notice outside the task go in your report under `IDEAS`. Do not act on them.')
+  expect(agreement).toContain('9. **Pause and resume.** When the orchestrator asks you to pause')
+  expect(agreement).not.toContain('save_task')
 })
 
 test('a brief inside the orchestrator leaves it the orchestrator', async ($, on) => {
