@@ -63,6 +63,27 @@ test('what the page sends is checked before it reaches the hub', async () => {
   assert.deepEqual(hub.calls, [])
 })
 
+test("choose sends a session's model and effort, each a Claude model or a level, or null for the session's own", async () => {
+  const hub = fakeHub({ model: 'claude-mythos-5-2' })
+  const bridge = createBridge(hub)
+  assert.deepEqual(await bridge.choose('local_a1', { model: 'claude-mythos-5-2', effort: null }), { model: 'claude-mythos-5-2' })
+  await bridge.choose('local_a1', { model: null, effort: 'xhigh' })
+  assert.deepEqual(hub.calls, [
+    ['POST', '/sessions/local_a1/choice', { model: 'claude-mythos-5-2', effort: null }],
+    ['POST', '/sessions/local_a1/choice', { model: null, effort: 'xhigh' }],
+  ])
+  const refused = [
+    bridge.choose('../quit', { model: null, effort: null }),
+    bridge.choose('local_a1', { model: 'gpt-5', effort: null }),
+    bridge.choose('local_a1', { model: null, effort: 'huge' }),
+    bridge.choose('local_a1', { model: null }),
+    bridge.choose('local_a1', { model: null, effort: null, extra: 1 }),
+    bridge.choose('local_a1', null),
+  ]
+  for (const call of refused) assert.equal(await call, null)
+  assert.equal(hub.calls.length, 2)
+})
+
 test('a hub that is down answers null, which the page shows as such', async () => {
   const bridge = createBridge({ request: async () => ({ ok: false, status: 0, json: undefined }) })
   assert.equal(await bridge.sessions(), null)

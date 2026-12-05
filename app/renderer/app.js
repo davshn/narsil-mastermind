@@ -1,4 +1,4 @@
-// The page: reads the hub through the preload's seven calls, follows a session,
+// The page: reads the hub through the preload's eight calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
 // person writes or dictates, reads aloud what is new, and approves by voice.
 import { approvalNote, createApprover, spellWake } from './approve.js'
@@ -9,7 +9,8 @@ import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { createReplier } from './reply.js'
 import { createBoards } from './map/board.js'
-import { describeMap, drawMap } from './map/draw.js'
+import { CORE_AT, describeMap, drawMap } from './map/draw.js'
+import { EFFORTS, MODELS, choiceFrom, nowRunning, picked } from './tune.js'
 import { narsilFor } from './map/narsil.js'
 import { createReader, createSpeaker } from './speech.js'
 import { chatChanged, nextShown, sessionLabel, sessionName } from './view.js'
@@ -281,6 +282,11 @@ async function tick() {
     }
   }
   drawBoard(current?.sessionId !== before)
+  // The panel speaks of the session it was opened for: another one shown closes it.
+  if (!tune.hidden) {
+    if (current?.sessionId !== tunedFor) closeTune()
+    else tuneNow.textContent = nowRunning(current)
+  }
 
   // null is no news (a record being written, the hub away): the panels keep what they show. The picture
   // already drawn is named so it is not sent again; another session starts without one.
@@ -315,6 +321,60 @@ picker.addEventListener('change', () => {
   chosen = picker.value
   readOnShow = chosen
   awaited = undefined
+  void tick()
+})
+
+// The model and effort of the session shown, from Narsil at the core of the map.
+const tune = $('tune')
+const tuneModel = $('tune-model')
+const tuneEffort = $('tune-effort')
+const tuneNow = $('tune-now')
+for (const model of MODELS) tuneModel.add(new Option(model.name, model.id))
+for (const effort of EFFORTS) tuneEffort.add(new Option(effort.name, effort.id))
+// The session the panel was opened for.
+let tunedFor
+
+// Whether a pointer is on the core, in the map's own units.
+function isOnCore(event) {
+  const svg = map.querySelector('svg')
+  const toMap = svg?.getScreenCTM()?.inverse()
+  if (!toMap) return false
+  const at = new DOMPoint(event.clientX, event.clientY).matrixTransform(toMap)
+  return Math.hypot(at.x - CORE_AT.x, at.y - CORE_AT.y) <= CORE_AT.r
+}
+
+function openTune() {
+  tunedFor = current.sessionId
+  const at = picked(current)
+  tuneModel.value = at.model
+  tuneEffort.value = at.effort
+  $('tune-title').textContent = `Modelo y esfuerzo de ${sessionName(current)}`
+  tuneNow.textContent = nowRunning(current)
+  tune.hidden = false
+  tuneModel.focus()
+}
+
+function closeTune() {
+  tune.hidden = true
+  tunedFor = undefined
+}
+
+map.addEventListener('click', event => {
+  if (current !== undefined && isOnCore(event)) openTune()
+})
+map.addEventListener('mousemove', event => map.classList.toggle('on-core', current !== undefined && isOnCore(event)))
+map.addEventListener('mouseleave', () => map.classList.remove('on-core'))
+$('tune-close').addEventListener('click', closeTune)
+tune.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeTune()
+})
+tune.addEventListener('submit', async event => {
+  event.preventDefault()
+  if (tunedFor === undefined) return
+  const { choice, said } = choiceFrom(tuneModel.value, tuneEffort.value)
+  const held = await api.choose(tunedFor, choice)
+  note.textContent = held === null ? 'No se pudo cambiar: el hub no lo aceptó.' : said
+  if (held !== null) closeTune()
   void tick()
 })
 

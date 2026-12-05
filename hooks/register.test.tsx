@@ -13,7 +13,8 @@ const mastermind = (args: string) => ({ command: 'mastermind', args }) as never
 function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
   // prompts: the session's dictated prompts queued in the hub.
-  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[] }
+  // choice: the model and effort chosen for the session in the window.
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], choice: {} as unknown }
   const posts: Post[] = []
   const calls: string[] = []
   const runs: { argv: readonly string[]; env: Record<string, string> }[] = []
@@ -53,6 +54,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
     if (method === 'POST' && path === '/asks') return json(201, { id: 'ask-1' })
     if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
     if (method === 'GET' && path === '/sessions/local_abc-123/prompts') return json(200, hub.prompts.splice(0))
+    if (method === 'GET' && path === '/sessions/local_abc-123/choice') return json(200, hub.choice)
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
   return { hub, posts, runs, store, calls, dir }
@@ -301,6 +303,53 @@ test("each model step shows with its model and number; a switch shows as a momen
     { kind: 'begin', station: 'model', label: 'sonnet 5.5 · paso 1 · subagente', from: 'agents', agentId: 'agent-7' },
     { kind: 'finish', status: 'ok' },
   ])
+})
+
+test("the model and effort chosen in the window go with the main conversation's steps, and the report says what runs", async ($, on) => {
+  const seen: { model: string; effort?: unknown; agentId?: string }[] = []
+  on('turn.step', async function* (_, e) {
+    seen.push({ model: e.model, ...(e.effort === undefined ? {} : { effort: e.effort }), ...(e.agentId ? { agentId: e.agentId } : {}) })
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  const step = async (index: number, agentId?: string) => {
+    for await (const _ of $.turn.step({ turnId: 't', index, model: 'claude-opus-5-5', effort: 'high', messageCount: 1, ...(agentId ? { agentId } : {}) } as never)) {
+      // The chunks do not matter here.
+    }
+  }
+
+  mod.hub.choice = { model: 'claude-mythos-5-2', effort: 'max' }
+  await $.turn.start({ text: 'Go', turnId: 't' } as never)
+  await step(0)
+  await step(0, 'agent-7')
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  const last = () => mod.posts.filter(p => p.path === '/sessions').at(-1)?.body
+  expect(last()?.model).toBe('claude-mythos-5-2')
+  expect(last()?.effort).toBe('max')
+
+  // Back to the session's own, read at the next turn.
+  mod.hub.choice = {}
+  await $.turn.start({ text: 'Again', turnId: 't2' } as never)
+  await step(0)
+  // A malformed choice changes nothing.
+  mod.hub.choice = { model: 'gpt-5', effort: 'huge' }
+  await $.turn.start({ text: 'Once more', turnId: 't3' } as never)
+  await step(0)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+
+  expect(seen).toEqual([
+    { model: 'claude-mythos-5-2', effort: 'max' },
+    { model: 'claude-opus-5-5', effort: 'high', agentId: 'agent-7' },
+    { model: 'claude-opus-5-5', effort: 'high' },
+    { model: 'claude-opus-5-5', effort: 'high' },
+  ])
+  expect(last()?.model).toBe('claude-opus-5-5')
+  expect(last()?.effort).toBe('high')
 })
 
 test('an interrupted turn shows as such, with no answer in the chat; a subagent leaves its lane', async ($, on) => {

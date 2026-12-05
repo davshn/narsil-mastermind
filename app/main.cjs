@@ -1,5 +1,5 @@
 // Narsil Mastermind's window: Electron's main process. It holds the way to the
-// hub (hub-client.cjs, with the token) and hands the page seven checked calls
+// hub (hub-client.cjs, with the token) and hands the page eight checked calls
 // (bridge.cjs) through the preload, one of them the project record of a
 // session's folder (project.cjs). While the window is open it beats, so the
 // mods wait for your reply to a permission or a question, and it listens

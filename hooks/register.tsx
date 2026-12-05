@@ -57,6 +57,15 @@ let ci: Ci | undefined
 let branch: Branch | undefined
 let repoReadAt = -Infinity
 let isReadingRepo = false
+// The model and effort chosen for this session in the window, read from the hub at every beat and turn: they go
+// with each step of the main conversation (a subagent keeps its own). The app's own model setting is not changed.
+type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+const EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max']
+const MODEL_ID = /^claude-[a-z0-9-]{1,60}$/
+let choice: { model?: string; effort?: Effort } = {}
+// What the main conversation's last step ran on, as sent: the report says it.
+let ranModel: string | undefined
+let ranEffort: string | undefined
 
 function status(): Status {
   if (openAsks > 0) return 'waiting'
@@ -88,6 +97,8 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
   const limits = await planLimits($).catch(() => [])
   return {
     ...((await isOrchestrator($).catch(() => false)) ? { role: 'orchestrator' } : {}),
+    ...(ranModel ? { model: ranModel } : {}),
+    ...(ranEffort ? { effort: ranEffort } : {}),
     ...(limits.length > 0 ? { limits } : {}),
     ...(lastReport ? { report: lastReport } : {}),
     ...(ci ? { ci } : {}),
@@ -201,9 +212,24 @@ async function submitDictated($: EngineInterface): Promise<void> {
   }
 }
 
+// The choice as the hub holds it; a malformed field is left out, and no answer keeps the last one read.
+async function readChoice($: EngineInterface): Promise<void> {
+  if (!sessionId) return
+  const reply = await hubFetch($, `/sessions/${sessionId}/choice`)
+  if (!reply.ok) return
+  const held: unknown = JSON.parse(reply.text)
+  if (!held || typeof held !== 'object') return
+  const { model, effort } = held as { model?: unknown; effort?: unknown }
+  choice = {
+    ...(typeof model === 'string' && MODEL_ID.test(model) ? { model } : {}),
+    ...(typeof effort === 'string' && EFFORTS.includes(effort) ? { effort: effort as Effort } : {}),
+  }
+}
+
 async function beat($: EngineInterface): Promise<void> {
   // Read here, not in report(): a turn's report goes out at once with the folder last read.
   await followCwd($)
+  await readChoice($).catch(() => undefined)
   await report($).catch(() => undefined)
   await submitDictated($).catch(() => undefined)
   // Off the beat's own work: what it reads goes with the next report.
@@ -232,6 +258,8 @@ export const register: Register = on => {
     lastReport = ci = branch = undefined
     repoReadAt = -Infinity
     isReadingRepo = false
+    choice = {}
+    ranModel = ranEffort = undefined
     // Off the start, so a hub that has to be started does not hold the session up.
     // The map starts over once the hub knows the session (before, its events would be refused).
     $.clock.after(0, async () => {
@@ -256,6 +284,8 @@ export const register: Register = on => {
       lastReport = undefined
       // A brief makes this a project session, with the working agreement in its system prompt.
       await noteBrief($, e.text).catch(() => undefined)
+      // A model or effort chosen in the window since the last beat goes with this turn already.
+      await readChoice($).catch(() => undefined)
     }
     void report($).catch(() => undefined)
     return next(e)
@@ -299,9 +329,15 @@ export const register: Register = on => {
   })
 
   on('turn.step', async function* ($, e, next) {
-    const step = feedStepStart($, e)
+    // The main conversation runs on what the window chose; a subagent keeps its own.
+    const asked = e.agentId === undefined ? { ...e, ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) } : e
+    if (e.agentId === undefined) {
+      ranModel = asked.model
+      ranEffort = typeof asked.effort === 'string' ? asked.effort : undefined
+    }
+    const step = feedStepStart($, asked)
     try {
-      return yield* next(e)
+      return yield* next(asked)
     } finally {
       await feedStepEnd($, step)
     }

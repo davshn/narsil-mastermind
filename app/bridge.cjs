@@ -1,4 +1,4 @@
-// What the page may ask of the hub, and nothing more: seven calls, each checking
+// What the page may ask of the hub, and nothing more: eight calls, each checking
 // what the page sends before a request is made. The page runs sandboxed and
 // is treated as untrusted input; the token stays in the main process.
 // Each call answers the hub's JSON (or true for a send; for project, the
@@ -12,6 +12,18 @@ const PROMPT_MAX = 20_000
 // The longest picture name project.cjs gives the page, which the page sends back as `known`.
 const PICTURE_MAX = 100
 const REASON_MAX = 2000
+// A model the page may choose for a session (a Claude model id), and the effort levels.
+const MODEL_ID = /^claude-[a-z0-9-]{1,60}$/
+const EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max'])
+
+// A choice is exactly { model, effort }, each a model or a level, or null for the session's own.
+function checkedChoice(choice) {
+  if (!isPlainObject(choice) || Object.keys(choice).sort().join(',') !== 'effort,model') return undefined
+  const { model, effort } = choice
+  if (model !== null && !(typeof model === 'string' && MODEL_ID.test(model))) return undefined
+  if (effort !== null && !EFFORTS.has(effort)) return undefined
+  return { model, effort }
+}
 
 const isPlainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -61,6 +73,12 @@ function createBridge(hub, projects = { read: async () => null }) {
       const value = typeof text === 'string' ? text.trim() : ''
       if (!SESSION_ID.test(String(sessionId)) || !value || value.length > PROMPT_MAX) return Promise.resolve(null)
       return send(`/sessions/${sessionId}/prompts`, { text: value })
+    },
+    // The model and effort the session's mod sends with each step of its main conversation; answers the choice held.
+    choose: (sessionId, choice) => {
+      const checked = checkedChoice(choice)
+      if (!SESSION_ID.test(String(sessionId)) || checked === undefined) return Promise.resolve(null)
+      return read('POST', `/sessions/${sessionId}/choice`, checked)
     },
     reply: (askId, reply) => {
       const checked = checkedReply(reply)
