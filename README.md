@@ -104,7 +104,7 @@ While the mode is on:
   - nothing is pushed, opened as a pull request or merged without you.
 - **`plan_usage`.** This tool says how much of each plan limit is used, when it resets, and whether the spending brake applies (any limit at 80 %).
 
-A session whose first prompt is a brief (it starts with `# Brief:`) is a project session. The mod puts the working agreement and the report format in its system prompt, so the rules stay in one place: `hooks/boss/rules.ts`. The owner's decisions about how the orchestrator works are in `docs/decisions/`, one file per month, moved from narsil-boss.
+A session whose first prompt is a brief (it starts with `# Brief:`) is a project session. The mod puts the working agreement and the report format in its system prompt, so the rules stay in one place: `hooks/boss/rules.ts`. Every other conversation, one you open yourself, gets the same agreement and report format as a direct session: you approve its plan in the conversation itself, it works in its own worktree only when it has one, and the ideas it notices outside the task also go to Anduril's Pendientes (`save_task`). Only the orchestrator gets its own rules instead. The owner's decisions about how the orchestrator works are in `docs/decisions/`, one file per month, moved from narsil-boss.
 
 The engine has no call to start a session, so the orchestrator starts them with the app's own tools.
 

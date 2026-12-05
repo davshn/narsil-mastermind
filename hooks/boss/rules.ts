@@ -11,9 +11,12 @@ export const BRIEF_MARK = '# Brief:'
 /** The 80 % of the spending brake, on any plan limit. */
 export const BRAKE_PERCENT = 80
 
-const REPORT_FORMAT = `## The report format
+// Who a session answers to: the orchestrator, which started it with a brief, or the owner, directly in the conversation.
+type Channel = 'orchestrator' | 'direct'
 
-Every session ends every turn with this, in this order. The first two lines must make sense on their own: often they are all the orchestrator receives.
+const reportFormat = (channel: Channel) => `## The report format
+
+Every session ends every turn with this, in this order. The first two lines must make sense on their own: ${channel === 'orchestrator' ? 'often they are all the orchestrator receives' : 'the window reads them aloud first, and often they are all the owner reads'}.
 
 \`\`\`
 STATUS: plan | working | needs-decision | blocked | done
@@ -29,10 +32,25 @@ NEXT: <what you do once the owner answers, or "nothing">
 - \`blocked\`: something outside the session stops it, such as missing access, a failing service or a conflict. Say what would unblock it.
 - \`done\`: the done criteria hold and the checks passed. Name the branch, and the pull request if the owner allowed one.`
 
-const AGREEMENT_RULES = `1. **Plan first.** Before changing anything, report your opinion and plan, with \`STATUS: plan\`. Cover the approach, the files, the risks, and anything in the request that looks wrong or conflicts with the code. Change nothing until the owner approves, through the orchestrator. If the plan changes materially later, stop and report again.
+const REPORT_FORMAT = reportFormat('orchestrator')
+
+// The working agreement, one text for every session: what differs is only who approves, what bounds the task, where
+// ideas go and who asks for a pause.
+const agreementRules = (channel: Channel) => {
+  const isDirect = channel === 'direct'
+  const approves = isDirect ? 'Change nothing until the owner approves in this conversation.' : 'Change nothing until the owner approves, through the orchestrator.'
+  const task = isDirect ? 'what the owner asked' : 'the brief'
+  const where = isDirect ? 'in your own worktree when the session has one' : 'in your own worktree'
+  const ideas = isDirect
+    ? "7. **Ideas and corrections** you notice outside the task go to Anduril's **Pendientes** with the `anduril` MCP `save_task` tool (`project`: the folder's name in `E:\\Proyectos`; `name`: a short imperative; `description`: the context and where it applies), and in your report under `IDEAS`. Do not act on them."
+    : '7. **Ideas and corrections** you notice outside the task go in your report under `IDEAS`. Do not act on them.'
+  const pause = isDirect
+    ? '9. **Pause and resume.** When the owner asks you to pause, finish the step in progress, report with `STATUS: blocked`, put where you stopped in `DETAILS` and what is left in `NEXT`, then stop. When the owner asks you to resume, reread your last report, then continue from `NEXT`.'
+    : '9. **Pause and resume.** When the orchestrator asks you to pause, finish the step in progress, report with `STATUS: blocked`, put where you stopped in `DETAILS` and what is left in `NEXT`, then stop. When it asks you to resume, reread the brief and your last report, then continue from `NEXT`.'
+  return `1. **Plan first.** Before changing anything, report your opinion and plan, with \`STATUS: plan\`. Cover the approach, the files, the risks, and anything in the request that looks wrong or conflicts with the code. ${approves} If the plan changes materially later, stop and report again.
 2. **Git:**
    - Never commit directly to \`main\`.
-   - Work on a branch created from an up-to-date \`main\` (\`<type>/<short-name>\`), in your own worktree.
+   - Work on a branch created from an up-to-date \`main\` (\`<type>/<short-name>\`), ${where}.
    - Before starting any work, bring the branch up to date with the latest \`main\` (\`git fetch origin && git merge origin/main\`).
    - Commits follow Conventional Commits; never use \`--no-verify\`.
    - Run the project's checks and pass them before every push.
@@ -41,12 +59,15 @@ const AGREEMENT_RULES = `1. **Plan first.** Before changing anything, report you
 4. **Wait for the owner before:**
    - pushing or opening the pull request;
    - deleting anything that cannot be rebuilt;
-   - changing something outside the brief.
+   - changing something outside ${task}.
 5. **Never:** add pull request labels, merge, or touch other repositories. Labels and merging are always the owner's.
 6. **Artifacts** (code, comments, commits, pull requests, docs) are in English, with no non-functional comments.
-7. **Ideas and corrections** you notice outside the task go in your report under \`IDEAS\`. Do not act on them.
+${ideas}
 8. **When finished,** go back to \`main\` (\`git switch main && git pull --ff-only\`). In a worktree where \`main\` is checked out elsewhere, detach at the latest \`main\` (\`git fetch origin && git switch --detach origin/main\`).
-9. **Pause and resume.** When the orchestrator asks you to pause, finish the step in progress, report with \`STATUS: blocked\`, put where you stopped in \`DETAILS\` and what is left in \`NEXT\`, then stop. When it asks you to resume, reread the brief and your last report, then continue from \`NEXT\`.`
+${pause}`
+}
+
+const AGREEMENT_RULES = agreementRules('orchestrator')
 
 const BRIEF_TEMPLATE = `## The brief template
 
@@ -173,6 +194,19 @@ This section is the single source of the rules every session follows. A project'
 ${AGREEMENT_RULES}
 
 ${REPORT_FORMAT}`
+
+/** A conversation the owner opened, neither the orchestrator nor one of its sessions: the same agreement, held here. */
+export const DIRECT_SESSION = `NARSIL MASTERMIND: DIRECT SESSION
+
+The owner talks to you directly in this conversation. Follow this working agreement for every task the owner gives you here. Answer in the owner's language; the report's field names stay as they are.
+
+## The owner's working agreement
+
+This section is the single source of the rules every session follows. A project's own \`CLAUDE.md\` and \`AGENTS.md\` win for its stack, commands, code rules and checks.
+
+${agreementRules('direct')}
+
+${reportFormat('direct')}`
 
 export type Limit = { kind: string; percentUsed: number; resetsAt?: string }
 

@@ -8,7 +8,7 @@ import type { EngineInterface, PromptComposeSection, Register } from 'claude-cod
 import type { BossSession } from '../../types'
 import { PLUGIN, toolName } from '../idea/record'
 import { showWindow } from '../window'
-import { BRIEF_MARK, ORCHESTRATOR, PROJECT_SESSION, usageText } from './rules'
+import { BRIEF_MARK, DIRECT_SESSION, ORCHESTRATOR, PROJECT_SESSION, usageText } from './rules'
 import type { Limit } from './rules'
 
 type On = Parameters<Register>[0]
@@ -104,7 +104,8 @@ export async function bossSections($: EngineInterface): Promise<PromptComposeSec
   const state = await read($, session)
   if (state.isOrchestrator) return [{ id: `${PLUGIN}:orchestrator`, text: ORCHESTRATOR, scope: 'session' }]
   if (state.isProjectSession) return [{ id: `${PLUGIN}:working-agreement`, text: PROJECT_SESSION, scope: 'session' }]
-  return []
+  // Any other conversation is one the owner opened: the same agreement, approved in the conversation itself.
+  return [{ id: `${PLUGIN}:working-agreement`, text: DIRECT_SESSION, scope: 'session' }]
 }
 
 /** The orchestrator's part of session.start: /orquestar, orchestrator_mode, and plan_usage again after a reload. */
