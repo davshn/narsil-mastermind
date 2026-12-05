@@ -4,6 +4,7 @@
 import { approvalNote, createApprover, spellWake } from './approve.js'
 import { createCards } from './cards.js'
 import { createHeard } from './heard.js'
+import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { createReplier } from './reply.js'
 import { createBoards } from './map/board.js'
@@ -111,6 +112,10 @@ const showSpeaker = () => {
   speakerButton.setAttribute('aria-label', look.title)
 }
 const reader = createReader()
+// «pet terminó.», «pet tiene un error.»: the sessions not shown, in a few words.
+const notices = createNotices()
+// The session you switched to, by voice or in the selector: its last answer is read once it is shown.
+let readOnShow
 // Once the answer to a message you dictated is read, the microphone opens for your reply.
 const replier = createReplier()
 // «Recibido, arranco.» when a session takes a dictation, under the chat too, so a muted voice still tells you.
@@ -231,6 +236,7 @@ async function tick() {
   awaited = next.awaited
   showSessions(sessions)
   knownSessions = sessions
+  for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
   names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
   const asks = await api.asks()
   if (asks !== null) {
@@ -252,6 +258,11 @@ async function tick() {
     const answers = reader.chat(current.sessionId, sessionName(current), chat)
     if (answers.length > 0 && !speaker.isMuted()) replier.answered(current.sessionId, chat)
     for (const text of answers) speaker.add(spellWake(text))
+    if (readOnShow === current.sessionId) {
+      readOnShow = undefined
+      const last = reader.last(sessionName(current), chat)
+      speaker.add(spellWake(last ?? 'Todavía no tiene respuestas.'))
+    }
   }
   drawBoard(current?.sessionId !== before)
 
@@ -286,6 +297,7 @@ async function loop() {
 
 picker.addEventListener('change', () => {
   chosen = picker.value
+  readOnShow = chosen
   awaited = undefined
   void tick()
 })
@@ -332,6 +344,7 @@ const switcher = createSwitcher({
   },
   show: id => {
     chosen = id
+    readOnShow = id
     awaited = undefined
     picker.value = id
     void tick()
