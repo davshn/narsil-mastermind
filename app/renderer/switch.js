@@ -1,5 +1,6 @@
-// Changing the session shown by voice: a dictation that starts with «cambia a»
-// or «ve a» and names a session shows it instead of being sent; «sigue la que
+// Changing the session shown by voice: a dictation that starts with «ve a la
+// conversación» or «cambia a la conversación» and names a session shows it
+// instead of being sent; «sigue la que
 // más me necesita» goes back to following the hub. A name that fits several
 // is read with them numbered, and «la dos» picks one. No DOM: app.js applies it.
 import { NUMBERS, answerFrom, plain, spokenName } from './approve.js'
@@ -13,10 +14,11 @@ const CHOICES_MAX = NUMBERS.length
 const NAME_MIN = 3
 const COUNTS = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis']
 
-const SWITCH = /^(?:cambia|cambiate|ve) a (.+)$/
+// «conversación» is required, so a message that starts with «ve a» and holds a session's name is still a message.
+const SWITCH = /^(?:cambia|cambiate|ve) a (?:la )?conversacion (.+)$/
 const FOLLOW = /^(?:sigue|vuelve a seguir) la que mas (?:me |te )?necesita$|^vuelve al automatico$/
-// Words before a name that are not part of it: «la sesión de narsil-pet».
-const LEADING = new Set(['la', 'el', 'a', 'al', 'de', 'del', 'sesion', 'conversacion', 'proyecto'])
+// Words before a name that are not part of it: «la conversación de narsil-pet».
+const LEADING = new Set(['la', 'el', 'de', 'del'])
 const ORCHESTRATOR = new Set(['orquestadora', 'orquestador'])
 
 /** Lowercase letters and digits only, with Gemini's spellings of «Narsil» as one: «narcil pet» is «narsilpet». */
