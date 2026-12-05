@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { createSwitcher, switchFrom } from '../renderer/switch.js'
-import { AUTO } from '../renderer/view.js'
 
 const session = (sessionId, cwd, extra = {}) => ({ sessionId, cwd, title: '', status: 'idle', ...extra })
 const PET = session('pet', 'E:\\Proyectos\\narsil-pet', { status: 'working' })
@@ -81,11 +80,9 @@ test('a dictation that names no session is a message, even when it starts the sa
   assert.equal(switchFrom('ve a la conversación pet', []), undefined)
 })
 
-test('«sigue la que más me necesita» goes back to following the hub', () => {
-  assert.deepEqual(switchFrom('Sigue la que más me necesita.', SESSIONS), { to: AUTO })
-  assert.deepEqual(switchFrom('vuelve a seguir la que más te necesita', SESSIONS), { to: AUTO })
-  assert.deepEqual(switchFrom('Vuelve al automático', SESSIONS), { to: AUTO })
-  assert.deepEqual(switchFrom('sigue la que más me necesita', []), { to: AUTO })
+test('there is no following the hub any more: «sigue la que más me necesita» is a message', () => {
+  assert.equal(switchFrom('Sigue la que más me necesita.', SESSIONS), undefined)
+  assert.equal(switchFrom('Vuelve al automático', SESSIONS), undefined)
 })
 
 function setup() {
@@ -104,9 +101,8 @@ test('the window shows the session named and says so, without «Narsil», which 
   assert.equal(switcher.dictation('ve a la conversación check', SESSIONS, 'check'), true)
   assert.deepEqual(shown, ['pet'])
   assert.equal(spoken.at(-1), 'Ya estás en check.')
-  assert.equal(switcher.dictation('sigue la que más me necesita', SESSIONS, 'check'), true)
-  assert.deepEqual(shown, ['pet', AUTO])
-  assert.equal(spoken.at(-1), 'Sigo la que más te necesita.')
+  assert.equal(switcher.dictation('sigue la que más me necesita', SESSIONS, 'check'), false)
+  assert.deepEqual(shown, ['pet'])
 })
 
 test('a message is left for the session shown', () => {

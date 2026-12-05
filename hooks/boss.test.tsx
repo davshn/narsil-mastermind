@@ -13,8 +13,14 @@ const TOOL = (name: string) => `mcp__narsil-mastermind__${name}`
 
 type Ran = { exitCode: number; stdout: string }
 
-function engine(on: On, options: { limits?: Limit[]; repo?: boolean; runs?: Record<string, Ran> } = {}) {
+const ELECTRON = 'app/node_modules/electron/dist/electron.exe'
+
+// The window is open unless options.isWindowOpen is false; then Electron is installed beside the mod.
+function engine(on: On, options: { isWindowOpen?: boolean; limits?: Limit[]; repo?: boolean; runs?: Record<string, Ran> } = {}) {
   const files = new Map<string, string>()
+  // In order: 'focus <id>' for each ask that the window show a session, 'window' for each start of it.
+  const window: string[] = []
+  if (options.isWindowOpen === false) files.set(ELECTRON, 'exe')
   const tools: string[] = []
   // Every report the session sent the hub, and every command it ran in its repository.
   const reports: Array<Record<string, unknown>> = []
@@ -28,7 +34,8 @@ function engine(on: On, options: { limits?: Limit[]; repo?: boolean; runs?: Reco
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
-    if (path === '/window') return { value: { status: 200, ok: true, headers: {}, text: '{"open":true}' } }
+    if (path === '/window') return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ open: options.isWindowOpen !== false }) } }
+    if (e.init?.method === 'POST' && path === '/focus' && typeof e.init.body === 'string') window.push(`focus ${JSON.parse(e.init.body).sessionId}`)
     if (e.init?.method === 'POST' && path === '/sessions' && typeof e.init.body === 'string') reports.push(JSON.parse(e.init.body))
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
@@ -53,6 +60,10 @@ function engine(on: On, options: { limits?: Limit[]; repo?: boolean; runs?: Reco
   on('session.repo', () => ({ value: options.repo ? { root: '/work', remote: 'https://github.com/o/r.git', internal: false, name: null } : null }))
   on('process.run', (_, e) => {
     const line = e.argv.join(' ')
+    if (e.argv[0] === 'powershell.exe' && e.init?.env?.MASTERMIND_ELECTRON) {
+      window.push('window')
+      return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     if (e.argv[0] === 'gh' || e.argv[0] === 'git') commands.push(line)
     const ran = options.runs?.[line] ?? { exitCode: 1, stdout: '' }
     return { value: { ...ran, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -60,7 +71,7 @@ function engine(on: On, options: { limits?: Limit[]; repo?: boolean; runs?: Reco
   on('session.usage', () => ({ value: { startedAt: 0, context: { percent: 10 }, rateLimits: options.limits ?? [] } }) as never)
   // The engine's own sections, beneath the mod's.
   on('prompt.compose', () => ({ sections: [{ id: 'engine:base', text: 'You are Claude Code.', scope: 'shared' as const }] }))
-  return { tools, reports, commands, last: () => reports[reports.length - 1] ?? {} }
+  return { tools, reports, commands, window, last: () => reports[reports.length - 1] ?? {} }
 }
 
 const complete = (answer: string) => ({ reason: 'answer', durationMs: 10, isAborted: false, answer, turnId: 't' }) as never
@@ -88,7 +99,7 @@ test('/orquestar makes the session the orchestrator, with the rules and both tem
 
   const ran = await $.command.run(orquestar(''))
 
-  expect(ran.text).toBe('Orchestrator mode is on: from the next message Claude follows the orchestrator rules here. /orquestar salir leaves it.')
+  expect(ran.text).toBe('Orchestrator mode is on: from the next message Claude follows the orchestrator rules here. /orquestar salir leaves it.\nThe Narsil Mastermind window shows this conversation.')
   expect(mod.tools).toContain('plan_usage')
   const rules = await section($, 'orchestrator')
   expect(rules?.scope).toBe('session')
@@ -114,7 +125,30 @@ test('/orquestar makes the session the orchestrator, with the rules and both tem
   // The engine's own sections stay first.
   expect((await sections($))[0]?.id).toBe('engine:base')
 
-  expect((await $.command.run(orquestar(''))).text).toBe('Orchestrator mode is already on in this session.')
+  expect((await $.command.run(orquestar(''))).text).toBe('Orchestrator mode is already on in this session.\nThe Narsil Mastermind window shows this conversation.')
+})
+
+test('opening orchestrator mode asks the window to show this conversation, each time', async ($, on) => {
+  const open = engine(on)
+  await start($, on)
+  await $.command.run(orquestar(''))
+  await call($, 'orchestrator_mode', { action: 'open' })
+  // Each opening asks again: the window may show another conversation by now.
+  expect(open.window).toEqual(['focus local_abc-123', 'focus local_abc-123'])
+  // Leaving the mode asks nothing.
+  await $.command.run(orquestar('salir'))
+  expect(open.window.length).toBe(2)
+})
+
+test('with the window closed, opening orchestrator mode starts it on this conversation', async ($, on) => {
+  const closed = engine(on, { isWindowOpen: false })
+  await start($, on)
+
+  const ran = await $.command.run(orquestar(''))
+
+  expect(String(ran.text).endsWith('\nOpening the Narsil Mastermind window on this conversation.')).toBe(true)
+  // The ask first, so the new window finds it.
+  expect(closed.window).toEqual(['focus local_abc-123', 'window'])
 })
 
 test('/orquestar salir leaves the mode: the rules go and plan_usage refuses', async ($, on) => {
@@ -141,7 +175,7 @@ test('orchestrator_mode turns the mode on from plain words and answers with the 
 
   const opened = await call($, 'orchestrator_mode', { action: 'open' })
   expect(typeof opened.result).toBe('string')
-  expect(String(opened.result).startsWith('Orchestrator mode is on from now on: follow these rules.\n\nNARSIL MASTERMIND: ORCHESTRATOR MODE')).toBe(true)
+  expect(String(opened.result).startsWith('Orchestrator mode is on from now on: follow these rules.\nThe Narsil Mastermind window shows this conversation.\n\nNARSIL MASTERMIND: ORCHESTRATOR MODE')).toBe(true)
   expect((await section($, 'orchestrator'))?.text.startsWith('NARSIL MASTERMIND: ORCHESTRATOR MODE')).toBe(true)
 
   expect((await call($, 'orchestrator_mode', { action: 'close' })).result).toBe('Orchestrator mode is off in this session.')

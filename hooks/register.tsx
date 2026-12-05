@@ -5,6 +5,7 @@ import type { Branch, Ci } from './boss/repo'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
+import { hostSessionId, isWindowOpen } from './window'
 import {
   feedCompactEnd,
   feedCompactStart,
@@ -24,7 +25,6 @@ import {
 type Status = 'error' | 'waiting' | 'working' | 'done' | 'idle'
 type Decision = { decision: { behavior: 'allow' } | { behavior: 'deny'; message: string } }
 
-const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
 // How long a permission or a question waits for your voice before the native prompt.
@@ -114,11 +114,6 @@ function parse(text: string): Record<string, unknown> | undefined {
   }
 }
 
-async function isWindowOpen($: EngineInterface): Promise<boolean> {
-  const reply = await hubFetch($, '/window')
-  return reply.ok && parse(reply.text)?.open === true
-}
-
 // Rule "Si la 1": with the window open, an ask waits up to VOICE_WAIT_MS for
 // your voice; read turns the hub's reply into the hook's answer. Anything else
 // (no window, hub down, no reply in time, a reply read refuses) is undefined,
@@ -203,11 +198,6 @@ async function beat($: EngineInterface): Promise<void> {
 function chat($: EngineInterface, from: 'you' | 'claude', text: string): void {
   if (!sessionId || !text.trim()) return
   void hubFetch($, `/sessions/${sessionId}/chat`, { method: 'POST', body: { from, text } })
-}
-
-async function hostSessionId($: EngineInterface): Promise<string> {
-  const host = (await $.env.get('CLAUDE_CODE_HOST_SESSION_ID').catch(() => undefined)) ?? ''
-  return SESSION_ID.test(host) ? host : ''
 }
 
 export const register: Register = on => {

@@ -117,6 +117,11 @@ async function route(req, res, url) {
     return undefined
   }
   if (method === 'GET' && pathname === '/window') return { open: registry.isWindowOpen(WINDOW_MS) }
+  if (method === 'POST' && pathname === '/focus') {
+    registry.focusOn(await readJson(req))
+    return undefined
+  }
+  if (method === 'GET' && pathname === '/focus') return registry.readFocus()
   if (method === 'GET' && pathname === '/asks') return registry.pendingAsks()
   if (method === 'POST' && pathname === '/asks') {
     const ask = registry.openAsk(await readJson(req))
