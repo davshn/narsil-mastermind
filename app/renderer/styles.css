@@ -31,6 +31,15 @@ body {
   background: var(--panel-2); color: var(--ink); border: 1px solid rgba(89, 237, 227, .35); font: inherit;
 }
 .hub { margin-left: auto; font-size: 12px; color: var(--muted); }
+/* The plan's limits: each a chip filled as far as it is used, amber at the spending brake. */
+.limits { margin-left: auto; display: flex; gap: 10px; }
+.limits + .hub { margin-left: 6px; }
+.limit {
+  padding: 3px 10px; border-radius: 999px; font-size: 12px; color: var(--ink); white-space: nowrap;
+  border: 1px solid rgba(89, 237, 227, .35);
+  background: linear-gradient(to right, rgba(89, 237, 227, .22) var(--used), transparent var(--used));
+}
+.limit.high { border-color: var(--amber); background: linear-gradient(to right, rgba(240, 179, 90, .3) var(--used), transparent var(--used)); }
 .hub.down { color: var(--amber); }
 
 .stage {
