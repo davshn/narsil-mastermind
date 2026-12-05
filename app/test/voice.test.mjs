@@ -9,7 +9,7 @@ const KEY = 'AIzaFakeKeyForTests_0123456789abcdef'
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
 // The voice controller with a fake ear, a fake Gemini and a clock the test moves.
-function setup({ key = KEY } = {}) {
+function setup({ key = KEY, chimeMs = 0 } = {}) {
   let clock = 1_000
   const ear = { started: 0, stopped: 0, streams: [] }
   ear.start = () => ear.started++
@@ -22,6 +22,7 @@ function setup({ key = KEY } = {}) {
     readKey: () => key,
     publish: event => published.push(event),
     now: () => clock,
+    chimeMs,
     openDictation: options => {
       const open = { options, audio: [], closed: false, ended: false }
       open.handle = {
@@ -98,6 +99,28 @@ test('Narsil opens a dictation: the audio is kept from then, sent once Gemini is
   opens[0].options.onText('revisa el build')
   assert.deepEqual(last('text'), { type: 'text', text: 'revisa el build' })
   assert.equal(published.some(event => JSON.stringify(event).includes(KEY)), false)
+})
+
+test('the page chimes as the microphone opens: what the microphone hears meanwhile is neither sent nor taken for speech', async () => {
+  const context = setup({ chimeMs: 400 })
+  const { voice, ear, opens, talk, last } = context
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  context.narsil()
+  voice.hear({ type: 'audio', data: 'CHIME' })
+  // The chime is loud: the ear takes it for talk.
+  talk(true)
+  opens[0].accept()
+  await tick()
+  assert.deepEqual(opens[0].audio, [])
+  talk(false, 200)
+  voice.hear({ type: 'audio', data: 'AAAA' })
+  assert.deepEqual(opens[0].audio, ['AAAA'])
+  // Nobody spoke yet, so the silence that follows does not end the dictation.
+  for (let i = 0; i < 10; i++) talk(false)
+  assert.equal(opens[0].ended, false)
+  assert.deepEqual(ear.streams, [true])
+  assert.equal(last('state').dictation, 'listening')
 })
 
 test('about 1.5 s of silence after speaking ends the dictation and gives its text', async () => {
