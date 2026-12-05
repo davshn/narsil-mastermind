@@ -473,8 +473,9 @@ test('with the window open, spoken answers answer AskUserQuestion', async ($, on
   const { mod, reply } = await asking(on, $, { status: 'answered', reply: { answers } })
 
   expect(reply.result).toEqual({ questions: QUESTIONS, answers })
-  expect(mod.posts.find(p => p.path === '/asks')?.body).toEqual({ sessionId: 'local_abc-123', kind: 'question', questions: QUESTIONS })
-  expect(mod.calls).toContain('GET /asks/ask-1?wait=30000')
+  // A question has no time limit while the window is open: the window shows no countdown for it.
+  expect(mod.posts.find(p => p.path === '/asks')?.body).toEqual({ sessionId: 'local_abc-123', kind: 'question', questions: QUESTIONS, openEnded: true })
+  expect(mod.calls).toContain('GET /asks/ask-1?wait=25000')
   expect(mod.calls).toContain('DELETE /asks/ask-1')
   // Answered by voice, the question still opens and closes its entry on the map.
   expect(shape(events(mod.posts).slice(-2))).toEqual([
@@ -494,10 +495,53 @@ test('an answer to a question nobody asked opens the native dialog', async ($, o
   expect(reply).toEqual(DIALOG)
 })
 
-test('no spoken answer within 30 s withdraws the ask and opens the native dialog', async ($, on) => {
-  const { mod, reply } = await asking(on, $, { status: 'pending' })
+// A question asked while the window is open, still unanswered: the call, not awaited, and the mod to steer.
+async function stillAsking(on: On, $: Parameters<TestBody>[0]) {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('tool.call', () => DIALOG as never)
+  await start($)
+  await clock.settle()
+  mod.hub.isWindowOpen = true
+  mod.hub.askState = { status: 'pending' }
+  let reply: unknown
+  void $.tool.call({ tool: 'AskUserQuestion', questions: QUESTIONS } as never).then(value => (reply = value))
+  await clock.settle()
+  const waits = () => mod.calls.filter(c => c === 'GET /asks/ask-1?wait=25000').length
+  return { mod, clock, waits, reply: () => reply }
+}
 
-  expect(reply).toEqual(DIALOG)
+test('a question waits for its spoken answer as long as the window is open, with no time limit', async ($, on) => {
+  const { mod, clock, waits, reply } = await stillAsking(on, $)
+  // Ten minutes without an answer: still asking, never the native dialog.
+  for (let i = 0; i < 20; i++) await clock.advance(30_000)
+  expect(reply()).toBe(undefined)
+  expect(waits()).toBeGreaterThan(5)
+  expect(mod.calls).not.toContain('DELETE /asks/ask-1')
+
+  const answers = { 'Which database?': 'SQLite', 'Which extras?': 'Auth' }
+  mod.hub.askState = { status: 'answered', reply: { answers } }
+  await clock.advance(30_000)
+  expect(reply()).toEqual({ result: { questions: QUESTIONS, answers } })
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+})
+
+test('a question still unanswered when the window closes goes to the native dialog', async ($, on) => {
+  const { mod, clock, reply } = await stillAsking(on, $)
+  await clock.advance(30_000)
+  mod.hub.isWindowOpen = false
+  await clock.advance(30_000)
+
+  expect(reply()).toEqual(DIALOG)
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+})
+
+test('a question still unanswered when the turn ends is withdrawn', async ($, on) => {
+  const { mod, clock, reply } = await stillAsking(on, $)
+  await $.turn.complete({ reason: 'aborted', durationMs: 10, isAborted: true, answer: '', turnId: 't' } as never)
+  await clock.advance(30_000)
+
+  expect(reply()).toEqual(DIALOG)
   expect(mod.calls).toContain('DELETE /asks/ask-1')
 })
 

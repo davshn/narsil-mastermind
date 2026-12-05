@@ -45,6 +45,8 @@ test('the card counts down the time the session waits before its native prompt',
   assert.equal(secondsLeft({ openedAt: 1000 }, 11_500), 20)
   assert.equal(secondsLeft({ openedAt: 1000 }, 60_000), 0)
   assert.equal(secondsLeft({}, 5), 0)
+  // An open-ended question waits while the window is open: no countdown.
+  assert.equal(secondsLeft({ openedAt: 1000, openEnded: true }, 600_000), Infinity)
 })
 
 test('a question whose text is __proto__ keeps its answer as its own key', () => {

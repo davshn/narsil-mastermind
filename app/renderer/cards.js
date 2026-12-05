@@ -161,7 +161,7 @@ export function createCards(container, { reply, nameOf }) {
         container.append(card.node)
       }
       const seconds = secondsLeft(ask, now)
-      card.left.textContent = seconds > 0 ? `${seconds} s` : 'Respóndelo en Claude'
+      card.left.textContent = seconds === Infinity ? 'sin límite' : seconds > 0 ? `${seconds} s` : 'Respóndelo en Claude'
       if (seconds === 0 && !card.isExpired) {
         card.isExpired = true
         card.setEnabled(false)

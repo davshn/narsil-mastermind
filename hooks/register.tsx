@@ -29,6 +29,11 @@ const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
 // How long a permission or a question waits for your voice before the native prompt.
 const VOICE_WAIT_MS = 30_000
+// A question has no time limit while the window is open: the mod asks the hub in rounds this long (under its 30 s
+// cap) and, between them, checks the window is still open and the turn still running.
+const QUESTION_ROUND_MS = 25_000
+// A pause between rounds, in case the hub answers a round at once.
+const ROUND_PAUSE_MS = 1000
 // The repository (pull request checks, branch behind) is read at most this often: gh and ls-remote ask GitHub.
 const REPO_EVERY_MS = 120_000
 
@@ -41,6 +46,8 @@ let outcome: Status = 'idle'
 let isTurnRunning = false
 // Permissions and questions this session is waiting on, by voice or click.
 let openAsks = 0
+// The session's own turns ended so far: an open-ended ask stops waiting when its turn ends (stopped with Esc).
+let turnsEnded = 0
 // True while dictated prompts taken from the hub are being submitted.
 let isSubmitting = false
 // What Warnings reads: the last turn's report status (the report format's STATUS),
@@ -115,23 +122,33 @@ function parse(text: string): Record<string, unknown> | undefined {
 }
 
 // Rule "Si la 1": with the window open, an ask waits up to VOICE_WAIT_MS for
-// your voice; read turns the hub's reply into the hook's answer. Anything else
-// (no window, hub down, no reply in time, a reply read refuses) is undefined,
-// and the caller shows the native prompt. The ask is withdrawn either way.
+// your voice; an open-ended one (a question) waits while the window is open and
+// the turn runs. read turns the hub's reply into the hook's answer. Anything
+// else (no window, hub down, no reply in time, a reply read refuses) is
+// undefined, and the caller shows the native prompt. The ask is withdrawn either way.
 async function askByVoice<T>(
   $: EngineInterface,
   body: Record<string, unknown>,
   read: (reply: Record<string, unknown>) => T | undefined,
+  { isOpenEnded = false }: { isOpenEnded?: boolean } = {},
 ): Promise<T | undefined> {
   if (!sessionId || !(await isWindowOpen($))) return undefined
-  const opened = await hubFetch($, '/asks', { method: 'POST', body: { sessionId, ...body } })
+  const turn = turnsEnded
+  const opened = await hubFetch($, '/asks', { method: 'POST', body: { sessionId, ...body, ...(isOpenEnded ? { openEnded: true } : {}) } })
   const id = opened.ok ? parse(opened.text)?.id : undefined
   if (typeof id !== 'string' || !ASK_ID.test(id)) return undefined
   openAsks++
   void report($).catch(() => undefined)
   try {
-    const waited = await hubFetch($, `/asks/${id}?wait=${VOICE_WAIT_MS}`, { timeoutMs: VOICE_WAIT_MS + 5000 })
-    const state = waited.ok ? parse(waited.text) : undefined
+    const round = isOpenEnded ? QUESTION_ROUND_MS : VOICE_WAIT_MS
+    let state: Record<string, unknown> | undefined
+    for (;;) {
+      const waited = await hubFetch($, `/asks/${id}?wait=${round}`, { timeoutMs: round + 5000 })
+      state = waited.ok ? parse(waited.text) : undefined
+      if (!isOpenEnded || state?.status !== 'pending') break
+      await $.clock.sleep(ROUND_PAUSE_MS).catch(() => undefined)
+      if (turnsEnded !== turn || !(await isWindowOpen($))) break
+    }
     const reply = state?.status === 'answered' ? state.reply : undefined
     return reply && typeof reply === 'object' ? read(reply as Record<string, unknown>) : undefined
   } finally {
@@ -249,6 +266,7 @@ export const register: Register = on => {
     // A subagent's turn ends inside the session's own.
     if (e.agentId !== undefined) return next(e)
     isTurnRunning = false
+    turnsEnded++
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     if (!e.isAborted) chat($, 'claude', e.answer)
     lastReport = e.isAborted ? undefined : reportStatus(e.answer)
@@ -265,7 +283,7 @@ export const register: Register = on => {
       // tool's result, and the engine's dialog never opens.
       if (e.tool === 'AskUserQuestion') {
         const questions = e.questions
-        const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions)).catch(() => undefined)
+        const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions), { isOpenEnded: true }).catch(() => undefined)
         if (answers) {
           feedToolEnd($, entry, e, {})
           return { result: { questions, answers } }

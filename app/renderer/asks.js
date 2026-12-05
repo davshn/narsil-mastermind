@@ -45,6 +45,8 @@ export function answersFrom(questions, picks) {
 
 /** Whole seconds until the session gives up on the window and asks natively. */
 export function secondsLeft(ask, now) {
+  // Open-ended: the session waits while the window is open.
+  if (ask.openEnded === true) return Infinity
   if (typeof ask.openedAt !== 'number') return 0
   return Math.max(0, Math.min(ASK_WAIT_MS / 1000, Math.ceil((ask.openedAt + ASK_WAIT_MS - now) / 1000)))
 }
