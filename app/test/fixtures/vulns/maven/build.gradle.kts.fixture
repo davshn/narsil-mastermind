@@ -1,0 +1,8 @@
+plugins {
+    id("com.example.plugin") version "1.2.3"
+}
+dependencies {
+    implementation("org.apache.logging.log4j:log4j-core:2.14.1")
+    testImplementation("junit:junit:4.13")
+    implementation("com.x:y:$ver")
+}
