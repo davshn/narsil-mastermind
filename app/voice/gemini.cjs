@@ -89,6 +89,8 @@ function openDictation({
   onDrop = () => {},
   // The languages to transcribe in (languageCodesFor); none lets Gemini guess.
   languageCodes = [],
+  // The words to expect (vocabulary.cjs): Gemini writes them as they are meant.
+  vocabulary = [],
   setupMs = 10_000,
   settleMs = 4_000,
 }) {
@@ -160,7 +162,10 @@ function openDictation({
         setup: {
           model: `models/${model}`,
           generationConfig: { responseModalities: ['TEXT'] },
-          inputAudioTranscription: languageCodes.length > 0 ? { languageCodes } : {},
+          inputAudioTranscription: {
+            ...(languageCodes.length > 0 ? { languageCodes } : {}),
+            ...(vocabulary.length > 0 ? { customVocabulary: vocabulary } : {}),
+          },
           realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
         },
       })
