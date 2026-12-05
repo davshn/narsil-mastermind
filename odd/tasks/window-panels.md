@@ -18,7 +18,7 @@ Delivery: one PR, one commit per unit, opened by Claude at the end (owner approv
 - T3 S3 live Plan: mod reads update_plan, reports steps with the session, hub field, panel. Route: inline. Status: done.
 - T4 S4 set_warnings tool, hub field, panel, a warnings section in every system prompt. Route: inline. Status: done.
 - T5 S5 wire the audit into the window: watch, bridge call, Warnings panel. Route: inline after T1. Status: done.
-- T6 check in the window, README, push, PR. Route: inline. Status: in progress.
+- T6 check in the window, README, push, PR. Route: inline. Status: done (PR #32).
 
 ## Log
 
