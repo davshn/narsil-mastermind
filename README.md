@@ -18,7 +18,7 @@ In Claude Code, on Windows, with Node.js installed:
 | --- | --- | --- |
 | The mod | `.claude-plugin/`, `hooks/` | Runs inside each Claude Code session: starts the hub, reports the session and its tool calls, waits for your voice on permissions and questions while the window is open, submits the prompts you dictate, facilitates projects in `docs/project/`, and orchestrates sessions with the orchestrator's rules. |
 | The hub | `hub/server.mjs`, `hub/registry.mjs` | One local server per computer, on `127.0.0.1` only, that the mods report to and the window reads from: sessions, work-map events, and permissions and questions waiting for a reply. |
-| The window | `app/` | The Electron app: the live mind map of a session at the centre, the project panels around it, the chat below, a card for every permission or question waiting for you, and the voice: Windows' recognizer for "Narsil" and "Confirmo", Gemini Live for dictations, Gemini's voice reading answers, reports and warnings aloud, and approving permissions and answering questions by voice. |
+| The window | `app/` | The Electron app: the live mind map of a session at the top of the centre, the panels around it (Ideas and Brief, Plan and Warnings), the chat below, a card for every permission or question waiting for you, and the voice: Windows' recognizer for "Narsil" and "Confirmo", Gemini Live for dictations, Gemini's voice reading answers, reports and warnings aloud, and approving permissions and answering questions by voice. |
 
 ## The mod
 
@@ -39,6 +39,8 @@ Every session with the mod does this on its own:
   - how many commits of the default branch its branch lacks, from `git ls-remote` and `git rev-list`.
 
   The repository is read at most every two minutes, and only read: nothing is fetched or changed.
+- **Feeds Plan.** The task list the main conversation keeps with the app's `update_plan` tool goes with every report, each step with its status and who runs it: the main conversation, a session started from it (the step's `session`, or `start_session` called while the step runs) or a subagent (`Agent` called while it runs, with its description). Only the steps' own short texts leave the session, never a subagent's or a session's brief. A subagent's own `update_plan` changes nothing.
+- **Claude's warnings.** Every session lists `set_warnings`, and its system prompt asks Claude to keep it current: the problems or things to check it notices in the task at hand, up to 10 short lines, each call replacing the list. They go with the next report at once. The task list and the warnings outlive a reload of the mod.
 
 `/mastermind` says whether the hub is up.
 
@@ -125,7 +127,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 | Request | Body | Answer |
 | --- | --- | --- |
 | `GET /health` | | `{ "name": "narsil-mastermind-hub", "ok": true }`, without a token. |
-| `POST /sessions` | `{ sessionId, cwd, title, status, role?, limits?, report?, ci?, branch? }` | `204`. A session reports itself; a later report replaces it. `sessionId` is `local_` and up to 64 letters, digits or dashes; `status` is `error`, `waiting`, `working`, `done` or `idle`. The rest is for Warnings, each kept only in its shape and dropped otherwise:<br>- `role`: `orchestrator`.<br>- `limits`: up to 5 `{ kind, percentUsed, resetsAt? }`.<br>- `report`: `plan`, `working`, `needs-decision`, `blocked` or `done`.<br>- `ci`: `{ pr, failing, pending }`, with up to 10 failing names.<br>- `branch`: `{ name, base, behind }`, where `behind` is null when the count is unknown. |
+| `POST /sessions` | `{ sessionId, cwd, title, status, role?, limits?, report?, ci?, branch?, steps?, notes? }` | `204`. A session reports itself; a later report replaces it. `sessionId` is `local_` and up to 64 letters, digits or dashes; `status` is `error`, `waiting`, `working`, `done` or `idle`. The rest is for Warnings, each kept only in its shape and dropped otherwise:<br>- `role`: `orchestrator`.<br>- `limits`: up to 5 `{ kind, percentUsed, resetsAt? }`.<br>- `report`: `plan`, `working`, `needs-decision`, `blocked` or `done`.<br>- `ci`: `{ pr, failing, pending }`, with up to 10 failing names.<br>- `branch`: `{ name, base, behind }`, where `behind` is null when the count is unknown.<br>- `steps`: up to 12 `{ text, status, runner, by? }` for Plan: `status` is `pending`, `in_progress` or `completed`; `runner` is `main`, `session` or `subagent`.<br>- `notes`: up to 10 texts of up to 300 characters, Claude's warnings. |
 | `GET /sessions` | | The sessions, errors first, then those waiting for you, then those working. A session silent for an hour is dropped. |
 | `POST /sessions/<id>/events` | `{ kind, ... }` | `{ seq }`. A map operation. The hub keeps only the board's fields, each checked and dropped when malformed: `tool`, `id`, `station` (one of the ten stations), `label`, `from`, `status`, `agentId`, `task`, `mark`, `uncounted`, `model`, `step`, `context`. `400` for a malformed id, `404` for a session the hub does not know. |
 | `GET /events?since=<seq>` | | The events after `seq`, oldest first, each with its `seq`, `sessionId` and `at` (the newest 500 are kept). |
@@ -144,7 +146,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 
 ## The window
 
-`app/` is an Electron app. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through seven calls the preload gives it (`sessions`, `events`, `chat`, `asks`, `prompt`, `reply`, `project`). The main process answers them only for its own page, and checks each before passing it on:
+`app/` is an Electron app. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through nine calls the preload gives it (`sessions`, `events`, `chat`, `asks`, `prompt`, `reply`, `choose`, `project`, `audit`). The main process answers them only for its own page, and checks each before passing it on:
 
 - A reply is exactly an allow, a deny with an optional reason, or text answers.
 - `project` takes only a session id, never a path. The main process reads the record from the folder the hub reports for that session: a local folder, not a network share.
@@ -155,15 +157,23 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 
 - **Where it opens.** Maximized on the screen the Claude desktop app is on: `app/claude-screen.ps1` reads where Claude's window is (in physical pixels), and the window opens on the screen nearest it. When Claude is minimized or not open, or the locator takes more than 4 seconds, it opens on the screen under the mouse.
 - **The mind map**, at the centre, is narsil-check's: a station per kind of work, pulses, faults, subagents, background tasks, the model and its step, the context ring, and baby Narsil at the core, awake while work runs. The window applies the operations the mod sends, one board per session.
-- **The panels** show the project record of the shown session's folder, live, where narsil-idea opened a browser dashboard. Files, Ideas and Concepto are on the left; Brief is above the map; Plan, Warnings and Next steps are on the right.
-  - Ideas are shown chosen first, then open, then discarded, and each sent to Anduril is marked.
-  - Warnings says what the project still needs before it can close. After that it covers every session, most urgent first:
+- **The panels**: Ideas and Brief on the left, Plan and Warnings on the right. The map sits at the top of the centre and the chat takes the rest.
+  - Ideas and Brief show the project record of the shown session's folder, live, where narsil-idea opened a browser dashboard. Ideas are shown chosen first, then open, then discarded, and each sent to Anduril is marked. The record's plan, next steps, files and concept image are still kept by `/idea`, but no panel shows them.
+  - Plan shows the shown conversation's task list as it reports it: how many steps are done, then each step with its status (done, running, waiting) and who runs it ("Principal", "Sesión: …" or "Subagente: …").
+  - Warnings covers every session first, most urgent first:
     - the spending brake, for each plan limit at or past 80 %, with when it resets;
     - a session waiting on a permission or a question, on a decision, or blocked;
     - a pull request's failing checks;
     - a branch behind its default branch.
-  - A panel whose part of the record changed glows for a moment.
-  - A long record scrolls inside its panel.
+
+    Then "Para revisar", the warnings Claude keeps with `set_warnings` in the shown conversation, and then "Vulnerabilidades", the known vulnerabilities of its repository (see below).
+  - A panel whose part changed glows for a moment.
+  - A long list scrolls inside its panel.
+- **Vulnerabilities**, as narsil-check finds them (`app/vulns/`, ported from narsil-check, also by the same author, under MIT). The main process reads the packages of the shown session's folder and asks OSV.dev about them: no key, but the package names and versions do leave the PC.
+  - It reads every ecosystem narsil-check audits: npm (`package-lock.json`), PyPI (`uv.lock`, `poetry.lock`), Go, Cargo, Pub, RubyGems, SwiftPM, Maven and Gradle, NuGet and GitHub Actions. Where there is no lockfile it reads the declared versions.
+  - It reads the folder's root, and, unlike narsil-check, every folder below it that git lists with a manifest of its own (`app/package.json`, a workspace), leaving out `node_modules`, `vendor` and test fixtures. A package installed in two folders is asked about once.
+  - A folder is audited the first time it is shown and again every 15 minutes, one audit at a time; advisories are read once and kept while OSV says they have not changed.
+  - Each advisory shows its package and version (marked "indirecta" when only a dependency installs it), its id, its severity (crítica, alta, moderada, baja) and the version that fixes it. When OSV cannot be reached, Warnings says so.
 - **The chat**, below the map, shows the chosen session's messages; its box queues a prompt for that session, which takes it when idle. The microphone dictates one, and the speaker beside it mutes the window's voice (see The voice).
 - **Model and effort**, from baby Narsil at the core of the map: a click opens a panel for the session shown, which says what it runs on now (its last answer's model and effort) and offers the model (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2, Mythos 5.2) and the effort (bajo, medio, alto, muy alto, máximo), each or the session's own. The hub keeps the choice (`POST /sessions/<id>/choice`) and the session's mod reads it at every beat and turn, and sends it with each step of the main conversation from its next answer on; subagents keep their own. The app's own model setting is not changed, so its picker keeps showing the session's model. A session reports the model and effort of its last step.
 - **The plan's limits**, at the top beside the hub's status: the 5-hour limit and the weekly one, each with how much is used and when it resets ("5 h: 19 % · se reinicia 02:10", "Semanal: 56 % · se reinicia lun, 23:00"), as a chip filled as far as it is used, amber at the spending brake's 80 %. Every session sends them with its report and they read them a little apart, so for each limit the highest reading of the current period stands. With no session reporting them, none show.

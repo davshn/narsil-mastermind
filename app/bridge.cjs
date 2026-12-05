@@ -1,8 +1,8 @@
-// What the page may ask of the hub, and nothing more: eight calls, each checking
+// What the page may ask of the hub, and nothing more: nine calls, each checking
 // what the page sends before a request is made. The page runs sandboxed and
 // is treated as untrusted input; the token stays in the main process.
 // Each call answers the hub's JSON (or true for a send; for project, the
-// record of the session's folder), or null when the hub is down or the input
+// record of the session's folder; for audit, its vulnerability audit), or null when the hub is down or the input
 // is refused.
 'use strict'
 
@@ -45,8 +45,11 @@ function checkedReply(reply) {
   return undefined
 }
 
-/** `projects` reads a folder's project record (project.cjs); the folder is the one the hub knows for the session. */
-function createBridge(hub, projects = { read: async () => null }) {
+/**
+ * `projects` reads a folder's project record (project.cjs) and `audits` its vulnerability audit (vulns/watch.cjs); the
+ * folder is the one the hub knows for the session.
+ */
+function createBridge(hub, projects = { read: async () => null }, audits = { read: () => null }) {
   const read = async (method, path, body) => {
     const reply = await hub.request(method, path, body)
     return reply.ok ? (reply.json ?? null) : null
@@ -55,16 +58,28 @@ function createBridge(hub, projects = { read: async () => null }) {
 
   // The page names a session, never a path: its folder comes from the hub. `known` names the concept picture
   // the page already holds, so it is not sent again.
-  async function project(sessionId, known) {
-    if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return null
+  async function folderOf(sessionId) {
+    if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return undefined
     const sessions = await read('GET', '/sessions')
     const session = Array.isArray(sessions) ? sessions.find(s => s?.sessionId === sessionId) : undefined
-    if (typeof session?.cwd !== 'string') return null
-    return projects.read(session.cwd, typeof known === 'string' && known.length <= PICTURE_MAX ? known : undefined)
+    return typeof session?.cwd === 'string' ? session.cwd : undefined
+  }
+
+  async function project(sessionId, known) {
+    const cwd = await folderOf(sessionId)
+    if (cwd === undefined) return null
+    return projects.read(cwd, typeof known === 'string' && known.length <= PICTURE_MAX ? known : undefined)
+  }
+
+  // The repository's known vulnerabilities, as narsil-check finds them: the last audit at once, a new one when due.
+  async function audit(sessionId) {
+    const cwd = await folderOf(sessionId)
+    return cwd === undefined ? null : audits.read(cwd)
   }
 
   return {
     project,
+    audit,
     sessions: () => read('GET', '/sessions'),
     events: since => (Number.isInteger(since) && since >= 0 ? read('GET', `/events?since=${since}`) : Promise.resolve(null)),
     chat: sessionId => (SESSION_ID.test(String(sessionId)) ? read('GET', `/sessions/${sessionId}/chat`) : Promise.resolve(null)),

@@ -82,7 +82,7 @@ body {
 .content dl.brief dd { margin: 0; }
 .content dl.brief dd ul { padding-left: 16px; }
 .content .counts { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
-.content ul.ideas, .content ul.files { list-style: none; padding-left: 0; }
+.content ul.ideas, .content ol.steps { list-style: none; padding-left: 0; }
 .content .idea { display: flex; gap: 8px; align-items: baseline; }
 .content .idea .mark { color: var(--cyan); width: 12px; flex: none; }
 .content .idea.chosen .text { color: var(--ink); font-weight: 600; }
@@ -92,20 +92,27 @@ body {
   margin-left: auto; flex: none; padding: 0 6px; border-radius: 6px; font-size: 11px;
   color: var(--violet); border: 1px solid rgba(141, 124, 240, .5);
 }
-.content .files li { display: flex; flex-direction: column; }
-.content .files code { color: var(--cyan); font-size: 12px; }
-.content .files .note { color: var(--muted); }
-.content figure.concept { margin: 0; display: flex; flex-direction: column; gap: 6px; height: 100%; }
-.content figure.concept img { flex: 1; min-height: 0; width: 100%; object-fit: contain; border-radius: 8px; }
-.content figure.concept figcaption {
-  flex: none; color: var(--muted); font-size: 12px;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+/* Plan: the conversation's steps, the one in progress lit, each with who runs it. */
+.content .step { display: flex; gap: 8px; align-items: baseline; }
+.content .step .mark { color: var(--cyan); width: 12px; flex: none; }
+.content .step.completed { color: var(--muted); }
+.content .step.in_progress .text { color: var(--ink); font-weight: 600; }
+.content .step .runner {
+  margin-left: auto; flex: none; max-width: 45%; padding: 0 6px; border-radius: 6px; font-size: 11px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--muted); border: 1px solid rgba(223, 247, 244, .25);
 }
+.content .step .runner.subagent { color: var(--violet); border-color: rgba(141, 124, 240, .5); }
+.content .step .runner.session { color: var(--cyan); border-color: rgba(89, 237, 227, .5); }
 /* A long record scrolls inside its panel instead of pushing the map and the other panels away. */
-#brief { flex: 0 1 auto; max-height: 26%; }
-#files { flex: 0 1 auto; max-height: 26%; }
-#ideas, #concept { flex: 1 1 0; }
+#brief { flex: 0 1 auto; max-height: 45%; }
+#ideas, #plan, #warnings { flex: 1 1 0; }
 .warn .content ul { color: var(--amber); }
+.warn .content h3 { margin: 10px 0 4px; font-size: 13px; color: var(--amber); }
+.warn .content h3:first-child { margin-top: 0; }
+.warn .content ul.notes { color: var(--ink); }
+.warn .content ul.vulns { color: var(--ink); font-size: 12px; }
+.warn .content .note { margin: 0; color: var(--muted); }
 .content::-webkit-scrollbar { width: 6px; }
 .content::-webkit-scrollbar-thumb { background: rgba(89, 237, 227, .3); border-radius: 3px; }
 
@@ -114,7 +121,6 @@ body {
 .panel.is-fresh { filter: drop-shadow(0 0 14px rgba(89, 237, 227, .75)); }
 .warn.is-fresh { filter: drop-shadow(0 0 14px rgba(240, 179, 90, .85)); }
 
-#concept { min-height: 190px; }
 #brief .body { min-height: 84px; }
 
 .map-area { flex: 1; min-height: 0; position: relative; display: grid; }
@@ -141,8 +147,9 @@ body {
 .tune button.primary { background: var(--violet); color: #fff; }
 .tune button.secondary { background: transparent; color: var(--ink); border-color: rgba(223, 247, 244, .35); }
 
+/* The map sits at the top of the center; the chat takes the room the Brief left. */
 #chat { flex: 0 0 auto; }
-#chat .body { height: 236px; }
+#chat .body { height: clamp(300px, 42vh, 520px); }
 .chat-log { flex: 1; min-height: 0; margin: 0; padding: 0 4px 0 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .chat-log li { max-width: 88%; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-log li.you { align-self: flex-end; background: rgba(141, 124, 240, .22); }

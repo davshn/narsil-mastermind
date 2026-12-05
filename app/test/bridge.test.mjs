@@ -162,3 +162,16 @@ test('answers go on as checked, a question named __proto__ included', async () =
   assert.notEqual(sent, answers)
   assert.equal(JSON.stringify(sent), '{"__proto__":"p","Which?":"A"}')
 })
+
+test("audit reads the vulnerability audit of the session's own folder, as the hub knows it", async () => {
+  const hub = fakeHub([{ sessionId: 'local_a1', cwd: 'E:/Proyectos/landing' }])
+  const asked = []
+  const audits = { read: cwd => (asked.push(cwd), { state: 'scanning' }) }
+  const bridge = createBridge(hub, undefined, audits)
+  assert.deepEqual(await bridge.audit('local_a1'), { state: 'scanning' })
+  assert.deepEqual(asked, ['E:/Proyectos/landing'])
+  // No path from the page, and nothing for a session the hub does not know.
+  for (const id of ['E:/Proyectos', '../x', 'local_a1/..', 5, undefined]) assert.equal(await bridge.audit(id), null, JSON.stringify(id))
+  assert.equal(await bridge.audit('local_b2'), null)
+  assert.deepEqual(asked, ['E:/Proyectos/landing'])
+})
