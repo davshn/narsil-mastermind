@@ -1,0 +1,76 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+import placement from '../placement.cjs'
+
+const { parseCenter, displayFor, placeWindow, findClaudeCenter } = placement
+
+// Two screens side by side, the right one at 150 %: physical pixels are 1.5 DIPs there.
+const LEFT = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
+const RIGHT = { id: 2, workArea: { x: 1920, y: 0, width: 2560, height: 1400 } }
+const screen = {
+  cursor: { x: 100, y: 100 },
+  getCursorScreenPoint() {
+    return this.cursor
+  },
+  screenToDipPoint: point => (point.x >= 1920 ? { x: 1920 + (point.x - 1920) / 1.5, y: point.y / 1.5 } : point),
+  getDisplayNearestPoint: point => (point.x >= 1920 ? RIGHT : LEFT),
+}
+
+test("the locator's answer is the centre of Claude's window, or nothing", () => {
+  assert.deepEqual(parseCenter('7200,1388\r\n'), { x: 7200, y: 1388 })
+  assert.deepEqual(parseCenter('-500,300'), { x: -500, y: 300 })
+  assert.equal(parseCenter(''), undefined)
+  assert.equal(parseCenter('Claude'), undefined)
+  // A minimized window sits at -32000.
+  assert.equal(parseCenter('-32000,-32000'), undefined)
+})
+
+test("the window goes to the screen Claude is on, else the one under the mouse", () => {
+  assert.equal(displayFor(screen, { x: 4000, y: 700 }), RIGHT)
+  assert.equal(displayFor(screen, { x: 800, y: 500 }), LEFT)
+  screen.cursor = { x: 2500, y: 300 }
+  assert.equal(displayFor(screen, undefined), RIGHT)
+  screen.cursor = { x: 100, y: 100 }
+  assert.equal(displayFor(screen, undefined), LEFT)
+})
+
+function fakeWindow() {
+  const calls = []
+  return {
+    calls,
+    setBounds: bounds => calls.push(['setBounds', bounds]),
+    maximize: () => calls.push(['maximize']),
+    show: () => calls.push(['show']),
+  }
+}
+
+test('the window opens maximized on that screen, and only then shows', async () => {
+  const window = fakeWindow()
+  await placeWindow(window, { screen, findCenter: async () => ({ x: 4000, y: 700 }) })
+  assert.deepEqual(window.calls, [['setBounds', RIGHT.workArea], ['maximize'], ['show']])
+})
+
+test('a locator that fails or is slow leaves the window on the screen under the mouse', async () => {
+  const failed = fakeWindow()
+  await placeWindow(failed, { screen, findCenter: async () => { throw new Error('no powershell') } })
+  assert.deepEqual(failed.calls, [['setBounds', LEFT.workArea], ['maximize'], ['show']])
+
+  const slow = fakeWindow()
+  await placeWindow(slow, { screen, findCenter: () => new Promise(() => {}), waitMs: 20 })
+  assert.deepEqual(slow.calls, [['setBounds', LEFT.workArea], ['maximize'], ['show']])
+})
+
+test('the locator runs claude-screen.ps1 hidden and reads its answer', async () => {
+  const runs = []
+  const execFile = (file, args, options, done) => {
+    runs.push({ file, args, options })
+    done(null, '640,360\r\n', '')
+  }
+  assert.deepEqual(await findClaudeCenter({ execFile }), { x: 640, y: 360 })
+  assert.equal(runs[0].file, 'powershell.exe')
+  assert.ok(runs[0].args.at(-1).endsWith('claude-screen.ps1'))
+  assert.equal(runs[0].options.windowsHide, true)
+  const broken = (file, args, options, done) => done(new Error('exit 1'), '', '')
+  assert.equal(await findClaudeCenter({ execFile: broken }), undefined)
+})

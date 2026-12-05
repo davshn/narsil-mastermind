@@ -7,13 +7,14 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeTheme, screen } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { createBridge } = require('./bridge.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
+const { placeWindow } = require('./placement.cjs')
 const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
 const { endpointFrom, languageCodesFor, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
@@ -87,7 +88,8 @@ function openWindow() {
     minHeight: 720,
     backgroundColor: '#061114',
     title: 'Narsil Mastermind',
-    show: !SCREENSHOT,
+    // Shown once it is placed: maximized on Claude's screen (placement.cjs).
+    show: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -111,6 +113,7 @@ function openWindow() {
     return
   }
 
+  void placeWindow(window, { screen }).catch(() => window.show())
   void hub.beat()
   const beat = setInterval(() => void hub.beat(), BEAT_MS)
   window.on('closed', () => clearInterval(beat))

@@ -153,6 +153,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
   - It reads the concept image only from inside `docs/project/`: png, jpg or webp, at most 10 MB, sent as a data URL. A picture the page already holds is not sent again.
  The main process reads `hub.json` on every request, and sends the token to a new port only after it answered `/health` as the hub. The page never holds the token. While the window is open it beats every 3 seconds, so the sessions wait for its replies.
 
+- **Where it opens.** Maximized on the screen the Claude desktop app is on: `app/claude-screen.ps1` reads where Claude's window is (in physical pixels), and the window opens on the screen nearest it. When Claude is minimized or not open, or the locator takes more than 4 seconds, it opens on the screen under the mouse.
 - **The mind map**, at the centre, is narsil-check's: a station per kind of work, pulses, faults, subagents, background tasks, the model and its step, the context ring, and baby Narsil at the core, awake while work runs. The window applies the operations the mod sends, one board per session.
 - **The panels** show the project record of the shown session's folder, live, where narsil-idea opened a browser dashboard. Files, Ideas and Concepto are on the left; Brief is above the map; Plan, Warnings and Next steps are on the right.
   - Ideas are shown chosen first, then open, then discarded, and each sent to Anduril is marked.
