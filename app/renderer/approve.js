@@ -22,7 +22,7 @@ export const QUESTION_MIN_MS = 15_000
 /** How sure the recognizer must be of «Confirmo». */
 const SURE = new Set(['High', 'Medium'])
 
-const NUMBERS = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis']
+export const NUMBERS = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis']
 const NUMBER_WORDS = new Map(
   [
     ['uno', 'una', 'primero', 'primera', 'primer', '1'],
@@ -37,7 +37,7 @@ const NUMBER_WORDS = new Map(
 const FILLERS = new Set(['la', 'el', 'lo', 'las', 'los', 'opcion', 'numero', 'y', 'e', 'de', 'con', 'quiero', 'elijo', 'me', 'quedo'])
 
 /** Lowercase, without accents or punctuation, single spaces. */
-const plain = text =>
+export const plain = text =>
   text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
@@ -50,7 +50,7 @@ const hasConfirm = text => plain(String(text ?? '')).includes('confirm')
 /** «Narsil» (and the ear's other spellings of it) spelled out, so the ear does not take it for the wake word. */
 export const spellWake = text => text.replace(/nar\s?[sc]il/gi, word => word.replace(/\s/g, '').toUpperCase().split('').join(' '))
 /** A session's name as read: without «Narsil», which is the wake word; never «Confirmo». */
-const spokenName = name => {
+export const spokenName = name => {
   const left = String(name ?? '').replace(/nar\s?[sc]il[\s_-]*/gi, '').trim()
   return left && !hasConfirm(left) ? left : 'una sesión'
 }
