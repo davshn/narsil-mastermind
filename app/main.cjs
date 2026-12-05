@@ -13,6 +13,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { createBridge } = require('./bridge.cjs')
+const { followDaylight } = require('./daylight.cjs')
 const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
@@ -105,7 +106,7 @@ function openWindow() {
     height: 960,
     minWidth: 1100,
     minHeight: 720,
-    backgroundColor: '#061114',
+    backgroundColor: GROUND[nativeTheme.themeSource] ?? GROUND.dark,
     title: 'Narsil Mastermind',
     // Shown once it is placed: maximized on Claude's screen (placement.cjs).
     show: false,
@@ -141,7 +142,14 @@ function openWindow() {
   startVoice(window)
 }
 
-// The concept is dark only; the map's drawing follows the page's color scheme.
-nativeTheme.themeSource = 'dark'
+// The ground behind the page, before it paints (styles.css --bg of each scheme).
+const GROUND = { light: '#f2f5f5', dark: '#070a0d' }
+
+// Light by day and dark by night, like every Narsil (daylight.cjs); the styles and the map follow the page's
+// color scheme. MASTERMIND_THEME=light|dark holds one, for screenshots.
+followDaylight(nativeTheme, {
+  fixed: process.env.MASTERMIND_THEME,
+  onChange: scheme => BrowserWindow.getAllWindows().forEach(w => w.setBackgroundColor(GROUND[scheme])),
+})
 app.whenReady().then(openWindow)
 app.on('window-all-closed', () => app.quit())

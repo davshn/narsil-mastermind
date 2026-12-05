@@ -1,15 +1,54 @@
-/* The concept's look: dark teal, panels with cut corners and a cyan to violet edge that glows. */
+/* The concept's look: panels with cut corners and an aqua to blue edge that glows, in the tones of the Web3
+   portfolio (portfolio-v3, src/styles/global.css). Dark by night and light by day: main.cjs sets the page's
+   color scheme by the hour (daylight.cjs), and every color below comes from these variables. */
 :root {
   color-scheme: dark;
-  --bg: #061114;
-  --ink: #dff7f4;
-  --muted: #7fa3a3;
-  --cyan: #59ede3;
-  --violet: #8d7cf0;
+  --bg: #070a0d;
+  --ink: #f2f7f8;
+  --muted: #8a9aa3;
+  --accent: #70e2df;
+  --accent-2: #4b96d9;
+  --on-accent: #071012;
+  --on-accent-2: #f2f7f8;
   --amber: #f0b35a;
-  --panel: rgba(16, 40, 44, 0.94);
-  --panel-2: rgba(9, 24, 28, 0.94);
+  --amber-deep: #b97a2c;
+  --panel: rgba(18, 31, 38, 0.82);
+  --panel-2: rgba(11, 16, 20, 0.86);
+  --warn-panel: rgba(64, 44, 18, 0.9);
+  --warn-panel-2: rgba(36, 25, 10, 0.9);
+  --raised: rgba(11, 16, 20, 0.97);
+  --field: rgba(7, 10, 13, 0.8);
+  --well: rgba(0, 0, 0, 0.35);
+  --drop: rgba(0, 0, 0, 0.5);
+  --ambient:
+    radial-gradient(ellipse 55% 48% at 72% 40%, rgba(55, 210, 204, 0.16), transparent 75%),
+    radial-gradient(ellipse 48% 42% at 22% 65%, rgba(65, 133, 225, 0.14), transparent 75%);
   --cut: 16px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f2f5f5;
+    --ink: #11181c;
+    --muted: #65747c;
+    --accent: #0b7c7a;
+    --accent-2: #2f6fae;
+    --on-accent: #f7fbfb;
+    --on-accent-2: #f7fbfb;
+    --amber: #a85d06;
+    --amber-deep: #d48a2a;
+    --panel: rgba(255, 255, 255, 0.82);
+    --panel-2: rgba(232, 238, 239, 0.86);
+    --warn-panel: rgba(255, 246, 232, 0.92);
+    --warn-panel-2: rgba(250, 236, 214, 0.92);
+    --raised: rgba(255, 255, 255, 0.97);
+    --field: rgba(255, 255, 255, 0.9);
+    --well: rgba(17, 60, 70, 0.06);
+    --drop: rgba(20, 50, 60, 0.18);
+    --ambient:
+      radial-gradient(ellipse 55% 48% at 72% 40%, rgba(40, 170, 160, 0.18), transparent 75%),
+      radial-gradient(ellipse 48% 42% at 22% 65%, rgba(60, 125, 205, 0.14), transparent 75%);
+  }
 }
 
 * { box-sizing: border-box; }
@@ -17,18 +56,18 @@ html, body { height: 100%; margin: 0; }
 body {
   display: grid;
   grid-template-rows: auto 1fr;
-  background: radial-gradient(ellipse at 50% 45%, #0c2a2e 0%, var(--bg) 62%);
+  background: var(--ambient), var(--bg);
   color: var(--ink);
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
 }
 
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 22px 0; }
-.top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .04em; color: var(--cyan); }
+.top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .04em; color: var(--accent); }
 .picker { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .picker select {
   min-width: 260px; max-width: 420px; padding: 4px 8px; border-radius: 6px;
-  background: var(--panel-2); color: var(--ink); border: 1px solid rgba(89, 237, 227, .35); font: inherit;
+  background: var(--panel-2); color: var(--ink); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); font: inherit;
 }
 .hub { margin-left: auto; font-size: 12px; color: var(--muted); }
 /* The plan's limits: each a chip filled as far as it is used, amber at the spending brake. */
@@ -36,10 +75,10 @@ body {
 .limits + .hub { margin-left: 6px; }
 .limit {
   padding: 3px 10px; border-radius: 999px; font-size: 12px; color: var(--ink); white-space: nowrap;
-  border: 1px solid rgba(89, 237, 227, .35);
-  background: linear-gradient(to right, rgba(89, 237, 227, .22) var(--used), transparent var(--used));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 22%, transparent) var(--used), transparent var(--used));
 }
-.limit.high { border-color: var(--amber); background: linear-gradient(to right, rgba(240, 179, 90, .3) var(--used), transparent var(--used)); }
+.limit.high { border-color: var(--amber); background: linear-gradient(to right, color-mix(in srgb, var(--amber) 30%, transparent) var(--used), transparent var(--used)); }
 .hub.down { color: var(--amber); }
 
 .stage {
@@ -53,14 +92,14 @@ body {
 .center { gap: 10px; }
 
 /* A panel: the glow on the outer box, the edge on the frame, the content on the body; both cut at the corners. */
-.panel { filter: drop-shadow(0 0 7px rgba(89, 237, 227, .28)); min-height: 0; }
+.panel { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 28%, transparent)); min-height: 0; }
 .panel.grow { flex: 1; }
 .frame, .body {
   height: 100%;
   clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)),
     calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
 }
-.frame { padding: 1.5px; background: linear-gradient(135deg, var(--cyan), rgba(89, 237, 227, .45) 45%, var(--violet)); }
+.frame { padding: 1.5px; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, transparent) 45%, var(--accent-2)); }
 .body {
   display: flex; flex-direction: column; gap: 8px; padding: 12px 18px 14px; overflow: hidden;
   background: linear-gradient(160deg, var(--panel), var(--panel-2));
@@ -68,15 +107,15 @@ body {
 .panel h2 { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink); }
 .empty { margin: 0; color: var(--muted); font-size: 13px; }
 
-.warn { filter: drop-shadow(0 0 9px rgba(240, 179, 90, .45)); }
-.warn .frame { background: linear-gradient(135deg, var(--amber), #b97a2c); }
-.warn .body { background: linear-gradient(160deg, rgba(64, 44, 18, .95), rgba(36, 25, 10, .95)); }
+.warn { filter: drop-shadow(0 0 9px color-mix(in srgb, var(--amber) 45%, transparent)); }
+.warn .frame { background: linear-gradient(135deg, var(--amber), var(--amber-deep)); }
+.warn .body { background: linear-gradient(160deg, var(--warn-panel), var(--warn-panel-2)); }
 .warn h2 { color: var(--amber); }
 
 /* A panel's content: the project record, scrolling inside its panel when it is long. */
 .content { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; font-size: 13px; overflow-wrap: anywhere; }
 .content ul, .content ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
-.content .project-name { margin: 0 0 6px; color: var(--cyan); font-weight: 600; }
+.content .project-name { margin: 0 0 6px; color: var(--accent); font-weight: 600; }
 .content dl.brief { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
 .content dl.brief dt { color: var(--muted); }
 .content dl.brief dd { margin: 0; }
@@ -84,26 +123,26 @@ body {
 .content .counts { margin: 0 0 6px; color: var(--muted); font-size: 12px; }
 .content ul.ideas, .content ol.steps { list-style: none; padding-left: 0; }
 .content .idea { display: flex; gap: 8px; align-items: baseline; }
-.content .idea .mark { color: var(--cyan); width: 12px; flex: none; }
+.content .idea .mark { color: var(--accent); width: 12px; flex: none; }
 .content .idea.chosen .text { color: var(--ink); font-weight: 600; }
 .content .idea.discarded { color: var(--muted); }
 .content .idea.discarded .text { text-decoration: line-through; }
 .content .badge {
   margin-left: auto; flex: none; padding: 0 6px; border-radius: 6px; font-size: 11px;
-  color: var(--violet); border: 1px solid rgba(141, 124, 240, .5);
+  color: var(--accent-2); border: 1px solid color-mix(in srgb, var(--accent-2) 50%, transparent);
 }
 /* Plan: the conversation's steps, the one in progress lit, each with who runs it. */
 .content .step { display: flex; gap: 8px; align-items: baseline; }
-.content .step .mark { color: var(--cyan); width: 12px; flex: none; }
+.content .step .mark { color: var(--accent); width: 12px; flex: none; }
 .content .step.completed { color: var(--muted); }
 .content .step.in_progress .text { color: var(--ink); font-weight: 600; }
 .content .step .runner {
   margin-left: auto; flex: none; max-width: 45%; padding: 0 6px; border-radius: 6px; font-size: 11px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--muted); border: 1px solid rgba(223, 247, 244, .25);
+  color: var(--muted); border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
 }
-.content .step .runner.subagent { color: var(--violet); border-color: rgba(141, 124, 240, .5); }
-.content .step .runner.session { color: var(--cyan); border-color: rgba(89, 237, 227, .5); }
+.content .step .runner.subagent { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, transparent); }
+.content .step .runner.session { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 /* A long record scrolls inside its panel instead of pushing the map and the other panels away. */
 #brief { flex: 0 1 auto; max-height: 45%; }
 #ideas, #plan, #warnings { flex: 1 1 0; }
@@ -114,12 +153,12 @@ body {
 .warn .content ul.vulns { color: var(--ink); font-size: 12px; }
 .warn .content .note { margin: 0; color: var(--muted); }
 .content::-webkit-scrollbar { width: 6px; }
-.content::-webkit-scrollbar-thumb { background: rgba(89, 237, 227, .3); border-radius: 3px; }
+.content::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 3px; }
 
 /* A panel whose content just changed glows a little brighter for a moment. */
 .panel { transition: filter .6s ease; }
-.panel.is-fresh { filter: drop-shadow(0 0 14px rgba(89, 237, 227, .75)); }
-.warn.is-fresh { filter: drop-shadow(0 0 14px rgba(240, 179, 90, .85)); }
+.panel.is-fresh { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 75%, transparent)); }
+.warn.is-fresh { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--amber) 85%, transparent)); }
 
 #brief .body { min-height: 84px; }
 
@@ -131,8 +170,8 @@ body {
 .tune {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; width: 330px;
   display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 12px;
-  background: rgba(8, 26, 30, .97); border: 1.5px solid var(--violet);
-  box-shadow: 0 0 18px rgba(141, 124, 240, .4), 0 8px 24px rgba(0, 0, 0, .5);
+  background: var(--raised); border: 1.5px solid var(--accent-2);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent-2) 40%, transparent), 0 8px 24px var(--drop);
 }
 .tune[hidden] { display: none; }
 .tune h3 { margin: 0; font-size: 14px; }
@@ -140,49 +179,49 @@ body {
 .tune label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 .tune select {
   flex: 0 0 190px; padding: 5px 8px; border-radius: 6px; font: inherit; color: var(--ink);
-  background: var(--panel-2); border: 1px solid rgba(89, 237, 227, .35);
+  background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .tune-actions { display: flex; gap: 10px; margin-top: 4px; }
 .tune button { padding: 6px 16px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
-.tune button.primary { background: var(--violet); color: #fff; }
-.tune button.secondary { background: transparent; color: var(--ink); border-color: rgba(223, 247, 244, .35); }
+.tune button.primary { background: var(--accent-2); color: var(--on-accent-2); }
+.tune button.secondary { background: transparent; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
 
 /* The map sits at the top of the center; the chat takes the room the Brief left. */
 #chat { flex: 0 0 auto; }
 #chat .body { height: clamp(300px, 42vh, 520px); }
 .chat-log { flex: 1; min-height: 0; margin: 0; padding: 0 4px 0 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .chat-log li { max-width: 88%; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.chat-log li.you { align-self: flex-end; background: rgba(141, 124, 240, .22); }
-.chat-log li.claude { align-self: flex-start; background: rgba(89, 237, 227, .1); }
+.chat-log li.you { align-self: flex-end; background: color-mix(in srgb, var(--accent-2) 22%, transparent); }
+.chat-log li.claude { align-self: flex-start; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .chat-log li.empty-chat { align-self: center; background: none; color: var(--muted); }
 .chat-form { display: flex; gap: 10px; align-items: center; }
 .chat-form input {
   flex: 1; padding: 9px 12px; border-radius: 8px; font: inherit; color: var(--ink);
-  background: rgba(4, 14, 17, .8); border: 1px solid rgba(89, 237, 227, .3);
+  background: var(--field); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
-.chat-form input:focus { outline: none; border-color: var(--cyan); }
+.chat-form input:focus { outline: none; border-color: var(--accent); }
 .mic {
   width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center;
-  background: var(--cyan); color: #062326; box-shadow: 0 0 12px rgba(89, 237, 227, .6);
+  background: var(--accent); color: var(--on-accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 .mic svg { width: 20px; height: 20px; }
 .mic:disabled { opacity: .55; cursor: not-allowed; }
 .mic:not(:disabled) { cursor: pointer; }
 /* Dictating: amber, breathing, so it shows the microphone is being sent. */
-.mic[aria-pressed="true"] { background: var(--amber); box-shadow: 0 0 16px rgba(240, 179, 90, .8); animation: listening 1.2s ease-in-out infinite; }
-@keyframes listening { 50% { box-shadow: 0 0 4px rgba(240, 179, 90, .4); } }
+.mic[aria-pressed="true"] { background: var(--amber); box-shadow: 0 0 16px color-mix(in srgb, var(--amber) 80%, transparent); animation: listening 1.2s ease-in-out infinite; }
+@keyframes listening { 50% { box-shadow: 0 0 4px color-mix(in srgb, var(--amber) 40%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .mic[aria-pressed="true"] { animation: none; } }
 .speaker {
   width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
-  background: transparent; color: var(--cyan); border: 1px solid rgba(89, 237, 227, .5);
+  background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .speaker svg { width: 20px; height: 20px; }
 .speaker .slash { display: none; }
-.speaker[aria-pressed="true"] { color: var(--muted); border-color: rgba(127, 163, 163, .5); }
+.speaker[aria-pressed="true"] { color: var(--muted); border-color: color-mix(in srgb, var(--muted) 50%, transparent); }
 .speaker[aria-pressed="true"] .waves { display: none; }
 .speaker[aria-pressed="true"] .slash { display: inline; }
 /* Reading aloud: the speaker glows. */
-.speaker.speaking { box-shadow: 0 0 14px rgba(89, 237, 227, .7); background: rgba(89, 237, 227, .15); }
+.speaker.speaking { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 .note { margin: 0; min-height: 16px; font-size: 12px; color: var(--muted); }
 
 /* Cards over the map: what a session waits on comes first. They sit low, and scroll when they do not fit
@@ -195,43 +234,43 @@ body {
 .asks > :first-child { margin-top: auto; }
 .card {
   flex: 0 0 auto; padding: 12px 16px 14px; border-radius: 12px;
-  background: rgba(8, 26, 30, .97); border: 1.5px solid var(--cyan);
-  box-shadow: 0 0 18px rgba(89, 237, 227, .35), 0 8px 24px rgba(0, 0, 0, .5);
+  background: var(--raised); border: 1.5px solid var(--accent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent), 0 8px 24px var(--drop);
 }
-.card.question { border-color: var(--violet); box-shadow: 0 0 18px rgba(141, 124, 240, .4), 0 8px 24px rgba(0, 0, 0, .5); }
+.card.question { border-color: var(--accent-2); box-shadow: 0 0 18px color-mix(in srgb, var(--accent-2) 40%, transparent), 0 8px 24px var(--drop); }
 .card.sent { opacity: .5; }
 .card-head { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
-.card-head .tag { padding: 2px 8px; border-radius: 999px; background: rgba(89, 237, 227, .16); color: var(--cyan); font-weight: 600; }
-.card.question .tag { background: rgba(141, 124, 240, .2); color: #b9adff; }
+.card-head .tag { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.card.question .tag { background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
 .card-head .left { margin-left: auto; font-variant-numeric: tabular-nums; }
 .card .tool { margin: 8px 0 6px; font-weight: 600; font-size: 15px; }
 .card .summary {
   margin: 0; max-height: 30vh; overflow: auto; padding: 8px 10px; border-radius: 8px;
-  background: rgba(0, 0, 0, .35); font: 12.5px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--well); font: 12.5px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .card .actions { display: flex; gap: 10px; margin-top: 12px; }
 .card button { padding: 7px 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
-.card button.primary { background: var(--cyan); color: #062326; }
-.card.question button.primary { background: var(--violet); color: #fff; }
-.card button.secondary { background: transparent; color: var(--ink); border-color: rgba(223, 247, 244, .35); }
+.card button.primary { background: var(--accent); color: var(--on-accent); }
+.card.question button.primary { background: var(--accent-2); color: var(--on-accent-2); }
+.card button.secondary { background: transparent; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
 .card button:disabled { opacity: .45; cursor: not-allowed; }
 .card-error { margin: 8px 0 0; color: var(--amber); font-size: 12px; }
 .card-error:empty { display: none; }
-.card-voice { margin: 6px 0 0; color: var(--cyan); font-size: 12px; }
+.card-voice { margin: 6px 0 0; color: var(--accent); font-size: 12px; }
 .card-voice:empty { display: none; }
 .card fieldset { margin: 10px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
 .card legend { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; font-weight: 600; }
-.card .chip { padding: 1px 7px; border-radius: 6px; background: rgba(141, 124, 240, .2); color: #b9adff; font-size: 11px; font-weight: 600; }
-.card .option { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .03); cursor: pointer; }
-.card .option:has(input:checked) { background: rgba(141, 124, 240, .18); }
-.card .option input { margin-top: 3px; accent-color: var(--violet); }
+.card .chip { padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); font-size: 11px; font-weight: 600; }
+.card .option { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 3%, transparent); cursor: pointer; }
+.card .option:has(input:checked) { background: color-mix(in srgb, var(--accent-2) 18%, transparent); }
+.card .option input { margin-top: 3px; accent-color: var(--accent-2); }
 .card .option-text { display: flex; flex-direction: column; }
 .card .option-desc { color: var(--muted); font-size: 12.5px; }
 .card .other {
   padding: 6px 10px; border-radius: 8px; font: inherit; color: var(--ink);
-  background: rgba(4, 14, 17, .8); border: 1px solid rgba(141, 124, 240, .35);
+  background: var(--field); border: 1px solid color-mix(in srgb, var(--accent-2) 35%, transparent);
 }
 
 .chat-log::-webkit-scrollbar, .asks::-webkit-scrollbar { width: 6px; }
-.chat-log::-webkit-scrollbar-thumb, .asks::-webkit-scrollbar-thumb { background: rgba(89, 237, 227, .3); border-radius: 3px; }
+.chat-log::-webkit-scrollbar-thumb, .asks::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 3px; }
 .chat-log::-webkit-scrollbar-button, .asks::-webkit-scrollbar-button { display: none; }
