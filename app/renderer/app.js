@@ -3,6 +3,7 @@
 // person writes or dictates, reads aloud what is new, and approves by voice.
 import { approvalNote, createApprover, spellWake } from './approve.js'
 import { createCards } from './cards.js'
+import { createHeard } from './heard.js'
 import { PANELS, createPanels } from './panels.js'
 import { createReplier } from './reply.js'
 import { createBoards } from './map/board.js'
@@ -112,6 +113,12 @@ const showSpeaker = () => {
 const reader = createReader()
 // Once the answer to a message you dictated is read, the microphone opens for your reply.
 const replier = createReplier()
+// «Recibido, arranco.» when a session takes a dictation, under the chat too, so a muted voice still tells you.
+const heard = createHeard()
+function tell(text) {
+  note.textContent = text
+  void speaker.first(text)
+}
 // Whether an ask holds the voice: it waits for «Confirmo» or a dictated answer.
 let isAskHeld = false
 // Which of Fish Audio's models read the last piece: 'free' or 'paid'.
@@ -238,6 +245,8 @@ async function tick() {
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
   if (chat !== null && current !== undefined) {
+    const taken = heard.chat(current.sessionId, chat)
+    if (taken) tell(taken)
     const answers = reader.chat(current.sessionId, sessionName(current), chat)
     if (answers.length > 0 && !speaker.isMuted()) replier.answered(current.sessionId, chat)
     for (const text of answers) speaker.add(spellWake(text))
@@ -329,7 +338,14 @@ const switcher = createSwitcher({
 
 async function sendDictation(text) {
   const target = current?.sessionId
-  if (await sendToShown(text)) return void (target !== undefined && replier.dictated(target, text))
+  const status = current?.status
+  if (await sendToShown(text)) {
+    if (target === undefined) return
+    replier.dictated(target, text)
+    const now = heard.sent(target, text, status)
+    if (now) tell(now)
+    return
+  }
   input.value = input.value.trim() === '' ? text : `${input.value} ${text}`
 }
 
