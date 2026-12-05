@@ -334,7 +334,7 @@ if (api.voice) {
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
     if (event.type === 'confirm') approver.confirm(event)
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
-    // Then «cambia a…» or «ve a…» and a session's name shows that session; anything else is sent to the one shown.
+    // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
       return void (approver.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
