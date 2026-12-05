@@ -55,6 +55,39 @@ test('the speaker button and its note: muted or not, and why a reading failed', 
   assert.equal(speechNote({ error: 'timeout' }), 'Fish Audio no pudo leerlo en voz alta.')
 })
 
+test('a chime as the microphone opens, another as it closes, and a low one when a dictation fails', async () => {
+  const { chimeFor } = await import('../renderer/voice.js')
+  assert.equal(chimeFor('idle', state('ready', 'connecting')), 'open')
+  assert.equal(chimeFor('connecting', state('ready', 'listening')), undefined)
+  assert.equal(chimeFor('listening', state('ready', 'finishing')), 'close')
+  assert.equal(chimeFor('connecting', state('ready', 'finishing')), 'close')
+  assert.equal(chimeFor('finishing', state('ready', 'idle')), undefined)
+  // Dropped without a word sent: its error, which comes first, has the chime.
+  assert.equal(chimeFor('listening', state('ready', 'idle')), undefined)
+  assert.equal(chimeFor('idle', state('ready', 'idle')), undefined)
+  assert.equal(chimeFor('idle', state('starting', 'idle')), undefined)
+  for (const reason of ['no-speech', 'empty', 'connect', 'timeout', 'closed', 'no-key', 'no-ear']) {
+    assert.equal(chimeFor('listening', { type: 'error', reason }), 'fail', reason)
+  }
+  // A reply nobody gave is no failure: the microphone just closes.
+  assert.equal(chimeFor('listening', { type: 'error', reason: 'no-reply' }), 'close')
+  assert.equal(chimeFor('listening', { type: 'text', text: 'hola' }), undefined)
+  assert.equal(chimeFor('finishing', { type: 'done', text: 'hola' }), undefined)
+  assert.equal(chimeFor('idle', { type: 'confirm' }), undefined)
+})
+
+test('the chimes are short notes: rising to open, falling to close, low to fail', async () => {
+  const { CHIMES } = await import('../renderer/chime.js')
+  const pitch = notes => notes.map(note => note.hz)
+  const length = notes => Math.max(...notes.map(note => note.at + note.ms))
+  assert.ok(pitch(CHIMES.open)[0] < pitch(CHIMES.open).at(-1))
+  assert.ok(pitch(CHIMES.close)[0] > pitch(CHIMES.close).at(-1))
+  assert.ok(Math.max(...pitch(CHIMES.fail)) < Math.min(...pitch(CHIMES.open), ...pitch(CHIMES.close)))
+  // The opening one ends before the ear's pause for it (controller.cjs, chimeMs).
+  assert.ok(length(CHIMES.open) <= 250)
+  for (const notes of Object.values(CHIMES)) assert.ok(length(notes) <= 400)
+})
+
 test('the note says when the paid model starts reading, and when the free one is back', async () => {
   const { tierNote } = await import('../renderer/voice.js')
   assert.equal(tierNote('free', { audio: 'x', tier: 'paid' }), 'El modelo gratis de Fish Audio no respondió: leo con el de pago.')

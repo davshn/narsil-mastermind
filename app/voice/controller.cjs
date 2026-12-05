@@ -4,7 +4,8 @@
 //
 // "Narsil" said on purpose (on its own and clearly heard, see isolatedAt), or the microphone button, opens a dictation: the ear keeps the
 // microphone's audio from then, Gemini transcribes it, and about 1.5 s of
-// silence after you spoke ends it. The page gets, through publish:
+// silence after you spoke ends it. The page chimes as the microphone opens, so
+// the first chimeMs of audio are left out. The page gets, through publish:
 //   { type: 'state', ear, language?, reason?, dictation }
 //       ear: 'off' | 'starting' | 'ready' | 'unavailable'
 //       dictation: 'idle' | 'connecting' | 'listening' | 'finishing'
@@ -43,6 +44,8 @@ function createVoice({
   replyNoSpeechMs = 5_000,
   // The longest dictation.
   maxMs = 60_000,
+  // The page chimes as a dictation opens; what the microphone hears this long is neither sent nor taken for speech.
+  chimeMs = 300,
 }) {
   let earState = { ear: 'off' }
   // The ear's voice ticks of the last few seconds: { at, isTalking }.
@@ -135,6 +138,7 @@ function createVoice({
     const current = dictation
     if (!current || (current.phase !== 'connecting' && current.phase !== 'listening') || current.isEndWanted) return
     const at = now()
+    if (at - current.startedAt < chimeMs) return
     if (isTalking) {
       current.hasSpoken = true
       current.lastVoiceAt = at
@@ -209,7 +213,7 @@ function createVoice({
         }
         case 'audio': {
           const current = dictation
-          if (!current) return
+          if (!current || now() - current.startedAt < chimeMs) return
           if (current.phase === 'listening') return current.handle.audio(event.data)
           if (current.phase === 'connecting') {
             current.queue.push(event.data)

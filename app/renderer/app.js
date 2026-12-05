@@ -10,7 +10,8 @@ import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
 import { createReader, createSpeaker } from './speech.js'
 import { AUTO, chatChanged, pickSession, sessionLabel, sessionName } from './view.js'
-import { micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
+import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
+import { playChime } from './chime.js'
 import { createSwitcher } from './switch.js'
 import { orchestrationWarnings } from './warnings.js'
 
@@ -317,9 +318,18 @@ async function sendDictation(text) {
   input.value = input.value.trim() === '' ? text : `${input.value} ${text}`
 }
 
+// The dictation's phase as last shown: what a chime compares the next event with.
+let dictationPhase = 'idle'
+
 if (api.voice) {
   api.voice.listen(event => {
-    if (event.type === 'state') showVoice(event)
+    // You hear the microphone open and close, unless the window's voice is muted.
+    const chime = chimeFor(dictationPhase, event)
+    if (chime && !speaker.isMuted()) playChime((audioContext ??= new AudioContext()), chime)
+    if (event.type === 'state') {
+      dictationPhase = event.dictation
+      showVoice(event)
+    }
     // You speak: the window stops reading.
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
     if (event.type === 'confirm') approver.confirm(event)
@@ -331,7 +341,11 @@ if (api.voice) {
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text
   })
-  void api.voice.state().then(state => state && showVoice(state))
+  void api.voice.state().then(state => {
+    if (!state) return
+    dictationPhase = state.dictation
+    showVoice(state)
+  })
   mic.addEventListener('click', () => void api.voice.dictate())
 }
 
