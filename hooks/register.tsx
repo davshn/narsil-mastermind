@@ -6,6 +6,7 @@ import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import { hostSessionId, isWindowOpen } from './window'
+import { WARNINGS_TOOL_NAME, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
 import {
   feedCompactEnd,
   feedCompactStart,
@@ -103,6 +104,7 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(lastReport ? { report: lastReport } : {}),
     ...(ci ? { ci } : {}),
     ...(branch ? { branch } : {}),
+    ...workFields(),
   }
 }
 
@@ -271,6 +273,8 @@ export const register: Register = on => {
     await startIdea($).catch(() => undefined)
     // The orchestrator's command and tools, guarded the same way.
     await startBoss($).catch(() => undefined)
+    // set_warnings, for the window's Warnings.
+    await startWork($).catch(() => undefined)
     return next(e)
   })
 
@@ -308,6 +312,8 @@ export const register: Register = on => {
   // once answered. Sent without waiting: the map never holds a tool up.
   on('tool.call', async ($, e, next) => {
     const entry = feedToolStart($, e)
+    // The task list the window's Plan shows, and who runs its step in progress.
+    if (await followCall($, e as unknown as Record<string, unknown>).catch(() => false)) void report($).catch(() => undefined)
     try {
       // Questions follow the same rule as permissions; an answer here is the
       // tool's result, and the engine's dialog never opens.
@@ -407,7 +413,7 @@ export const register: Register = on => {
   // engine takes one unmatched hook per event); a failure in one leaves the other.
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
-    const added = [...(await bossSections($).catch(() => [])), ...(await ideaSections($).catch(() => []))]
+    const added = [...(await bossSections($).catch(() => [])), ...(await ideaSections($).catch(() => [])), ...workSections()]
     return added.length === 0 ? composed : { sections: [...composed.sections, ...added] }
   })
 
@@ -415,4 +421,10 @@ export const register: Register = on => {
   registerIdea(on)
   // The orchestrator, with its rules.
   registerBoss(on)
+  // Claude's own warnings, for the window's Warnings: stored, then reported at once.
+  on('tool.run', { tool: WARNINGS_TOOL_NAME as never }, async ($, e) => {
+    const said = await setWarnings($, e as unknown as Record<string, unknown>)
+    void report($).catch(() => undefined)
+    return said
+  })
 }

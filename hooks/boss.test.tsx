@@ -301,7 +301,7 @@ test("the facilitator's section still reaches the system prompt beside the orche
 
   const ids = (await sections($)).map(s => s.id)
 
-  expect(ids).toEqual(['engine:base', 'narsil-mastermind:orchestrator', 'narsil-mastermind:facilitator'])
+  expect(ids).toEqual(['engine:base', 'narsil-mastermind:orchestrator', 'narsil-mastermind:facilitator', 'narsil-mastermind:warnings'])
   expect((await section($, 'facilitator'))?.text).toContain('NARSIL MASTERMIND: PROJECT FACILITATOR MODE')
 })
 

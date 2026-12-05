@@ -1,0 +1,178 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+
+// What the window's Plan and Warnings show for a session: the task list the
+// conversation keeps with update_plan, with who runs each step (the main
+// conversation, a session started from it, or a subagent), and the warnings
+// Claude keeps with set_warnings. Both go to the hub with the session's report.
+
+type On = Parameters<TestBody>[1]
+type $ = Parameters<TestBody>[0]
+
+const PLAN = 'mcp__ccd_turn__update_plan'
+const TOOL = (name: string) => `mcp__narsil-mastermind__${name}`
+
+function engine(on: On) {
+  const reports: Array<Record<string, unknown>> = []
+  const tools: string[] = []
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: 'E:/Proyectos/landing' }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_HOST_SESSION_ID' ? 'local_abc-123' : undefined }))
+  on('store.get', () => ({ value: 'stored-token' }))
+  on('store.set', () => ({ value: undefined }))
+  on('tool.register', (_, e) => {
+    tools.push(e.name)
+    return { value: { tool: TOOL(e.name) } }
+  })
+  // The app's own tools answer here; the mod's set_warnings goes on to its tool.run.
+  on('tool.call', (_, e) => (String(e.tool).startsWith('mcp__narsil-mastermind__') ? undefined : { result: {} }) as never)
+  on('http.fetch', (_, e) => {
+    const path = e.url.replace('http://127.0.0.1:47290', '')
+    if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
+    if (e.init?.method === 'POST' && path === '/sessions' && typeof e.init.body === 'string') reports.push(JSON.parse(e.init.body))
+    if (path.endsWith('/choice')) return { value: { status: 200, ok: true, headers: {}, text: '{}' } }
+    if (path.endsWith('/prompts')) return { value: { status: 200, ok: true, headers: {}, text: '[]' } }
+    return { value: { status: 204, ok: true, headers: {}, text: '' } }
+  })
+  on('prompt.compose', () => ({ sections: [{ id: 'engine:base', text: 'You are Claude Code.', scope: 'shared' as const }] }))
+  return { reports, tools, last: () => reports[reports.length - 1] ?? {} }
+}
+
+async function started($: $, on: On) {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: true })
+  await clock.settle()
+  return { mod, clock }
+}
+
+const plan = ($: $, input: Record<string, unknown>) => $.tool.call({ tool: PLAN, ...input } as never)
+
+test('update_plan sets the steps the report carries, each run by the main conversation', async ($, on) => {
+  const { mod, clock } = await started($, on)
+
+  await plan($, {
+    items: [
+      { content: 'Update main', status: 'in_progress' },
+      { content: 'Write the tests', status: 'pending' },
+    ],
+    scope: 'first_task',
+  })
+  await clock.settle()
+
+  expect(mod.last().steps).toEqual([
+    { text: 'Update main', status: 'in_progress', runner: 'main' },
+    { text: 'Write the tests', status: 'pending', runner: 'main' },
+  ])
+})
+
+test('advance, done and start move the steps along', async ($, on) => {
+  const { mod, clock } = await started($, on)
+  await plan($, {
+    items: [
+      { content: 'A', status: 'in_progress' },
+      { content: 'B', status: 'pending' },
+      { content: 'C', status: 'pending' },
+      { content: 'D', status: 'pending' },
+    ],
+  })
+
+  await plan($, { advance: true })
+  await clock.settle()
+  expect((mod.last().steps as Array<{ status: string }>).map(s => s.status)).toEqual(['completed', 'in_progress', 'pending', 'pending'])
+
+  await plan($, { done: [2, 3], start: 4 })
+  await clock.settle()
+  expect((mod.last().steps as Array<{ status: string }>).map(s => s.status)).toEqual(['completed', 'completed', 'completed', 'in_progress'])
+
+  await plan($, { advance: true })
+  await clock.settle()
+  expect((mod.last().steps as Array<{ status: string }>).map(s => s.status)).toEqual(['completed', 'completed', 'completed', 'completed'])
+})
+
+test('a step delegated to a session, or running while a session or a subagent starts, says who runs it', async ($, on) => {
+  const { mod, clock } = await started($, on)
+  await plan($, {
+    items: [
+      { content: 'Port the scanner', status: 'in_progress' },
+      { content: 'Fix the docs', status: 'pending', session: 'docs-fix' },
+      { content: 'Review', status: 'pending' },
+    ],
+  })
+
+  await $.tool.call({ tool: 'Agent', description: 'Port narsil-check audit', prompt: 'secret brief' } as never)
+  await clock.settle()
+  expect(mod.last().steps).toEqual([
+    { text: 'Port the scanner', status: 'in_progress', runner: 'subagent', by: 'Port narsil-check audit' },
+    { text: 'Fix the docs', status: 'pending', runner: 'session', by: 'docs-fix' },
+    { text: 'Review', status: 'pending', runner: 'main' },
+  ])
+
+  await plan($, { done: [1, 2], start: 3 })
+  await $.tool.call({ tool: 'mcp__ccd_session__start_session', title: 'Review the PR', prompt: 'brief' } as never)
+  await clock.settle()
+  const steps = mod.last().steps as Array<Record<string, unknown>>
+  expect(steps[0]).toEqual({ text: 'Port the scanner', status: 'completed', runner: 'subagent', by: 'Port narsil-check audit' })
+  expect(steps[2]).toEqual({ text: 'Review', status: 'in_progress', runner: 'session', by: 'Review the PR' })
+  // The brief a subagent or a session gets never leaves the session.
+  expect(JSON.stringify(mod.reports).includes('secret brief')).toBe(false)
+})
+
+test("a new list keeps who ran a step it still holds; a subagent's own update_plan changes nothing", async ($, on) => {
+  const { mod, clock } = await started($, on)
+  await plan($, { items: [{ content: 'Port the scanner', status: 'in_progress' }] })
+  await $.tool.call({ tool: 'Agent', description: 'Port it' } as never)
+  await $.tool.call({ tool: PLAN, items: [{ content: 'Inside the subagent', status: 'pending' }], agentId: 'agent-7' } as never)
+  await plan($, {
+    items: [
+      { content: 'Port the scanner', status: 'completed' },
+      { content: 'Wire it in', status: 'in_progress' },
+    ],
+  })
+  await clock.settle()
+
+  expect(mod.last().steps).toEqual([
+    { text: 'Port the scanner', status: 'completed', runner: 'subagent', by: 'Port it' },
+    { text: 'Wire it in', status: 'in_progress', runner: 'main' },
+  ])
+})
+
+test("a malformed update_plan is ignored, and a step's text is cut short", async ($, on) => {
+  const { mod, clock } = await started($, on)
+  await plan($, { items: [{ content: 'x'.repeat(500), status: 'weird' }, { status: 'pending' }] })
+  await plan($, { done: ['a', 99], start: -1 })
+  await clock.settle()
+
+  expect(mod.last().steps).toEqual([{ text: 'x'.repeat(200), status: 'pending', runner: 'main' }])
+})
+
+test('set_warnings is always listed and replaces the warnings the report carries', async ($, on) => {
+  const { mod, clock } = await started($, on)
+  expect(mod.tools).toContain('set_warnings')
+
+  const said = (await $.tool.call({ tool: TOOL('set_warnings'), warnings: ['Los tests de voz no corren en CI', '  ', 'Falta probar en vivo'] } as never)) as { result?: string }
+  await clock.settle()
+  expect(said.result).toBe('2 warnings shown in the Narsil Mastermind window.')
+  expect(mod.last().notes).toEqual(['Los tests de voz no corren en CI', 'Falta probar en vivo'])
+
+  await $.tool.call({ tool: TOOL('set_warnings'), warnings: [] } as never)
+  await clock.settle()
+  expect(mod.last().notes).toBe(undefined)
+})
+
+test('set_warnings refuses what is not a list of text', async ($, on) => {
+  await started($, on)
+  const said = (await $.tool.call({ tool: TOOL('set_warnings'), warnings: 'one' } as never)) as { result?: string; isError?: boolean }
+  expect(said.isError).toBe(true)
+})
+
+test('every conversation is told to keep its warnings with set_warnings', async ($, on) => {
+  await started($, on)
+  const sections = (await $.prompt.compose({ model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: [], tools: [], outputStyle: null, traits: [], sections: [] } as never)).sections
+  const warnings = sections.find(s => s.id === 'narsil-mastermind:warnings')
+
+  expect(warnings?.scope).toBe('session')
+  expect(warnings?.text.startsWith('NARSIL MASTERMIND: WARNINGS')).toBe(true)
+  expect(warnings?.text).toContain('set_warnings')
+})

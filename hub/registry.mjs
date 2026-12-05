@@ -58,6 +58,20 @@ const MODEL_NAME = /^[A-Za-z0-9._:[\]-]{1,100}$/
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 // A model the window may choose for a session: a Claude model id.
 const MODEL_ID = /^claude-[a-z0-9-]{1,60}$/
+// The conversation's task list (update_plan's steps, up to 12) with who runs each step, and Claude's own warnings.
+const STEPS_MAX = 12
+const NOTES_MAX = 10
+const STEP_STATUSES = ['pending', 'in_progress', 'completed']
+const RUNNERS = ['main', 'session', 'subagent']
+const stepOf = value => {
+  if (!value || typeof value !== 'object') return undefined
+  const stepText = typeof value.text === 'string' && value.text.trim() ? value.text.slice(0, 200) : undefined
+  const status = oneOf(STEP_STATUSES)(value.status)
+  const runner = oneOf(RUNNERS)(value.runner)
+  if (stepText === undefined || status === undefined || runner === undefined) return undefined
+  const by = text(value.by, 100)
+  return { text: stepText, status, runner, ...(by ? { by } : {}) }
+}
 const SESSION_FIELDS = {
   role: oneOf(['orchestrator']),
   model: matching(MODEL_NAME),
@@ -80,6 +94,14 @@ const SESSION_FIELDS = {
     const base = text(value.base, 200)
     const behind = value.behind === null ? null : count(1_000_000)(value.behind)
     return name && base && behind !== undefined ? { name, base, behind } : undefined
+  },
+  steps: value => {
+    const kept = Array.isArray(value) ? value.map(stepOf).filter(Boolean).slice(0, STEPS_MAX) : []
+    return kept.length > 0 ? kept : undefined
+  },
+  notes: value => {
+    const kept = Array.isArray(value) ? value.filter(note => typeof note === 'string' && note.trim()).map(note => note.slice(0, 300)).slice(0, NOTES_MAX) : []
+    return kept.length > 0 ? kept : undefined
   },
 }
 // A session's chat: what you said and what Claude answered, the newest kept.
