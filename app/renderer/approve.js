@@ -57,7 +57,10 @@ export const spokenName = name => {
 
 const oneLine = text => spellWake(String(text ?? '').replace(/`/g, '').replace(/\s+/g, ' ').trim())
 const sentence = text => (/[.!?…:;]$/.test(text) ? text : `${text}.`)
-const msLeft = (ask, now) => (typeof ask.openedAt === 'number' ? ask.openedAt + ASK_WAIT_MS - now : 0)
+const msLeft = (ask, now) => (ask.openEnded === true ? Infinity : typeof ask.openedAt === 'number' ? ask.openedAt + ASK_WAIT_MS - now : 0)
+/** For this long after a question closed while it waited for its answer, a dictation is taken as that late answer. */
+export const LATE_MS = 20_000
+export const LATE = 'Esa pregunta ya se cerró: no envié tu respuesta.'
 
 /**
  * What is read for a permission, whether it holds the whole of what is approved, and if not why: 'long', or
@@ -148,8 +151,10 @@ export function approvalNote(step, detail) {
  * Feed it the pending asks (asks), each «Confirmo» heard (confirm) and each dictation (dictation, which says
  * whether it answered a question).
  */
-export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = () => {}, hold = () => {} }) {
+export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = () => {}, hold = () => {}, listen = () => {} }) {
   const seen = new Set()
+  // When a question that waited for its spoken answer closed without it (out of time, or gone from the hub).
+  let closedAt
   // { ask, content, question?, phase: 'reading' | 'confirm' | 'answer' | 'sending', answer?, readEndedAt? }
   let current
   let isHolding = false
@@ -215,8 +220,12 @@ export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = 
     }
     const text = questionSpeech(name, on.question)
     if (text === undefined) return read(on, `${name} pregunta algo con una palabra de voz: respóndelo en su tarjeta.`, () => leave(on, 'card', 'words'))
-    // A dictation started while it read (and cut it short) answers it too.
-    read(on, text, result => (result === 'done' || result === 'stopped' ? waitAnswer(on) : leave(on, 'card', result)))
+    // Read whole, the microphone opens for the answer; a dictation started while it read (and cut it short) answers it too.
+    read(on, text, result => {
+      if (result !== 'done' && result !== 'stopped') return leave(on, 'card', result)
+      waitAnswer(on)
+      if (result === 'done') listen()
+    })
   }
 
   return {
@@ -224,7 +233,10 @@ export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = 
     asks(list) {
       const byId = new Map(list.map(ask => [ask.id, ask]))
       // Answered on its card, or the session stopped waiting.
-      if (current && !byId.has(current.ask.id)) leave(current, undefined, undefined)
+      if (current && !byId.has(current.ask.id)) {
+        if (current.question && (current.phase === 'answer' || current.phase === 'confirm')) closedAt = now()
+        leave(current, undefined, undefined)
+      }
       else if (current && contentOf(byId.get(current.ask.id)) !== current.content) leave(current, 'card', 'changed')
       for (const ask of [...list].sort((a, b) => (a.openedAt ?? 0) - (b.openedAt ?? 0))) {
         if (current) return
@@ -255,7 +267,17 @@ export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = 
     /** A dictation's text; true when it answered the question waiting for it (it then is not sent elsewhere). */
     dictation(text) {
       const on = current
-      if (typeof text !== 'string' || !on?.question || (on.phase !== 'answer' && on.phase !== 'confirm') || msLeft(on.ask, now()) <= 0) return false
+      if (typeof text !== 'string') return false
+      const isWaiting = on?.question !== undefined && (on.phase === 'answer' || on.phase === 'confirm')
+      // A late answer goes nowhere: not to the session as a message, which it was not meant as.
+      const isLate = isWaiting ? msLeft(on.ask, now()) <= 0 : closedAt !== undefined && now() - closedAt <= LATE_MS
+      if (isLate) {
+        if (isWaiting) leave(on, undefined, undefined)
+        closedAt = undefined
+        void Promise.resolve(speak(LATE)).catch(() => {})
+        return true
+      }
+      if (!isWaiting) return false
       const pick = answerFrom(on.question, text)
       const picks = Object.create(null)
       picks[on.question.question] = pick

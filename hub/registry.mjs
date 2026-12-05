@@ -211,7 +211,8 @@ export function createRegistry(now = () => Date.now()) {
       ask = { ...base, tool: text(data.tool, 200), summary: text(data.summary) ?? '' }
     } else if (data.kind === 'question') {
       if (!Array.isArray(data.questions) || data.questions.length === 0) throw new Refusal(400, 'a question carries its questions')
-      ask = { ...base, questions: data.questions }
+      // Open-ended: the session waits while the window is open, so the window shows no countdown.
+      ask = { ...base, questions: data.questions, ...(data.openEnded === true ? { openEnded: true } : {}) }
     } else {
       throw new Refusal(400, 'unknown ask kind')
     }

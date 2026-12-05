@@ -77,6 +77,20 @@ test('a card whose ask is gone leaves', () => {
 
 const buttonsOf = node => node.children.filter(c => c.tag === 'div').flatMap(d => d.children.filter(c => c.tag === 'button'))
 
+const texts = node => [node.textContent, ...node.children.flatMap(texts)]
+
+test('an open-ended question has no countdown and stays answerable', () => {
+  const container = new Node('div')
+  const cards = createCards(container, { reply: async () => true, nameOf: () => 'demo' })
+  cards.show([{ ...question, openEnded: true }], 2000 + 600_000)
+  assert.ok(texts(container).includes('sin límite'))
+  assert.ok(!texts(container).includes('Respóndelo en Claude'))
+  // A question the session waits 30 s for has run out by then.
+  const timed = new Node('div')
+  createCards(timed, { reply: async () => true, nameOf: () => 'demo' }).show([question], 2000 + 600_000)
+  assert.ok(texts(timed).includes('Respóndelo en Claude'))
+})
+
 test('a card that ran out of time stays off even when a reply sent just before fails', async () => {
   const container = new Node('div')
   let fail

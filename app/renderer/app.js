@@ -159,6 +159,8 @@ const approver = createApprover({
     speaker.hold(isHeld)
   },
   onStep: (askId, step, detail) => cards.note(askId, approvalNote(step, detail)),
+  // A question read whole opens the microphone for its answer, as a reply does: no «Narsil» needed.
+  listen: () => void api.voice?.dictate({ reply: true }),
 })
 
 speakerButton.addEventListener('click', () => {

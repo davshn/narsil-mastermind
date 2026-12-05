@@ -14,6 +14,8 @@ const question = (id = 'q1', more = {}) => ({ id, sessionId: 's1', kind: 'questi
 function setup({ isTaken = true, name = 'mastermind' } = {}) {
   let clock = 0
   const holds = []
+  // Each time the approver opened the microphone for an answer.
+  const listens = []
   const spoken = []
   const replies = []
   const steps = []
@@ -32,10 +34,11 @@ function setup({ isTaken = true, name = 'mastermind' } = {}) {
     hold: isHeld => holds.push(isHeld),
     now: () => clock,
     onStep: (id, step, detail) => steps.push([id, step, detail]),
+    listen: () => listens.push(clock),
   })
   const at = ms => (clock = ms)
   const heard = (confidence = 'High') => approver.confirm({ type: 'confirm', confidence, isolated: true })
-  return { approver, spoken, replies, steps, at, heard, holds }
+  return { approver, spoken, replies, steps, at, heard, holds, listens }
 }
 
 // Reads the last thing spoken to its end, as the speaker would after playing it.
@@ -217,6 +220,67 @@ test('a question: read, answered by dictation, read back, and sent with Confirmo
   assert.deepEqual(replies, [['q1', { answers: { '¿Sigo con el paso 9?': 'Mejor la primera' } }]])
   assert.equal(spoken.at(-1).text, 'Enviado.')
   assert.equal(approver.dictation('otra'), false)
+})
+
+test('an open-ended question opens the microphone once read, and waits for its answer with no time limit', async () => {
+  const context = setup()
+  const { approver, spoken, replies, at, heard, listens } = context
+  approver.asks([question('q1', { openEnded: true })])
+  assert.deepEqual(listens, [])
+  at(13_000)
+  await ends(context)
+  // Read whole: the microphone opens at once, no «Narsil» needed.
+  assert.deepEqual(listens, [13_000])
+  // Ten minutes later it still takes the answer.
+  at(600_000)
+  assert.equal(approver.dictation('la dos'), true)
+  at(604_000)
+  await ends(context)
+  assert.equal(listens.length, 1)
+  at(606_000)
+  assert.equal(heard(), true)
+  await tick()
+  assert.deepEqual(replies, [['q1', { answers: { '¿Sigo con el paso 9?': 'Todavía no' } }]])
+  assert.equal(spoken.at(-1).text, 'Enviado.')
+})
+
+test('the microphone opens only for a question read whole: not one cut short by a dictation, nor a permission', async () => {
+  const context = setup()
+  context.approver.asks([question('q1', { openEnded: true })])
+  await ends(context, 'stopped')
+  context.approver.asks([permission('p1', { openedAt: 1 })])
+  await ends(context)
+  assert.deepEqual(context.listens, [])
+})
+
+test('an answer dictated once its question closed is not sent anywhere: the window says so', async () => {
+  const late = 'Esa pregunta ya se cerró: no envié tu respuesta.'
+  // Out of time (a session that waits 30 s).
+  const timed = setup()
+  timed.approver.asks([question()])
+  await ends(timed)
+  timed.at(31_000)
+  assert.equal(timed.approver.dictation('la dos'), true)
+  assert.equal(timed.spoken.at(-1).text, late)
+  assert.deepEqual(timed.replies, [])
+  // Gone from the hub while it waited for the answer: for 20 s after, a dictation is taken as that answer.
+  const gone = setup()
+  gone.approver.asks([question('q1', { openEnded: true })])
+  await ends(gone)
+  gone.at(5_000)
+  gone.approver.asks([])
+  gone.at(20_000)
+  assert.equal(gone.approver.dictation('sí'), true)
+  assert.equal(gone.spoken.at(-1).text, late)
+  // Said once: the next dictation is a message again.
+  assert.equal(gone.approver.dictation('revisa el plan'), false)
+  // An answered question leaves nothing behind, and 20 s later neither does one that went.
+  const later = setup()
+  later.approver.asks([question('q1', { openEnded: true })])
+  await ends(later)
+  later.approver.asks([])
+  later.at(21_000)
+  assert.equal(later.approver.dictation('sí'), false)
 })
 
 test('a dictation that cut the question short still answers it', async () => {
