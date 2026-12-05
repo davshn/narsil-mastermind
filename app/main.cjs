@@ -20,6 +20,7 @@ const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
 const { endpointFrom, languageCodesFor, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
 const { createListener } = require('./voice/listener.cjs')
+const { dictationVocabulary, projectNames } = require('./voice/vocabulary.cjs')
 const { createSayer, readFishKey, readFishVoice, speechEndpointFrom, synthesize } = require('./voice/speech.cjs')
 
 // The hub counts the window as open for 10 s after a beat.
@@ -60,6 +61,13 @@ const say = createSayer({
 })
 ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 
+// The open sessions' projects, for the words a dictation expects (voice/vocabulary.cjs).
+let projects = []
+async function refreshProjects() {
+  const reply = await hub.request('GET', '/sessions')
+  if (reply.ok) projects = projectNames(reply.json)
+}
+
 function startVoice(window) {
   if (process.env.MASTERMIND_VOICE === 'off') return
   const publish = event => {
@@ -72,8 +80,14 @@ function startVoice(window) {
     ear,
     publish,
     readKey: () => readGeminiKey({ stateDir: defaultStateDir() }),
-    openDictation: options => openDictation({ ...options, endpoint, languageCodes: languageCodesFor(options.language, process.env) }),
+    openDictation: options => {
+      // The projects as last read: a dictation never waits for the hub.
+      void refreshProjects()
+      const vocabulary = dictationVocabulary({ stateDir: defaultStateDir(), projects })
+      return openDictation({ ...options, endpoint, languageCodes: languageCodesFor(options.language, process.env), vocabulary })
+    },
   })
+  void refreshProjects()
   voice.start()
   window.on('closed', () => {
     voice.stop()

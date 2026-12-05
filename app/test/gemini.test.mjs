@@ -76,6 +76,13 @@ test('opens Gemini Live with the key, asks for the transcription only, and start
   assert.equal(socket.binaryType, 'arraybuffer')
 })
 
+test('gives Gemini the language and the words to expect when there are some', async () => {
+  const { socket } = await opened({ languageCodes: ['es-419'], vocabulary: ['Narsil', 'mergear'] })
+  assert.deepEqual(socket.sent[0].setup.inputAudioTranscription, { languageCodes: ['es-419'], customVocabulary: ['Narsil', 'mergear'] })
+  const bare = await opened({ vocabulary: [] })
+  assert.deepEqual(bare.socket.sent[0].setup.inputAudioTranscription, {})
+})
+
 test('sends the audio as 16 kHz PCM and gathers the words as they come', async () => {
   const { dictation, socket, texts } = await opened()
   dictation.audio('AAAA')
