@@ -24,7 +24,41 @@ test('«ve a la conversación» or «cambia a la conversación» and part of a s
   assert.deepEqual(switchFrom('Narsil, ve a la conversación pet', SESSIONS), { to: 'pet' })
 })
 
+// The sessions open when these were dictated, and what Gemini wrote for them.
+const MASTERMIND = session('mastermind', 'E:\\Proyectos\\narsil-mastermind', { title: 'narsil-mastermind' })
+const ROBOT = session('robot', 'E:\\Proyectos\\narsil-boss\\.claude\\worktrees\\narsil-pet-robot-components-fc2c74', { title: 'narsil-pet-robot-components-fc2c74' })
+const ANDURIL = session('anduril', 'E:\\Proyectos\\anduril-bot\\.claude\\worktrees\\own-server-cloud-135c10', { title: 'own-server-cloud-135c10' })
+const OPEN = [MASTERMIND, ROBOT, ANDURIL]
+
+test('«cambiar la conversación de…» and «cambia de conversación a…» are asked as well', () => {
+  assert.deepEqual(switchFrom('Cambiar la conversación de Narsil Mastermind.', OPEN), { to: 'mastermind' })
+  assert.deepEqual(switchFrom('cambia de conversación a mastermind', OPEN), { to: 'mastermind' })
+  assert.deepEqual(switchFrom('Cambiar a la conversación robot', OPEN), { to: 'robot' })
+})
+
+test('a name Gemini spelled its own way still finds its session', () => {
+  assert.deepEqual(switchFrom('Cambia a la conversación de Narciss Mastermind.', OPEN), { to: 'mastermind' })
+  assert.deepEqual(switchFrom('ve a la conversación robo', OPEN), { to: 'robot' })
+  assert.deepEqual(switchFrom('ve a la conversación anduri', OPEN), { to: 'anduril' })
+  // Each word said must fit one of the session's, so two words that fit two sessions are read as a choice.
+  assert.deepEqual(switchFrom('Cambiar la conversación de robo de anduri.', OPEN), { choices: [ROBOT, ANDURIL] })
+  assert.deepEqual(switchFrom('ve a la conversación robot de narsil', OPEN), { to: 'robot' })
+})
+
+test('a session in a worktree also answers to its repository', () => {
+  assert.deepEqual(switchFrom('ve a la conversación anduril', OPEN), { to: 'anduril' })
+  assert.deepEqual(switchFrom('ve a la conversación anduril bot', OPEN), { to: 'anduril' })
+  assert.deepEqual(switchFrom('ve a la conversación own server', OPEN), { to: 'anduril' })
+})
+
+test('words that fit no session are a message, however close the command', () => {
+  assert.equal(switchFrom('cambiar la conversación de tono', OPEN), undefined)
+  assert.equal(switchFrom('ve a la conversación de la casa', OPEN), undefined)
+  assert.equal(switchFrom('cambia de conversación a otra cosa', OPEN), undefined)
+})
+
 test('without «conversación» it is a message, even when it names a session', () => {
+  assert.equal(switchFrom('Cambiar a Narsil Mastermind', OPEN), undefined)
   assert.equal(switchFrom('ve a pet', SESSIONS), undefined)
   assert.equal(switchFrom('Ve a narsil-pet.', SESSIONS), undefined)
   assert.equal(switchFrom('cambia a la orquestadora', SESSIONS), undefined)
