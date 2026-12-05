@@ -123,6 +123,12 @@ export function createReader() {
         .map(entry => reportSpeech(entry.text, name) ?? spokenText(entry.text))
         .filter(text => text !== '')
     },
+    /** What is read on switching to a session: its last answer, a report as a report; undefined when it has none. */
+    last(name, chat) {
+      const entry = chat.filter(item => item.from === 'claude' && typeof item.text === 'string').at(-1)
+      if (!entry) return undefined
+      return (reportSpeech(entry.text, name) ?? spokenText(entry.text)) || undefined
+    },
     warnings(lines) {
       const before = seenWarnings
       seenWarnings = new Set(lines)

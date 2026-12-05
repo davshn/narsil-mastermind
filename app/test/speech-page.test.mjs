@@ -78,6 +78,16 @@ test('the reader says only answers that arrive while a session is shown, reports
   assert.deepEqual(reader.chat('local_b', 'boss', [{ from: 'claude', text: 'De antes.', at: 9 }, { from: 'claude', text: '```\nx\n```', at: 10 }]), [])
 })
 
+test('switching to a session, its last answer is read: a report as a report, nothing when it has none', () => {
+  const reader = createReader()
+  const chat = [{ from: 'claude', text: 'Primera.', at: 1 }, { from: 'claude', text: 'La **última** respuesta.', at: 2 }, { from: 'you', text: 'gracias', at: 3 }]
+  assert.equal(reader.last('pet', chat), 'La última respuesta.')
+  assert.equal(reader.last('pet', [{ from: 'claude', text: 'STATUS: done\nDECISION: none\nSUMMARY: Listo.', at: 1 }]), 'pet terminó. Listo.')
+  assert.equal(reader.last('pet', [{ from: 'you', text: 'hola', at: 1 }]), undefined)
+  assert.equal(reader.last('pet', [{ from: 'claude', text: '```\nx\n```', at: 1 }]), undefined)
+  assert.equal(reader.last('pet', []), undefined)
+})
+
 test('the reader says a warning once, when it appears, not those there at the start', () => {
   const reader = createReader()
   assert.deepEqual(reader.warnings(['Falta el plan.']), [])
