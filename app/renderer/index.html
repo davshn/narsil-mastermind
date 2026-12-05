@@ -37,6 +37,17 @@
       </article>
       <div class="map-area">
         <div id="map" class="map" role="img" aria-label="Mapa mental"></div>
+        <form id="tune" class="tune" hidden aria-labelledby="tune-title">
+          <h3 id="tune-title">Modelo y esfuerzo</h3>
+          <p id="tune-now" class="tune-note"></p>
+          <label>Modelo <select id="tune-model"></select></label>
+          <label>Esfuerzo <select id="tune-effort"></select></label>
+          <p class="tune-note">Va con su conversación principal desde su próxima respuesta. El selector de la app de Claude sigue mostrando el suyo.</p>
+          <div class="tune-actions">
+            <button type="submit" class="primary">Aplicar</button>
+            <button type="button" id="tune-close" class="secondary">Cerrar</button>
+          </div>
+        </form>
         <div id="asks" class="asks" aria-live="assertive" aria-label="Permisos y preguntas que esperan tu respuesta"></div>
       </div>
       <article class="panel" id="chat">

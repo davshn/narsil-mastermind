@@ -400,6 +400,41 @@ test('a prompt needs text and a session the hub knows', async t => {
   assert.equal((await call(port, 'GET', '/sessions/local_zz/prompts')).status, 404)
 })
 
+test("a session's model and effort chosen in the window wait in the hub for its mod, and show in the list", async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', model: 'claude-opus-5-5', effort: 'high' } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/choice')).json, {})
+  const chosen = await call(port, 'POST', '/sessions/local_a1/choice', { body: { model: 'claude-mythos-5-2', effort: 'max' } })
+  assert.equal(chosen.status, 200)
+  assert.deepEqual(chosen.json, { model: 'claude-mythos-5-2', effort: 'max' })
+  // The mod reads it at every beat: it stays until the window changes it.
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/choice')).json, { model: 'claude-mythos-5-2', effort: 'max' })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/choice')).json, { model: 'claude-mythos-5-2', effort: 'max' })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.equal(session.model, 'claude-opus-5-5')
+  assert.equal(session.effort, 'high')
+  assert.deepEqual(session.choice, { model: 'claude-mythos-5-2', effort: 'max' })
+  // Back to the session's own: one field, then the other.
+  assert.deepEqual((await call(port, 'POST', '/sessions/local_a1/choice', { body: { model: null, effort: 'low' } })).json, { effort: 'low' })
+  assert.deepEqual((await call(port, 'POST', '/sessions/local_a1/choice', { body: { model: null, effort: null } })).json, {})
+  assert.equal((await call(port, 'GET', '/sessions')).json[0].choice, undefined)
+})
+
+test('a choice names a Claude model and an effort level, for a session the hub knows', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', model: 'not a model!', effort: 'huge' } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.equal(session.model, undefined)
+  assert.equal(session.effort, undefined)
+  for (const body of [{ model: 'gpt-5' }, { model: 'claude-opus 5' }, { effort: 'huge' }, { effort: 3 }, [], 'x']) {
+    assert.equal((await call(port, 'POST', '/sessions/local_a1/choice', { body })).status, 400, JSON.stringify(body))
+  }
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/choice', { body: { effort: 'low' } })).status, 404)
+  assert.equal((await call(port, 'GET', '/sessions/local_zz/choice')).status, 404)
+  assert.equal((await call(port, 'GET', '/sessions/%E0/choice')).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/choice', { body: { effort: 'low' }, token: null })).status, 403)
+})
+
 test('the hub quits when nobody talks to it for its idle time', async t => {
   const { child } = await startHub(t, { MASTERMIND_IDLE_MS: '300' })
   const code = await exited(child)

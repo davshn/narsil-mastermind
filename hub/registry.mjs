@@ -53,8 +53,15 @@ const limitOf = value => {
   const resetsAt = matching(/^[0-9T:.+Z-]{1,40}$/)(value.resetsAt)
   return { kind, percentUsed, ...(resetsAt === undefined ? {} : { resetsAt }) }
 }
+// The model a session runs on as the engine names it (an id or an alias), and the effort levels it takes.
+const MODEL_NAME = /^[A-Za-z0-9._:[\]-]{1,100}$/
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+// A model the window may choose for a session: a Claude model id.
+const MODEL_ID = /^claude-[a-z0-9-]{1,60}$/
 const SESSION_FIELDS = {
   role: oneOf(['orchestrator']),
+  model: matching(MODEL_NAME),
+  effort: oneOf(EFFORTS),
   limits: value => {
     const kept = Array.isArray(value) ? value.slice(0, 5).map(limitOf).filter(Boolean) : []
     return kept.length > 0 ? kept : undefined
@@ -95,8 +102,15 @@ export function createRegistry(now = () => Date.now()) {
   // Readers waiting for an ask to settle, by ask id.
   const waiters = new Map()
 
+  // The model and effort chosen in the window for a session, by id: { model?, effort? }, kept until changed.
+  const choices = new Map()
+
   function forgetSilent() {
-    for (const [id, entry] of sessions) if (now() - entry.at > SESSION_FORGET_MS) sessions.delete(id)
+    for (const [id, entry] of sessions) {
+      if (now() - entry.at <= SESSION_FORGET_MS) continue
+      sessions.delete(id)
+      choices.delete(id)
+    }
   }
 
   function reportSession(data) {
@@ -119,7 +133,34 @@ export function createRegistry(now = () => Date.now()) {
 
   function listSessions() {
     forgetSilent()
-    return [...sessions.values()].sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.at - a.at)
+    return [...sessions.values()]
+      .sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || b.at - a.at)
+      .map(session => (choices.has(session.sessionId) ? { ...session, choice: choices.get(session.sessionId) } : session))
+  }
+
+  // A choice: { model, effort }, each a value or null for the session's own; one left out stays as it was.
+  function choose(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Refusal(400, 'bad choice')
+    const choice = { ...(choices.get(sessionId) ?? {}) }
+    for (const [key, check] of [['model', matching(MODEL_ID)], ['effort', oneOf(EFFORTS)]]) {
+      if (!(key in data)) continue
+      if (data[key] === null) {
+        delete choice[key]
+        continue
+      }
+      const value = check(data[key])
+      if (value === undefined) throw new Refusal(400, `bad ${key}`)
+      choice[key] = value
+    }
+    if (Object.keys(choice).length > 0) choices.set(sessionId, choice)
+    else choices.delete(sessionId)
+    return choice
+  }
+
+  function readChoice(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    return choices.get(sessionId) ?? {}
   }
 
   function addEvent(sessionId, data) {
@@ -281,6 +322,8 @@ export function createRegistry(now = () => Date.now()) {
     eventsSince,
     queuePrompt,
     takePrompts,
+    choose,
+    readChoice,
     addChat,
     readChat,
     beatWindow,

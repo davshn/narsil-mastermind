@@ -63,6 +63,8 @@ const RX = 176;
 const RY = 164;
 const NODE = 28;
 const CORE = 54;
+/** The core, where baby Narsil stands, in the drawing's units: a click there opens the model and effort panel. */
+export const CORE_AT = { x: CX, y: CY, r: CORE };
 /** Where spokes and pulses meet the core: outside the context ring. */
 const HUB = CORE + 8;
 const FONT = 'font-family="SF Mono, ui-monospace, Menlo, monospace"';
