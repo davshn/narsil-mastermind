@@ -8,38 +8,40 @@ import { STATIONS } from './stations.js';
 import { WORDS } from './words.js';
 /** The most the Svg element takes, in characters. */
 export const SVG_LIMIT = 131072;
-// Narsil's palette (words.ts PALETTE): blue for work, green for memory, red for what went wrong.
-// The ground is the pane's own, so the rim around the words blends in; the map paints no ground of its own.
+// Narsil's palette (words.ts PALETTE): blue for work, green for memory, red for what went wrong, in the tones of
+// the Web3 portfolio (the window's styles.css): its aqua-blue for work, its grounds and inks.
+// The ground is the window's own (styles.css --bg), so the rim around the words blends in; the map paints no ground of its own.
+// Every DARK value must differ from the others: the light rules find each color by its dark value.
 export const DARK = {
-    ground: '#262624',
-    raised: '#1d1f26',
-    line: '#3a3f4b',
-    spoke: '#2c303a',
-    bone: '#ebe6dc',
-    ash: '#b4b9c8',
-    dim: '#9aa0b0',
-    accent: '#3b8bff',
-    hot: '#8cb9ff',
+    ground: '#070a0d',
+    raised: '#0b1014',
+    line: '#2a3a42',
+    spoke: '#1c282e',
+    bone: '#f2f7f8',
+    ash: '#b4c3ca',
+    dim: '#8a9aa3',
+    accent: '#55cfe5',
+    hot: '#a9e9f3',
     red: '#f0435a',
     mem: '#22b573',
     memHot: '#7fddb0',
     // One step away from `bone`, so that the light rules can give the route a color of its own.
-    trail: '#ebe6dd',
+    trail: '#f2f7f9',
 };
 export const LIGHT = {
-    ground: '#faf9f5',
+    ground: '#f2f5f5',
     raised: '#ffffff',
-    line: '#cfd3dc',
-    spoke: '#e3e6ec',
-    bone: '#1f2228',
-    ash: '#3f444e',
-    dim: '#5b6170',
-    accent: '#2f6fd6',
-    hot: '#1d4fa3',
+    line: '#c9d5d8',
+    spoke: '#e1e8ea',
+    bone: '#11181c',
+    ash: '#3b4a52',
+    dim: '#65747c',
+    accent: '#0e6f8c',
+    hot: '#0b4f66',
     red: '#d12f45',
     mem: '#178a57',
     memHot: '#0f6b43',
-    trail: '#9c978b',
+    trail: '#7d8f96',
 };
 /**
  * The drawing is made in the dark palette, and these rules repaint it where the surface around it is light.
