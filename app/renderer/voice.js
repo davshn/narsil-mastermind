@@ -47,6 +47,22 @@ export function voiceNote(event) {
   }
 }
 
+/**
+ * The chime for a voice event, or undefined: 'open' as the microphone opens, 'close' as it closes for Gemini to
+ * transcribe, 'fail' when a dictation fails. was is the dictation's phase before the event.
+ */
+export function chimeFor(was, event) {
+  const isOpen = was === 'connecting' || was === 'listening'
+  if (event.type === 'state') {
+    if (was === 'idle' && event.dictation === 'connecting') return 'open'
+    if (isOpen && event.dictation === 'finishing') return 'close'
+    return undefined
+  }
+  // A reply nobody gave is no failure: the microphone just closes.
+  if (event.type === 'error') return event.reason === 'no-reply' ? 'close' : 'fail'
+  return undefined
+}
+
 /** The speaker button: pressed while the window's voice is muted, glowing while it reads. */
 export function speakerFor({ isMuted, isSpeaking }) {
   if (isMuted) return { pressed: true, speaking: false, title: 'Activar la voz de la ventana' }
