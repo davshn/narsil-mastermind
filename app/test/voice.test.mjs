@@ -380,12 +380,42 @@ test('Narsil opens a dictation only as a word said on purpose: on its own and cl
   for (let i = 0; i < 3; i++) talk(true)
   voice.hear({ type: 'heard', word: 'wake', confidence: 'High' })
   assert.equal(opens.length, 0)
-  // On its own, but the recognizer was not sure of it.
-  narsil('Low')
+  // On its own, but the recognizer rejected it or said nothing of how sure it was.
+  narsil('Rejected')
   assert.equal(opens.length, 0)
   narsil(null)
   assert.equal(opens.length, 0)
-  // On its own and clear.
-  narsil('Medium')
+  // On its own, even when the recognizer was not very sure (Low): your voice is not always clear to it.
+  narsil('Low')
   assert.equal(opens.length, 1)
+})
+
+test('Narsil is looser than Confirmo: up to 3 s of voice, heard up to 3 s after, at Low', () => {
+  const { voice, opens, talk, last } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  // «Narsil, tengo…»: 2.6 s of voice after a silence, heard 0.4 s after it ended.
+  for (let i = 0; i < 4; i++) talk(false)
+  for (let i = 0; i < 13; i++) talk(true)
+  for (let i = 0; i < 2; i++) talk(false)
+  voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
+  // The same burst is too long for Confirmo.
+  assert.equal(last('confirm').isolated, false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
+  assert.equal(opens.length, 1)
+})
+
+test('Narsil heard 3 s after its burst ended, or after 3.2 s of voice, opens nothing', () => {
+  const { voice, opens, talk } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  for (let i = 0; i < 4; i++) talk(false)
+  for (let i = 0; i < 3; i++) talk(true)
+  for (let i = 0; i < 16; i++) talk(false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'High' })
+  assert.equal(opens.length, 0)
+  for (let i = 0; i < 16; i++) talk(true)
+  talk(false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'High' })
+  assert.equal(opens.length, 0)
 })
