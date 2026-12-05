@@ -33,6 +33,27 @@ const WAKE_WORD = { wordMaxMs: 3_000, silenceBeforeMs: 600, heardWithinMs: 3_000
 const WAKE_CONFIDENCES = new Set(['High', 'Medium', 'Low'])
 const TICK_MS = 200
 
+// Words a Spanish sentence does not end on: joining words, articles, prepositions and pronouns before a verb.
+// A pause after one ("Quiero que…") is you thinking, not the end of what you say.
+const HANGING_WORDS = new Set(
+  (
+    'que y e o u ni pero porque aunque como cuando donde si mientras pues entonces ' +
+    'de del a al en con sin para por sobre entre hasta desde hacia según contra ' +
+    'el la los las lo un una unos unas mi mis tu tus su sus este esta estos estas ese esa esos esas ' +
+    'se me te le les nos muy más'
+  ).split(' '),
+)
+
+/** Whether the words so far hang, waiting for more: they end in a hanging word, a comma, a colon or an ellipsis. */
+function looksUnfinished(text) {
+  const trimmed = String(text ?? '').trim()
+  if (trimmed === '') return false
+  if (/[,:;…]$|\.\.\.$/.test(trimmed)) return true
+  if (/[.!?]["»)\]]*$/.test(trimmed)) return false
+  const word = trimmed.split(/\s+/).at(-1).toLowerCase().replace(/[^\p{L}]/gu, '')
+  return HANGING_WORDS.has(word)
+}
+
 function createVoice({
   ear,
   openDictation,
@@ -40,7 +61,9 @@ function createVoice({
   publish,
   now = Date.now,
   // Silence after speech that ends a dictation.
-  silenceMs = 1_500,
+  silenceMs = 2_000,
+  // The same when the words so far hang ("Quiero que…", looksUnfinished): a pause to think.
+  pauseMs = 4_000,
   // Silence from the start, with no speech, that drops it.
   noSpeechMs = 10_000,
   // The same for a reply, opened by itself once an answer is read: shorter, as nobody asked for it.
@@ -53,7 +76,7 @@ function createVoice({
   let earState = { ear: 'off' }
   // The ear's voice ticks of the last few seconds: { at, isTalking }.
   let ticks = []
-  let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming, isReply }
+  let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming, isReply, text }
 
   const state = () => ({ type: 'state', ...earState, dictation: dictation?.phase ?? 'idle' })
   const showState = () => publish(state())
@@ -112,6 +135,7 @@ function createVoice({
       key,
       language: earState.language,
       onText: text => {
+        current.text = text
         if (dictation === current) publish({ type: 'text', text })
       },
       onDrop: () => {
@@ -147,7 +171,7 @@ function createVoice({
       current.lastVoiceAt = at
     }
     if (at - current.startedAt >= maxMs) return finish(current)
-    if (current.hasSpoken && at - current.lastVoiceAt >= silenceMs) return finish(current)
+    if (current.hasSpoken && at - current.lastVoiceAt >= (looksUnfinished(current.text) ? pauseMs : silenceMs)) return finish(current)
     if (!current.hasSpoken && at - current.startedAt >= (current.isReply ? replyNoSpeechMs : noSpeechMs)) {
       return cancel(current, current.isReply ? 'no-reply' : 'no-speech')
     }
@@ -229,4 +253,4 @@ function createVoice({
   }
 }
 
-module.exports = { createVoice }
+module.exports = { createVoice, looksUnfinished }

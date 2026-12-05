@@ -123,14 +123,14 @@ test('the page chimes as the microphone opens: what the microphone hears meanwhi
   assert.equal(last('state').dictation, 'listening')
 })
 
-test('about 1.5 s of silence after speaking ends the dictation and gives its text', async () => {
+test('about 2 s of silence after speaking ends the dictation and gives its text', async () => {
   const context = setup()
   const { ear, opens, talk, last } = context
   await dictating(context)
   talk(false)
   talk(true)
   talk(true)
-  talk(false, 700)
+  talk(false, 1200)
   assert.equal(opens[0].ended, false)
   talk(false, 800)
   assert.equal(opens[0].ended, true)
@@ -140,6 +140,43 @@ test('about 1.5 s of silence after speaking ends the dictation and gives its tex
   await tick()
   assert.deepEqual(last('done'), { type: 'done', text: 'revisa el build' })
   assert.equal(last('state').dictation, 'idle')
+})
+
+test('a pause where the words so far hang («Quiero que») waits 4 s before ending the dictation', async () => {
+  const context = setup()
+  const { opens, talk } = context
+  await dictating(context)
+  talk(true)
+  opens[0].options.onText('Quiero que')
+  talk(false, 3800)
+  assert.equal(opens[0].ended, false)
+  // You go on: the next pause, after a whole sentence, ends it at 2 s.
+  talk(true)
+  opens[0].options.onText('Quiero que le bajemos un poco.')
+  talk(false, 2000)
+  assert.equal(opens[0].ended, true)
+})
+
+test('a pause after words that hang still ends the dictation at 4 s', async () => {
+  const context = setup()
+  const { opens, talk } = context
+  await dictating(context)
+  talk(true)
+  opens[0].options.onText('revisa la rama de,')
+  talk(false, 3800)
+  assert.equal(opens[0].ended, false)
+  talk(false, 200)
+  assert.equal(opens[0].ended, true)
+})
+
+test('words hang when they end in a joining word, an article or a comma; a sentence mark ends them', () => {
+  const { looksUnfinished } = controller
+  for (const text of ['Quiero que', 'revisa la rama y', 'abre el', 'Mergea la de', 'para', 'Quiero que,', 'Hazlo así,', 'y entonces…', 'mira esto:', 'PARA']) {
+    assert.equal(looksUnfinished(text), true, text)
+  }
+  for (const text of ['Quiero que lo hagas.', '¿Qué?', 'revisa el build', 'mergea la rama', '', undefined, 'sí']) {
+    assert.equal(looksUnfinished(text), false, String(text))
+  }
 })
 
 test('silence before any speech waits, then gives up without sending anything', async () => {
@@ -184,7 +221,7 @@ test('a reply that is said is a dictation like any other: its silence ends it an
   await tick()
   for (let i = 0; i < 20; i++) talk(false)
   talk(true)
-  for (let i = 0; i < 7; i++) talk(false)
+  for (let i = 0; i < 9; i++) talk(false)
   assert.equal(opens[0].ended, false)
   talk(false)
   assert.equal(opens[0].ended, true)
@@ -243,7 +280,7 @@ test('silence reached while Gemini still opens ends the dictation as soon as it 
   voice.hear({ type: 'ready', language: 'es-MX' })
   narsil()
   talk(true)
-  talk(false, 1600)
+  talk(false, 2100)
   assert.equal(opens[0].ended, false)
   voice.hear({ type: 'audio', data: 'AAAA' })
   opens[0].accept()
