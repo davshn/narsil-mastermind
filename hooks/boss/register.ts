@@ -7,6 +7,7 @@ import type { EngineInterface, PromptComposeSection, Register } from 'claude-cod
 
 import type { BossSession } from '../../types'
 import { PLUGIN, toolName } from '../idea/record'
+import { showWindow } from '../window'
 import { BRIEF_MARK, ORCHESTRATOR, PROJECT_SESSION, usageText } from './rules'
 import type { Limit } from './rules'
 
@@ -54,6 +55,14 @@ async function openMode($: EngineInterface): Promise<boolean> {
   await update($, session, () => ({ isOrchestrator: true, isProjectSession: false }))
   await listUsageTool($)
   return !was
+}
+
+// The line the opening adds: the window comes to this conversation, or opens on it.
+async function windowLine($: EngineInterface): Promise<string> {
+  const shown = await showWindow($).catch(() => 'closed' as const)
+  if (shown === 'open') return '\nThe Narsil Mastermind window shows this conversation.'
+  if (shown === 'opening') return '\nOpening the Narsil Mastermind window on this conversation.'
+  return ''
 }
 
 async function closeMode($: EngineInterface): Promise<boolean> {
@@ -114,10 +123,12 @@ export function registerBoss(on: On): void {
       return { text: (await closeMode($)) ? 'Orchestrator mode is off in this session.' : 'Orchestrator mode is not on in this session.' }
     }
     if (!ON_WORDS.has(word)) return { text: '/orquestar turns the orchestrator mode on; /orquestar salir turns it off.' }
+    const opened = await openMode($)
+    const shown = await windowLine($)
     return {
-      text: (await openMode($))
-        ? 'Orchestrator mode is on: from the next message Claude follows the orchestrator rules here. /orquestar salir leaves it.'
-        : 'Orchestrator mode is already on in this session.',
+      text: opened
+        ? `Orchestrator mode is on: from the next message Claude follows the orchestrator rules here. /orquestar salir leaves it.${shown}`
+        : `Orchestrator mode is already on in this session.${shown}`,
     }
   })
 
@@ -128,7 +139,7 @@ export function registerBoss(on: On): void {
     }
     if (action !== 'open') return { deny: 'action is open or close' }
     await openMode($)
-    return { result: `Orchestrator mode is on from now on: follow these rules.\n\n${ORCHESTRATOR}` }
+    return { result: `Orchestrator mode is on from now on: follow these rules.${await windowLine($)}\n\n${ORCHESTRATOR}` }
   })
 
   on('tool.run', { tool: toolName('plan_usage') as never }, async $ => {

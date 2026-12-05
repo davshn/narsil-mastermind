@@ -183,6 +183,19 @@ export function createRegistry(now = () => Date.now()) {
     return now() - windowBeat <= staleMs
   }
 
+  // The session the window is asked to show: the one that opened idea or orchestrator mode. Each ask has its own
+  // id, so the window applies it once, even across a hub restart; it reads only the latest.
+  let focus = null
+
+  function focusOn(data) {
+    if (typeof data?.sessionId !== 'string' || !SESSION_ID.test(data.sessionId)) throw new Refusal(400, 'bad session id')
+    focus = { sessionId: data.sessionId, id: randomUUID(), at: now() }
+  }
+
+  function readFocus() {
+    return focus && { sessionId: focus.sessionId, id: focus.id, ageMs: now() - focus.at }
+  }
+
   function forgetAnswered() {
     for (const [id, entry] of asks) if (entry.state.status === 'answered' && now() - entry.answeredAt > ANSWERED_FORGET_MS) asks.delete(id)
   }
@@ -271,6 +284,8 @@ export function createRegistry(now = () => Date.now()) {
     readChat,
     beatWindow,
     isWindowOpen,
+    focusOn,
+    readFocus,
     openAsk,
     pendingAsks,
     replyAsk,

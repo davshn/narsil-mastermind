@@ -9,7 +9,7 @@ import { createBoards } from './map/board.js'
 import { describeMap, drawMap } from './map/draw.js'
 import { narsilFor } from './map/narsil.js'
 import { createReader, createSpeaker } from './speech.js'
-import { AUTO, chatChanged, pickSession, sessionLabel, sessionName } from './view.js'
+import { chatChanged, nextShown, sessionLabel, sessionName } from './view.js'
 import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { playChime } from './chime.js'
 import { createSwitcher } from './switch.js'
@@ -50,7 +50,11 @@ let heldPicture
 let shownProject = null
 
 const boards = createBoards()
-let chosen = AUTO
+// The session the window stays on, and one asked for that the hub may not know yet: { sessionId, until }.
+let chosen
+let awaited
+// How long a session asked for (idea, orchestrator) is waited for.
+const AWAIT_MS = 30_000
 let current
 // The hub's sessions at the last poll, for a dictation that names one.
 let knownSessions = []
@@ -163,10 +167,10 @@ function showHub(isUp, count = 0) {
 }
 
 function showSessions(sessions) {
-  const options = [new Option('Seguir la que más te necesita', AUTO), ...sessions.map(s => new Option(sessionLabel(s), s.sessionId))]
+  const options = sessions.map(s => new Option(sessionLabel(s), s.sessionId))
   const same = picker.options.length === options.length && options.every((o, i) => picker.options[i].value === o.value && picker.options[i].text === o.text)
   if (!same) picker.replaceChildren(...options)
-  picker.value = sessions.some(s => s.sessionId === chosen) ? chosen : AUTO
+  if (chosen !== undefined) picker.value = chosen
 }
 
 function showChat(entries) {
@@ -213,6 +217,9 @@ async function tick() {
   if (isHubDown) boards.restart()
   isHubDown = false
   showHub(true, sessions.length)
+  const next = nextShown({ sessions, chosen, awaited, now: Date.now() })
+  chosen = next.chosen
+  awaited = next.awaited
   showSessions(sessions)
   knownSessions = sessions
   names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
@@ -226,7 +233,7 @@ async function tick() {
   if (events !== null) boards.take(events)
 
   const before = current?.sessionId
-  current = pickSession(sessions, chosen)
+  current = next.shown
   if (current?.sessionId !== before) drawnChat = undefined
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
@@ -268,6 +275,13 @@ async function loop() {
 
 picker.addEventListener('change', () => {
   chosen = picker.value
+  awaited = undefined
+  void tick()
+})
+
+// Idea or orchestrator mode opened in a session: show it, as soon as the hub knows it.
+api.onFocus(sessionId => {
+  awaited = { sessionId, until: Date.now() + AWAIT_MS }
   void tick()
 })
 
@@ -307,6 +321,7 @@ const switcher = createSwitcher({
   },
   show: id => {
     chosen = id
+    awaited = undefined
     picker.value = id
     void tick()
   },

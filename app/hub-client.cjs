@@ -77,6 +77,8 @@ function createHubClient({ stateDir = defaultStateDir(), timeoutMs = 5000 } = {}
     request,
     // The window is open: the mods wait for your reply only while it beats.
     beat: () => request('POST', '/window'),
+    // The session the window is asked to show: { sessionId, id, ageMs } or null.
+    focus: () => request('GET', '/focus'),
   }
 }
 

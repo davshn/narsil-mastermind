@@ -21,6 +21,8 @@ function engine(on: On, options: { failFirstWrite?: boolean; isWindowOpen?: bool
   const tools: string[] = []
   const submitted: string[] = []
   const sessionsReported: string[] = []
+  // In order: 'focus <id>' for each ask that the window show a session, 'window' for each start of it.
+  const window: string[] = []
   let writes = 0
   if (!options.noElectron) files.set(ELECTRON, 'exe')
 
@@ -37,6 +39,7 @@ function engine(on: On, options: { failFirstWrite?: boolean; isWindowOpen?: bool
     const method = e.init?.method ?? 'GET'
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
     if (method === 'POST' && path === '/sessions') sessionsReported.push(path)
+    if (method === 'POST' && path === '/focus') window.push(`focus ${JSON.parse(String(e.init?.body)).sessionId}`)
     if (method === 'GET' && path === '/window') return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ open: options.isWindowOpen === true }) } }
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
@@ -63,12 +66,13 @@ function engine(on: On, options: { failFirstWrite?: boolean; isWindowOpen?: bool
   })
   on('process.run', (_, e) => {
     runs.push({ argv: [...e.argv], env: (e.init?.env ?? {}) as Record<string, string> })
+    if (e.init?.env?.MASTERMIND_ELECTRON) window.push('window')
     return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   const saved = (suffix: string) => [...files].find(([path]) => path.replace(/\\/g, '/').endsWith(suffix))?.[1]
   const ideas = () => (JSON.parse(saved('docs/project/project.json') ?? '{}').ideas as Array<{ text: string }>).map(entry => entry.text)
   const windowStarts = () => runs.filter(run => run.argv[0] === 'powershell.exe' && run.env.MASTERMIND_ELECTRON !== undefined)
-  return { files, runs, tools, submitted, sessionsReported, saved, ideas, windowStarts }
+  return { files, runs, tools, submitted, sessionsReported, window, saved, ideas, windowStarts }
 }
 
 const start = async ($: Parameters<TestBody>[0], on: On) => {
@@ -101,6 +105,8 @@ test('/idea <name> saves the record, lists the tools, opens the window and start
   expect(opened?.env.MASTERMIND_ELECTRON?.replace(/\\/g, '/').endsWith(`/${ELECTRON}`)).toBe(true)
   expect(opened?.env.MASTERMIND_APP?.replace(/\\/g, '/').endsWith('/app')).toBe(true)
   expect(mod.submitted).toEqual(['Narsil Mastermind: start facilitating the new project "Desk Shelf".'])
+  // The window is asked to show this conversation before it starts, so it opens on it.
+  expect(mod.window).toEqual(['focus local_abc-123', 'window'])
 
   const again = await $.command.run(idea('Another name'))
   expect(again.text).toBe('This folder already holds the project "Desk Shelf". Run /idea to resume it.')
@@ -116,6 +122,8 @@ test('with the window open, /idea only says so', async ($, on) => {
   expect(ran.text).toBe('Started "Desk Shelf" in docs/project/.\nThe Narsil Mastermind window shows it.')
   expect(resumed.text).toBe('Resumed "Desk Shelf" in docs/project/.\nThe Narsil Mastermind window shows it.')
   expect(mod.windowStarts()).toEqual([])
+  // The open window comes to this conversation each time.
+  expect(mod.window).toEqual(['focus local_abc-123', 'focus local_abc-123'])
 })
 
 test('without Electron beside the mod the mode still opens and says how to see it', async ($, on) => {

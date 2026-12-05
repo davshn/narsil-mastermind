@@ -354,6 +354,24 @@ test('the window is open while it beats, and closed once its beats stop', async 
   assert.deepEqual((await call(port, 'GET', '/window')).json, { open: false })
 })
 
+test('a session asks the window to show it: the latest ask is read, with its own id and its age', async t => {
+  const { port } = await startHub(t)
+  assert.equal((await call(port, 'GET', '/focus')).json, null)
+  assert.equal((await call(port, 'POST', '/focus', { body: { sessionId: 'local_a1' } })).status, 204)
+  const first = (await call(port, 'GET', '/focus')).json
+  assert.equal(first.sessionId, 'local_a1')
+  assert.equal(typeof first.id, 'string')
+  assert.ok(first.ageMs >= 0 && first.ageMs < 5000)
+  await call(port, 'POST', '/focus', { body: { sessionId: 'local_b2' } })
+  const second = (await call(port, 'GET', '/focus')).json
+  assert.equal(second.sessionId, 'local_b2')
+  assert.notEqual(second.id, first.id)
+  // Any well-formed session id may ask, known to the hub or not (it reports itself soon after); others are refused.
+  assert.equal((await call(port, 'POST', '/focus', { body: { sessionId: 'nope' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/focus', { body: {} })).status, 400)
+  assert.equal((await call(port, 'GET', '/focus', { token: null })).status, 403)
+})
+
 test('dictated prompts wait in their session queue until the mod takes them', async t => {
   const { port } = await startHub(t)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })

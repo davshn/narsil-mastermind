@@ -13,6 +13,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { createBridge } = require('./bridge.cjs')
+const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
@@ -114,6 +115,8 @@ function openWindow() {
   void hub.beat()
   const beat = setInterval(() => void hub.beat(), BEAT_MS)
   window.on('closed', () => clearInterval(beat))
+  // Only once the page listens: an ask read before would be lost.
+  window.webContents.once('did-finish-load', () => window.on('closed', followFocus(window, { hub })))
   startVoice(window)
 }
 

@@ -15,6 +15,12 @@ contextBridge.exposeInMainWorld('mastermind', {
   prompt: call('prompt'),
   reply: call('reply'),
   project: call('project'),
+  // Calls back with the session the window is asked to show (idea or orchestrator mode opened there).
+  onFocus: callback => {
+    const listener = (_, sessionId) => callback(sessionId)
+    ipcRenderer.on('focus', listener)
+    return () => ipcRenderer.removeListener('focus', listener)
+  },
   voice: {
     state: () => ipcRenderer.invoke('voice:state'),
     // { reply: true }: the microphone opened by itself for a reply, only when no dictation goes on.

@@ -1,10 +1,10 @@
 // Changing the session shown by voice: a dictation that asks for «la
 // conversación» of a session («ve a la conversación pet», «cambiar la
-// conversación de Narsil Mastermind») shows it instead of being sent; «sigue
-// la que más me necesita» goes back to following the hub. A name that fits several
-// is read with them numbered, and «la dos» picks one. No DOM: app.js applies it.
+// conversación de Narsil Mastermind») shows it instead of being sent. A name
+// that fits several is read with them numbered, and «la dos» picks one. No
+// DOM: app.js applies it.
 import { NUMBERS, answerFrom, plain, spokenName } from './approve.js'
-import { AUTO, sessionDoing, sessionName } from './view.js'
+import { sessionDoing, sessionName } from './view.js'
 
 // How long a numbered choice waits for its number.
 const CHOICE_MS = 30_000
@@ -17,7 +17,6 @@ const COUNTS = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis']
 // «conversación» is required, so a message that starts with «ve a» and holds a session's name is still a message.
 // Asked as «ve a la conversación X», «cambia(r) (a) la conversación (de) X» or «cambia(r) de conversación a X».
 const SWITCH = [/^(?:cambia|cambiar|cambiate|ve) (?:a )?(?:la )?conversacion (.+)$/, /^cambiar? de conversacion a (.+)$/]
-const FOLLOW = /^(?:sigue|vuelve a seguir) la que mas (?:me |te )?necesita$|^vuelve al automatico$/
 // Words before a name that are not part of it: «la conversación de narsil-pet».
 const LEADING = new Set(['la', 'el', 'de', 'del'])
 // Words inside a name said that are not part of it: «robot de narsil».
@@ -58,7 +57,7 @@ function fits(said, known) {
 }
 
 /**
- * What a dictation asks of the session shown: { to } a session's id, or AUTO to follow the hub again; { choices }
+ * What a dictation asks of the session shown: { to } a session's id; { choices }
  * when the name fits several sessions; undefined when it is a message, as any that names no session is.
  *
  * The name said is looked for, in this order, until some session has it: as a whole name; inside a name, written
@@ -66,7 +65,6 @@ function fits(said, known) {
  */
 export function switchFrom(text, sessions) {
   const said = plain(String(text ?? '')).replace(/^nar ?[sc]{1,2}i[sl]{0,2} /, '')
-  if (FOLLOW.test(said)) return { to: AUTO }
   const asked = SWITCH.map(pattern => pattern.exec(said)).find(Boolean)
   if (!asked) return undefined
   const words = asked[1].split(' ')
@@ -95,10 +93,6 @@ export function createSwitcher({ speak, show, now = Date.now }) {
   let choice
 
   function goTo(id, sessions, shownId) {
-    if (id === AUTO) {
-      show(AUTO)
-      return speak('Sigo la que más te necesita.')
-    }
     const session = sessions.find(s => s.sessionId === id)
     if (!session) return speak('Esa sesión ya no está.')
     const name = spokenName(sessionName(session))

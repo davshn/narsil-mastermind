@@ -6,6 +6,8 @@ import type { CommandRunResult, EngineInterface, PromptComposeSection, Register 
 
 import type { Idea, IdeaSession, IdeaStatus, Project } from '../../types'
 import { hubFetch } from '../hub'
+import { showWindow as showSession } from '../window'
+import type { Shown } from '../window'
 import {
   DATA,
   DIR,
@@ -55,8 +57,8 @@ type Io = {
   state: () => Promise<IdeaSession>
   setState: (change: (state: IdeaSession) => IdeaSession) => Promise<void>
   registerTool: (tool: IdeaTool) => Promise<() => Promise<void>>
-  isWindowOpen: () => Promise<boolean>
-  openWindow: () => Promise<boolean>
+  // Asks the window to show this conversation, starting it when it is closed.
+  showWindow: () => Promise<Shown>
   submit: (text: string) => Promise<void>
   callTool: (input: Record<string, unknown>) => Promise<{ deny?: string }>
 }
@@ -78,21 +80,6 @@ async function registerOne($: EngineInterface, tool: IdeaTool): Promise<() => Pr
   )
 }
 
-// The window, started detached behind PowerShell as the hub is (a child of
-// $.process.spawn dies with the mod), from the Electron installed beside the mod.
-async function openWindow($: EngineInterface): Promise<boolean> {
-  if ((await $.env.get('OS')) !== 'Windows_NT') return false
-  const root = $.plugin.root.replace(/\//g, '\\')
-  const electron = `${root}\\app\\node_modules\\electron\\dist\\electron.exe`
-  if (!(await $.fs.exists(electron))) return false
-  const script = "Start-Process -FilePath $env:MASTERMIND_ELECTRON -ArgumentList ('\"' + $env:MASTERMIND_APP + '\"')"
-  const ran = await $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-    env: { MASTERMIND_ELECTRON: electron, MASTERMIND_APP: `${root}\\app` },
-    timeoutMs: 15_000,
-  })
-  return ran.exitCode === 0
-}
-
 type IoKind = 'command' | 'mode' | 'record'
 
 function ioFor($: EngineInterface, kind: IoKind): Io {
@@ -108,15 +95,7 @@ function ioFor($: EngineInterface, kind: IoKind): Io {
     },
     registerTool:
       kind === 'record' ? async () => { throw new Error('tools register from /idea') } : async tool => registerOne($, tool),
-    isWindowOpen: async () => {
-      const reply = await hubFetch($, '/window')
-      try {
-        return reply.ok && JSON.parse(reply.text)?.open === true
-      } catch {
-        return false
-      }
-    },
-    openWindow: kind === 'record' ? async () => false : async () => openWindow($).catch(() => false),
+    showWindow: kind === 'record' ? async () => 'closed' : async () => showSession($).catch(() => 'closed' as const),
     // A command.run hook holds the turn a submit would wait on: send it once the hook has returned.
     // From a tool, the model is already in its turn and goes on from the result.
     submit:
@@ -307,8 +286,9 @@ async function disposeTools(): Promise<void> {
 
 // Where narsil-idea opened its browser dashboard: the window shows the record.
 async function showWindow(io: Io): Promise<string> {
-  if (await io.isWindowOpen().catch(() => false)) return 'The Narsil Mastermind window shows it.'
-  if (await io.openWindow()) return 'Opening the Narsil Mastermind window, which shows it.'
+  const shown = await io.showWindow()
+  if (shown === 'open') return 'The Narsil Mastermind window shows it.'
+  if (shown === 'opening') return 'Opening the Narsil Mastermind window, which shows it.'
   return `Open the Narsil Mastermind window (npm start in app/) to see it; the record is in ${DOC}.`
 }
 
