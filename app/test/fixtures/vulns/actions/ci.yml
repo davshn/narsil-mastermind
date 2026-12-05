@@ -1,0 +1,8 @@
+jobs:
+  build:
+    steps:
+      - uses: actions/checkout@v3.5.2
+      - uses: actions/setup-node@b39b52d1213e96004bfcb1c61a8a6fa8ab84f3e8 # v4.0.1
+      - uses: actions/cache/restore@v3
+      - uses: ./local-action
+      - uses: docker://alpine:3

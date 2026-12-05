@@ -13,6 +13,8 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { createBridge } = require('./bridge.cjs')
+const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
+const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { placeWindow } = require('./placement.cjs')
@@ -33,7 +35,9 @@ const SCREENSHOT = process.env.MASTERMIND_SCREENSHOT
 const SCREENSHOT_DELAY_MS = Number(process.env.MASTERMIND_SCREENSHOT_DELAY_MS ?? 3000)
 
 const hub = createHubClient()
-const bridge = createBridge(hub, createProjectReader())
+// The repository's vulnerabilities, as narsil-check finds them (OSV.dev, no key), audited again every 15 minutes.
+const audits = createAuditWatch({ audit: createAudit(nodeAuditDeps()).audit })
+const bridge = createBridge(hub, createProjectReader(), audits)
 
 // Only the window's own page may call the hub, or the voice.
 const isPage = event => event.senderFrame?.url === PAGE_URL

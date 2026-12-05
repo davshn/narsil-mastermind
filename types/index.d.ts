@@ -41,8 +41,19 @@ export type BossSession = {
   isProjectSession: boolean
 }
 
+/** A step of the conversation's task list, as update_plan set it, and who runs it. */
+export type StepStatus = 'pending' | 'in_progress' | 'completed'
+export type StepRunner = 'main' | 'session' | 'subagent'
+export type WorkStep = { text: string; status: StepStatus; runner: StepRunner; by?: string }
+
+/** What the window's Plan and Warnings show for this session: its task list and Claude's own warnings. */
+export type WorkSession = {
+  steps: WorkStep[]
+  notes: string[]
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'narsil-mastermind': { idea: Shaped<IdeaSession>; boss: Shaped<BossSession> }
+    'narsil-mastermind': { idea: Shaped<IdeaSession>; boss: Shaped<BossSession>; work: Shaped<WorkSession> }
   }
 }

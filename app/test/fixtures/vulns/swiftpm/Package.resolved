@@ -1,0 +1,8 @@
+{
+  "pins": [
+    { "identity": "alamofire", "location": "https://github.com/Alamofire/Alamofire.git", "state": { "revision": "abc", "version": "5.2.0" } },
+    { "identity": "swift-nio", "location": "https://github.com/apple/swift-nio.git", "state": { "revision": "def", "version": "2.30.0" } },
+    { "identity": "unversioned", "location": "https://github.com/x/branchy", "state": { "branch": "main", "revision": "ghi" } }
+  ],
+  "version": 2
+}

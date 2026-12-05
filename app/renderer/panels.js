@@ -1,29 +1,23 @@
-// The project panels around the map: Brief, Files, Ideas, Concepto, Plan,
-// Warnings and Next steps, drawn from the record of the shown session's folder
-// (ported from narsil-idea's browser dashboard). Every text goes in as text.
-// A panel is redrawn only when its part of the record changed, and then glows
-// for a moment, so a saved change is easy to spot and a scroll is not lost.
+// The panels around the map: Ideas and Brief, from the record of the shown session's folder (ported from
+// narsil-idea's browser dashboard); Plan, the shown conversation's task list as it keeps it, with who runs each
+// step; and Warnings, what needs you across sessions, what Claude flagged in its task and the repository's known
+// vulnerabilities. Every text goes in as text. A panel is redrawn only when what it shows changed, and then glows
+// for a moment, so a change is easy to spot and a scroll is not lost.
 
-export const PANELS = ['brief', 'files', 'ideas', 'concept', 'plan', 'warnings', 'next']
+export const PANELS = ['ideas', 'brief', 'plan', 'warnings']
 
 const EMPTY = {
   brief: 'Sin brief todavía.',
-  files: 'Sin archivos todavía.',
   ideas: 'Sin ideas todavía.',
-  concept: 'Sin imagen conceptual ni diagrama todavía.',
-  plan: 'Sin plan todavía.',
+  plan: 'Sin tareas en esta conversación todavía.',
   warnings: 'Sin avisos.',
-  next: 'Sin próximos pasos todavía.',
 }
 const NO_PROJECT = 'Sin proyecto en esta carpeta: /idea <nombre> empieza uno.'
 const ORDER = { chosen: 0, open: 1, discarded: 2 }
 const MARK = { chosen: '✓', open: '○', discarded: '✗' }
+const STEP_MARK = { completed: '✓', in_progress: '▸', pending: '○' }
+const SEVERITY = { critical: 'crítica', high: 'alta', moderate: 'moderada', low: 'baja', unknown: 'sin severidad' }
 const FRESH_MS = 4000
-
-/** What the project still needs before /idea cerrar closes it, in the window's words. */
-export function missingToClose(project) {
-  return [...(project.plan.length === 0 ? ['el plan'] : []), ...(project.nextSteps.length === 0 ? ['los próximos pasos'] : [])]
-}
 
 /** "2 elegidas · 1 abierta · 1 descartada", leaving out the statuses no idea has. */
 export function ideaCounts(ideas) {
@@ -33,6 +27,29 @@ export function ideaCounts(ideas) {
     .filter(([, count]) => count > 0)
     .map(([status, count]) => `${count} ${words[status][count === 1 ? 0 : 1]}`)
     .join(' · ')
+}
+
+/** Who runs a step, in the window's words: the main conversation, a session started from it, or a subagent. */
+export function runnerName(step) {
+  if (step.runner === 'session') return step.by ? `Sesión: ${step.by}` : 'Sesión aparte'
+  if (step.runner === 'subagent') return step.by ? `Subagente: ${step.by}` : 'Subagente'
+  return 'Principal'
+}
+
+/** "3 de 5 hechas", over a conversation's steps. */
+export function stepCounts(steps) {
+  return `${steps.filter(step => step.status === 'completed').length} de ${steps.length} hechas`
+}
+
+/** How many advisories the findings hold, each counted once. */
+export const vulnCount = findings => findings.reduce((sum, finding) => sum + finding.vulns.length, 0)
+
+/** One advisory of a package, as Warnings lists it. */
+export function vulnLine(finding, vuln) {
+  const where = `${finding.display ?? finding.name} ${finding.version}${finding.isDirect ? '' : ' (indirecta)'}`
+  const fix = vuln.fixed ? `Se corrige en ${vuln.fixed}.` : 'Sin versión que la corrija.'
+  const summary = vuln.summary ? `: ${vuln.summary}${/[.!?]$/.test(vuln.summary) ? '' : '.'}` : '.'
+  return `${where} · ${vuln.id} · ${SEVERITY[vuln.severity] ?? SEVERITY.unknown}${summary} ${fix}`
 }
 
 function el(tag, className, text) {
@@ -50,9 +67,20 @@ function list(tag, className, items) {
   return node
 }
 
-// One drawing per panel: the part of the record it shows (compared to know whether to redraw) and its nodes.
+// One drawing per panel, from what show() was given.
 const DRAW = {
-  brief(project) {
+  ideas({ project }) {
+    if (!project?.ideas.length) return [empty(EMPTY.ideas)]
+    const node = el('ul', 'ideas')
+    for (const idea of [...project.ideas].sort((a, b) => ORDER[a.status] - ORDER[b.status])) {
+      const item = el('li', `idea ${idea.status}`)
+      item.append(el('span', 'mark', MARK[idea.status]), el('span', 'text', idea.text))
+      if (idea.isSent) item.append(el('span', 'badge', 'Anduril'))
+      node.append(item)
+    }
+    return [el('p', 'counts', ideaCounts(project.ideas)), node]
+  },
+  brief({ project }) {
     if (!project) return [empty(NO_PROJECT)]
     const head = el('p', 'project-name', project.name)
     const brief = project.brief
@@ -68,106 +96,62 @@ const DRAW = {
     }
     return [head, terms]
   },
-  files(project) {
-    if (!project?.files.length) return [empty(EMPTY.files)]
-    const node = el('ul', 'files')
-    for (const file of project.files) {
-      const item = el('li')
-      item.append(el('code', '', file.path))
-      if (file.note) item.append(el('span', 'note', file.note))
+  plan({ steps }) {
+    if (steps.length === 0) return [empty(EMPTY.plan)]
+    const node = el('ol', 'steps')
+    for (const step of steps) {
+      const item = el('li', `step ${step.status}`)
+      item.append(el('span', 'mark', STEP_MARK[step.status] ?? STEP_MARK.pending), el('span', 'text', step.text), el('span', `runner ${step.runner}`, runnerName(step)))
       node.append(item)
     }
-    return [node]
+    return [el('p', 'counts', stepCounts(steps)), node]
   },
-  ideas(project) {
-    if (!project?.ideas.length) return [empty(EMPTY.ideas)]
-    const node = el('ul', 'ideas')
-    for (const idea of [...project.ideas].sort((a, b) => ORDER[a.status] - ORDER[b.status])) {
-      const item = el('li', `idea ${idea.status}`)
-      item.append(el('span', 'mark', MARK[idea.status]), el('span', 'text', idea.text))
-      if (idea.isSent) item.append(el('span', 'badge', 'Anduril'))
-      node.append(item)
+  warnings({ alerts, notes, audit }) {
+    const nodes = []
+    if (alerts.length > 0) nodes.push(list('ul', 'warnings', alerts))
+    if (notes.length > 0) nodes.push(el('h3', '', 'Para revisar'), list('ul', 'notes', notes))
+    if (audit?.state === 'error') nodes.push(el('h3', '', 'Vulnerabilidades'), el('p', 'note', `No se pudieron revisar: ${audit.message}`))
+    if (audit?.state === 'done' && audit.findings.length > 0) {
+      const lines = audit.findings.flatMap(finding => finding.vulns.map(vuln => vulnLine(finding, vuln)))
+      nodes.push(el('h3', '', `Vulnerabilidades · ${vulnCount(audit.findings)}`), list('ul', 'vulns', lines))
     }
-    return [el('p', 'counts', ideaCounts(project.ideas)), node]
-  },
-  concept(project, src) {
-    const concept = project?.concept
-    if (!concept) return [empty(EMPTY.concept)]
-    const figure = el('figure', 'concept')
-    if (src) {
-      const image = el('img')
-      image.setAttribute('src', src)
-      image.setAttribute('alt', `Imagen conceptual: ${concept.prompt}`)
-      figure.append(image)
-    } else {
-      figure.append(empty('La imagen conceptual no se puede mostrar.'))
-    }
-    if (concept.prompt) {
-      // Cut to three lines on the panel; the whole prompt shows on hover.
-      const caption = el('figcaption', '', concept.prompt)
-      caption.setAttribute('title', concept.prompt)
-      figure.append(caption)
-    }
-    return [figure]
-  },
-  plan(project) {
-    return project?.plan.length ? [list('ol', 'plan', project.plan)] : [empty(EMPTY.plan)]
-  },
-  warnings(project, _, alerts) {
-    const missing = project ? missingToClose(project) : []
-    const verb = missing.length === 1 && missing[0] === 'el plan' ? 'Falta' : 'Faltan'
-    const lines = [...(missing.length > 0 ? [`${verb} ${missing.join(' y ')} para cerrar el proyecto.`] : []), ...alerts]
-    return lines.length > 0 ? [list('ul', 'warnings', lines)] : [empty(EMPTY.warnings)]
-  },
-  next(project) {
-    return project?.nextSteps.length ? [list('ul', 'next', project.nextSteps)] : [empty(EMPTY.next)]
+    return nodes.length > 0 ? nodes : [empty(EMPTY.warnings)]
   },
 }
 
-// The part of the record each panel shows, as a key; the picture counts by its prompt and which picture it is
-// (a number that grows when the data changes: the data itself can be megabytes).
+// What each panel shows, as a key: the panel is redrawn only when it changed. The audit counts by its findings
+// (a scan under way keeps the last one drawn).
 const PART = {
-  brief: p => p && [p.name, p.brief],
-  files: p => p?.files,
-  ideas: p => p?.ideas,
-  concept: (p, _, picture) => p?.concept && [p.concept.prompt, picture],
-  plan: p => p?.plan,
-  warnings: (p, _, __, alerts) => [p && missingToClose(p), alerts],
-  next: p => p?.nextSteps,
+  ideas: ({ project }) => project?.ideas,
+  brief: ({ project }) => project && [project.name, project.brief],
+  plan: ({ steps }) => steps,
+  warnings: ({ alerts, notes, audit }) => [alerts, notes, audit?.state === 'done' ? audit.findings : audit?.state === 'error' ? audit.message : null],
 }
 
 /**
- * The panels, each `slots[name] = { content, panel }`: the element whose children it replaces and the panel
- * that glows. `show(project, { isNewSession, alerts })` draws a record (null: the folder has none) and the
- * orchestration's warnings, shown in Warnings after what the project needs; a picture whose `src` is
- * undefined keeps the one drawn.
+ * The panels, each `slots[name] = { content, panel }`: the element whose children it replaces and the panel that
+ * glows. `show(project, { isNewSession, alerts, steps, notes, audit })` draws a record (null: the folder has none),
+ * the shown conversation's steps and Claude's warnings, the orchestration's warnings, and the repository's audit
+ * (`{ state: 'done', findings }`, `{ state: 'error', message }`, or anything else to keep the last one drawn).
  */
 export function createPanels(slots, { setTimer = setTimeout } = {}) {
   const drawn = new Map()
-  let src = null
-  let picture = 0
+  let audit
 
-  function setSrc(next) {
-    if (next === src) return
-    src = next
-    picture++
-  }
-
-  function show(project, { isNewSession = false, alerts = [] } = {}) {
-    if (isNewSession) setSrc(null)
-    const concept = project?.concept
-    if (!concept) setSrc(null)
-    else if (concept.src !== undefined) setSrc(concept.src)
+  function show(project, { isNewSession = false, alerts = [], steps = [], notes = [], audit: next } = {}) {
+    if (isNewSession) audit = undefined
+    if (next?.state === 'done' || next?.state === 'error') audit = next
+    const view = { project, alerts, steps, notes, audit }
     for (const name of PANELS) {
       const slot = slots[name]
       if (!slot) continue
-      const key = JSON.stringify(PART[name](project, src, picture, alerts) ?? null)
+      const key = JSON.stringify(PART[name](view) ?? null)
       if (drawn.get(name) === key) continue
       const isFirst = !drawn.has(name)
       drawn.set(name, key)
-      slot.content.replaceChildren(...DRAW[name](project, src, alerts))
-      // Warnings is about every session, so it glows even where the folder has no project.
-      if (isFirst || isNewSession || (!project && name !== 'warnings')) continue
+      slot.content.replaceChildren(...DRAW[name](view))
+      // Plan and Warnings are the conversation's own, so they glow even where the folder has no project.
+      if (isFirst || isNewSession || (!project && (name === 'ideas' || name === 'brief'))) continue
       slot.panel.classList.add('is-fresh')
       setTimer(() => slot.panel.classList.remove('is-fresh'), FRESH_MS)
     }

@@ -1,0 +1,13 @@
+version = 1
+
+[[package]]
+name = "Django"
+version = "3.0.1"
+
+[[package]]
+name = "requests"
+version = "2.25.0"
+
+[[package]]
+name = "urllib3"
+version = "1.26.0"

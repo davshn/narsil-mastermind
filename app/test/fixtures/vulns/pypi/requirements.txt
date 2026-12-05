@@ -1,0 +1,6 @@
+# a comment
+pyyaml==5.1
+-r other.txt
+git+https://github.com/x/y.git
+./local
+flask_cors>=3.0 ; python_version > "3"

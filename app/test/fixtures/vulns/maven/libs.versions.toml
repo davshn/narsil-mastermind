@@ -1,0 +1,11 @@
+[versions]
+ktor = "2.0.0"
+
+[libraries]
+ktor-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-cio = { group = "io.ktor", name = "ktor-client-cio", version.ref = "ktor" }
+okio = "com.squareup.okio:okio:3.0.0"
+junit = { module = "junit:junit", version = { strictly = "4.12" } }
+
+[plugins]
+kotlin = { id = "org.jetbrains.kotlin.jvm", version = "1.9.0" }
