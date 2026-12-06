@@ -257,6 +257,27 @@ test('a malformed step or warning is dropped; long ones are cut and the lists ca
   assert.equal(session.notes[1], 'note 0')
 })
 
+test("a session report keeps the question its last wrap_up left you, with its reply buttons", async t => {
+  const { port } = await startHub(t)
+  const next = { ask: '¿Apruebas el plan?', replies: ['Sí, hazlo', 'Cambiar algo'] }
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done', next } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.deepEqual(session.next, next)
+})
+
+test('a malformed question is dropped; a long one is cut, and so are its replies', async t => {
+  const { port } = await startHub(t)
+  const report = async next => {
+    await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done', next } })
+    return (await call(port, 'GET', '/sessions')).json[0].next
+  }
+  assert.equal(await report({ ask: '', replies: [] }), undefined)
+  assert.equal(await report({ replies: ['Sí'] }), undefined)
+  assert.equal(await report('¿Sí?'), undefined)
+  assert.deepEqual(await report({ ask: '¿Sí?' }), { ask: '¿Sí?', replies: [] })
+  assert.deepEqual(await report({ ask: 'q'.repeat(400), replies: ['r'.repeat(60), 7, '', 'b', 'c'] }), { ask: 'q'.repeat(300), replies: ['r'.repeat(40), 'b'] })
+})
+
 test('the checks keep at most ten failing names, each text', async t => {
   const { port } = await startHub(t)
   const failing = [...Array.from({ length: 12 }, (_, i) => `check ${i}`), 7]

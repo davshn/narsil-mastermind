@@ -11,6 +11,7 @@ import { applyPlan, handOver } from './steps'
 
 // The app's own tools the list follows.
 export const PLAN_TOOL = 'mcp__ccd_turn__update_plan'
+const WRAP_UP_TOOL = 'mcp__ccd_turn__wrap_up'
 const SESSION_TOOL = 'mcp__ccd_session__start_session'
 const AGENT_TOOL = 'Agent'
 export const WARNINGS_TOOL_NAME = toolName('set_warnings')
@@ -41,9 +42,41 @@ The Narsil Mastermind window shows a Warnings panel for this conversation. Keep 
 // The module's variables start over on a reload; session.start reads the state again then.
 let shown: WorkSession = { steps: [], notes: [] }
 
-/** The fields the session's report carries for Plan and Warnings, each left out when empty. */
+export const ASK_MAX = 300
+export const REPLY_MAX = 40
+export const REPLIES_MAX = 2
+
+/** The question the last wrap_up left you, and its reply buttons: the window shows them as a card. */
+type NextStep = { ask: string; replies: string[] }
+
+// Until your next message. Held here only: a reload drops the card, and a reply written in Claude still answers.
+let pendingNext: NextStep | undefined
+
+/** wrap_up's question and the buttons that are replies; the app's own actions (commit, create_pr...) are not. */
+function nextStepOf(input: Record<string, unknown>): NextStep | undefined {
+  const ask = typeof input.ask === 'string' ? input.ask.trim().slice(0, ASK_MAX) : ''
+  if (!ask) return undefined
+  const actions = Array.isArray(input.actions) ? input.actions : []
+  const replies = actions
+    .filter((a): a is Record<string, unknown> => Boolean(a) && typeof a === 'object' && (a as Record<string, unknown>).action === undefined)
+    .map(a => (typeof a.label === 'string' ? a.label.trim().slice(0, REPLY_MAX) : ''))
+    .filter(Boolean)
+    .slice(0, REPLIES_MAX)
+  return { ask, replies }
+}
+
+/** Your message moves the session on: the question is answered. */
+export function clearNext(): void {
+  pendingNext = undefined
+}
+
+/** The fields the session's report carries for Plan and Warnings, and the question waiting for you, each left out when empty. */
 export function workFields(): Record<string, unknown> {
-  return { ...(shown.steps.length > 0 ? { steps: shown.steps } : {}), ...(shown.notes.length > 0 ? { notes: shown.notes } : {}) }
+  return {
+    ...(shown.steps.length > 0 ? { steps: shown.steps } : {}),
+    ...(shown.notes.length > 0 ? { notes: shown.notes } : {}),
+    ...(pendingNext ? { next: pendingNext } : {}),
+  }
 }
 
 /** The section every conversation gets, for the mod's one prompt.compose hook. */
@@ -72,6 +105,7 @@ export async function followCall($: EngineInterface, e: Record<string, unknown>)
   if (e.tool === PLAN_TOOL) await setSteps($, steps => applyPlan(steps, e))
   else if (e.tool === AGENT_TOOL) await setSteps($, steps => handOver(steps, 'subagent', e.description))
   else if (e.tool === SESSION_TOOL) await setSteps($, steps => handOver(steps, 'session', e.title))
+  else if (e.tool === WRAP_UP_TOOL) pendingNext = nextStepOf(e)
   else return false
   return true
 }

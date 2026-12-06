@@ -6,6 +6,7 @@ import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { createCards } from './cards.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
+import { replyFor } from './nextstep.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { createReplier } from './reply.js'
@@ -301,6 +302,46 @@ function showChat(entries) {
   if (atBottom) log.scrollTop = log.scrollHeight
 }
 
+// The question the shown session's last wrap_up left you, above the box. A reply sent stays marked until the session
+// takes it (its question clears with your message); another question draws a new card.
+const nextStepCard = $('next-step')
+let drawnNextStep
+let sentReply
+function showNextStep(session, sent) {
+  const next = session?.next
+  const key = next ? JSON.stringify([session.sessionId, next.ask, next.replies]) : undefined
+  if (sent !== undefined) sentReply = { key, text: sent }
+  else if (key !== drawnNextStep) sentReply = undefined
+  else return
+  drawnNextStep = key
+  if (!next) {
+    nextStepCard.hidden = true
+    nextStepCard.replaceChildren()
+    return
+  }
+  const ask = Object.assign(document.createElement('p'), { className: 'ask', textContent: next.ask })
+  const replies = document.createElement('div')
+  replies.className = 'replies'
+  next.replies.forEach((reply, index) => {
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: index === 0 ? 'primary' : 'secondary', textContent: reply })
+    button.disabled = sentReply !== undefined
+    button.addEventListener('click', async () => {
+      if (await sendToShown(reply)) showNextStep(session, reply)
+    })
+    replies.append(button)
+  })
+  const hint = document.createElement('p')
+  hint.className = 'hint'
+  hint.textContent =
+    sentReply !== undefined
+      ? `Respondiste: ${sentReply.text}`
+      : next.replies.length > 0
+        ? 'Toca una respuesta o dila en voz alta.'
+        : 'Responde en el chat o por voz.'
+  nextStepCard.replaceChildren(ask, replies, hint)
+  nextStepCard.hidden = false
+}
+
 function drawBoard(force = false) {
   const board = boards.of(current?.sessionId ?? '')
   const now = Date.now()
@@ -348,11 +389,12 @@ async function tick() {
   if (current?.sessionId !== before) drawnChat = undefined
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
+  showNextStep(current)
   if (chat !== null && current !== undefined) {
     const taken = heard.chat(current.sessionId, chat)
     if (taken) tell(taken)
     const answers = reader.chat(current.sessionId, sessionName(current), chat)
-    if (answers.length > 0 && !speaker.isMuted()) replier.answered(current.sessionId, chat)
+    if (answers.length > 0 && !speaker.isMuted()) replier.answered(current.sessionId, chat, { isAsked: (current.next?.replies.length ?? 0) > 0 })
     for (const text of answers) speaker.add(spellWake(text))
     if (readOnShow === current.sessionId) {
       readOnShow = undefined
@@ -518,10 +560,13 @@ const switcher = createSwitcher({
   },
 })
 
-async function sendDictation(text) {
+async function sendDictation(said) {
   const target = current?.sessionId
   const status = current?.status
+  // A reply the session's question offers, said aloud or by its place, goes as its button writes it.
+  const text = replyFor(said, current?.next?.replies ?? []) ?? said
   if (await sendToShown(text)) {
+    if (text !== said) showNextStep(current, text)
     if (target === undefined) return
     replier.dictated(target, text)
     const now = heard.sent(target, text, status)

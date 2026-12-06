@@ -41,7 +41,8 @@ const EVENT_FIELDS = {
 }
 // What a session reports for Warnings, each field checked on its own and dropped
 // when malformed: whether it is the orchestrator, the plan's limits, its last
-// report's status, its pull request's checks, and how far its branch is behind.
+// report's status, its pull request's checks, how far its branch is behind, and the
+// question its last wrap_up left you, with the reply buttons the window shows.
 const REPORTS = ['plan', 'working', 'needs-decision', 'blocked', 'done']
 const FAILING_KEPT = 10
 const count = max => value => (Number.isInteger(value) ? between(0, max)(value) : undefined)
@@ -98,6 +99,13 @@ const SESSION_FIELDS = {
   steps: value => {
     const kept = Array.isArray(value) ? value.map(stepOf).filter(Boolean).slice(0, STEPS_MAX) : []
     return kept.length > 0 ? kept : undefined
+  },
+  next: value => {
+    if (!value || typeof value !== 'object') return undefined
+    const ask = typeof value.ask === 'string' ? value.ask.trim().slice(0, 300) : ''
+    if (!ask) return undefined
+    const replies = Array.isArray(value.replies) ? value.replies.filter(reply => typeof reply === 'string' && reply.trim()).map(reply => reply.trim().slice(0, 40)).slice(0, 2) : []
+    return { ask, replies }
   },
   notes: value => {
     const kept = Array.isArray(value) ? value.filter(note => typeof note === 'string' && note.trim()).map(note => note.slice(0, 300)).slice(0, NOTES_MAX) : []

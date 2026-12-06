@@ -6,7 +6,7 @@ import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import { hostSessionId, isWindowOpen } from './window'
-import { WARNINGS_TOOL_NAME, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
+import { WARNINGS_TOOL_NAME, clearNext, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
 import {
   feedCompactEnd,
   feedCompactStart,
@@ -258,6 +258,7 @@ export const register: Register = on => {
     openAsks = 0
     isSubmitting = false
     lastReport = ci = branch = undefined
+    clearNext()
     repoReadAt = -Infinity
     isReadingRepo = false
     choice = {}
@@ -286,6 +287,7 @@ export const register: Register = on => {
       chat($, 'you', e.text)
       // Whatever the last report waited on, this message moves the session on.
       lastReport = undefined
+      clearNext()
       // A brief makes this a project session, with the working agreement in its system prompt.
       await noteBrief($, e.text).catch(() => undefined)
       // A model or effort chosen in the window since the last beat goes with this turn already.
