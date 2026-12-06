@@ -1,12 +1,13 @@
 // The page: reads the hub through the preload's eight calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
 // person writes or dictates, reads aloud what is new, and approves by voice.
-import { approvalNote, createApprover, spellWake } from './approve.js'
+import { approvalNote, createApprover, spellWake, spokenName } from './approve.js'
 import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { createCards } from './cards.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { replyFor } from './nextstep.js'
+import { newSessionIn, openFrom, openOrder } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { createReplier } from './reply.js'
@@ -366,6 +367,7 @@ async function tick() {
   if (isHubDown) boards.restart()
   isHubDown = false
   showHub(true, sessions.length)
+  followOpening(sessions)
   const next = nextShown({ sessions, chosen, awaited, now: Date.now() })
   chosen = next.chosen
   awaited = next.awaited
@@ -560,6 +562,58 @@ const switcher = createSwitcher({
   },
 })
 
+// «Abre una conversación en anduril (para …)»: the orchestrator, else the session shown, is told to start an
+// independent session in that repository and show it in Claude; the window shows it once it reports in that folder.
+const OPEN_AWAIT_MS = 120_000
+let repos = []
+const readRepos = async () => {
+  repos = (await api.repos?.()) ?? repos
+}
+void readRepos()
+// { path, name, known, until }: the folder a new session is awaited in, and the sessions there were before.
+let openingIn
+function sayOpen(text) {
+  note.textContent = text
+  void speaker.first(text)
+}
+
+/** Whether the dictation asked to open a conversation; then it is done here. */
+function opens(text) {
+  const asked = openFrom(text, repos)
+  if (!asked) return false
+  if (asked.unknown) {
+    sayOpen(`No encuentro el repositorio ${asked.unknown}.`)
+    void readRepos()
+    return true
+  }
+  const by = knownSessions.find(session => session.role === 'orchestrator') ?? current
+  if (!by) {
+    sayOpen('No hay ninguna conversación abierta que pueda crearla.')
+    return true
+  }
+  const name = spokenName(asked.repo.name)
+  void api.prompt(by.sessionId, openOrder(asked.repo, asked.task)).then(isQueued => {
+    if (!isQueued) return sayOpen('No se pudo pedir: el hub no lo aceptó.')
+    openingIn = { path: asked.repo.path, name, known: new Set(knownSessions.map(session => session.sessionId)), until: Date.now() + OPEN_AWAIT_MS }
+    sayOpen(`Abriendo una conversación en ${name}.`)
+  })
+  return true
+}
+
+function followOpening(sessions) {
+  if (!openingIn) return
+  const found = newSessionIn(sessions, openingIn)
+  if (found) {
+    chosen = found.sessionId
+    awaited = undefined
+    sayOpen(`Ya estás en ${openingIn.name}.`)
+    openingIn = undefined
+  } else if (Date.now() > openingIn.until) {
+    sayOpen(`La conversación en ${openingIn.name} no apareció: mírala en la app de Claude.`)
+    openingIn = undefined
+  }
+}
+
 async function sendDictation(said) {
   const target = current?.sessionId
   const status = current?.status
@@ -594,7 +648,7 @@ if (api.voice) {
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || opens(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text

@@ -23,6 +23,8 @@ contextBridge.exposeInMainWorld('mastermind', {
     ipcRenderer.on('focus', listener)
     return () => ipcRenderer.removeListener('focus', listener)
   },
+  // The repositories a conversation can be opened in: [{ name, path }].
+  repos: () => ipcRenderer.invoke('repos:list'),
   // Calls back with { type: 'away', leftAt } when you leave the computer and { type: 'back' } when you return.
   onPresence: callback => {
     const listener = (_, event) => callback(event)

@@ -1,0 +1,52 @@
+// Opening a new conversation by voice: «abre una conversación en anduril (para …)» names a repository, and the
+// window follows the session that appears there.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { newSessionIn, openFrom, openOrder } from '../renderer/open.js'
+
+const repo = name => ({ name, path: `E:\\Proyectos\\${name}` })
+const REPOS = [repo('anduril'), repo('narsil-pet'), repo('narsil-check'), repo('narsil-mastermind'), repo('portfolio-v3')]
+
+test('«abre una conversación en X» names a repository as Gemini may write it', () => {
+  assert.deepEqual(openFrom('Abre una conversación en Anduril.', REPOS), { repo: REPOS[0] })
+  assert.deepEqual(openFrom('abre una nueva conversación en narsil pet', REPOS), { repo: REPOS[1] })
+  assert.deepEqual(openFrom('Crea una conversación nueva en el repositorio narcil check', REPOS), { repo: REPOS[2] })
+  assert.deepEqual(openFrom('Narsil, abre una conversación en master mind', REPOS), { repo: REPOS[3] })
+  assert.deepEqual(openFrom('ábreme una conversación en portfolio', REPOS), { repo: REPOS[4] })
+  assert.deepEqual(openFrom('abrir conversación en andurill', REPOS), { repo: REPOS[0] })
+})
+
+test('«para …» after the name is the new conversation\'s task, as said', () => {
+  assert.deepEqual(openFrom('Abre una conversación en Anduril para arreglar el login de Gmail.', REPOS), {
+    repo: REPOS[0],
+    task: 'arreglar el login de Gmail.',
+  })
+})
+
+test('a name that fits no repository, or several, is said back', () => {
+  assert.deepEqual(openFrom('abre una conversación en zelda', REPOS), { unknown: 'zelda' })
+  assert.deepEqual(openFrom('abre una conversación en narsil', REPOS), { unknown: 'narsil' })
+})
+
+test('anything else is a message', () => {
+  assert.equal(openFrom('abre el archivo de configuración', REPOS), undefined)
+  assert.equal(openFrom('ve a la conversación pet', REPOS), undefined)
+  assert.equal(openFrom('¿puedes abrir una conversación?', REPOS), undefined)
+})
+
+test('the order tells Claude to start an independent session there, show it, and do nothing else', () => {
+  const order = openOrder(REPOS[0], 'arreglar el login')
+  for (const part of ['E:\\Proyectos\\anduril', 'start_session', '"user_asked"', '"fresh"', 'use_worktree', 'open_session_in', '"focus"', 'detach_session', 'arreglar el login']) {
+    assert.ok(order.includes(part), part)
+  }
+  assert.ok(openOrder(REPOS[0]).includes('Espera instrucciones del dueño.'))
+})
+
+test('the session followed is a new one in that folder, or a worktree of it', () => {
+  const awaiting = { path: 'E:\\Proyectos\\anduril', known: new Set(['old']) }
+  const s = (sessionId, cwd) => ({ sessionId, cwd, status: 'idle' })
+  assert.equal(newSessionIn([s('old', 'E:\\Proyectos\\anduril'), s('x', 'E:\\Proyectos\\anduril-two')], awaiting), undefined)
+  assert.equal(newSessionIn([s('old', 'E:\\Proyectos\\anduril'), s('new', 'e:/proyectos/Anduril')], awaiting)?.sessionId, 'new')
+  assert.equal(newSessionIn([s('wt', 'E:\\Proyectos\\anduril\\.claude\\worktrees\\login')], awaiting)?.sessionId, 'wt')
+})
