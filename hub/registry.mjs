@@ -42,7 +42,8 @@ const EVENT_FIELDS = {
 // What a session reports for Warnings, each field checked on its own and dropped
 // when malformed: whether it is the orchestrator, the plan's limits, its last
 // report's status, its pull request's checks, how far its branch is behind, and the
-// question its last wrap_up left you, with the reply buttons the window shows.
+// question its last wrap_up left you, with the reply buttons the window shows, and
+// what waits for your approval on a card of the Claude app.
 const REPORTS = ['plan', 'working', 'needs-decision', 'blocked', 'done']
 const FAILING_KEPT = 10
 const count = max => value => (Number.isInteger(value) ? between(0, max)(value) : undefined)
@@ -99,6 +100,10 @@ const SESSION_FIELDS = {
   steps: value => {
     const kept = Array.isArray(value) ? value.map(stepOf).filter(Boolean).slice(0, STEPS_MAX) : []
     return kept.length > 0 ? kept : undefined
+  },
+  approval: value => {
+    const said = typeof value === 'string' ? value.trim().slice(0, 200) : ''
+    return said || undefined
   },
   next: value => {
     if (!value || typeof value !== 'object') return undefined

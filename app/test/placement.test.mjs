@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import placement from '../placement.cjs'
 
-const { parseCenter, displayFor, placeWindow, findClaudeCenter } = placement
+const { parseCenter, displayFor, placeWindow, findClaudeCenter, bringClaudeForward } = placement
 
 // Two screens side by side, the right one at 150 %: physical pixels are 1.5 DIPs there.
 const LEFT = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
@@ -73,4 +73,17 @@ test('the locator runs claude-screen.ps1 hidden and reads its answer', async () 
   assert.equal(runs[0].options.windowsHide, true)
   const broken = (file, args, options, done) => done(new Error('exit 1'), '', '')
   assert.equal(await findClaudeCenter({ execFile: broken }), undefined)
+})
+
+test('bringing Claude forward runs its script hidden, and says whether it ran', async () => {
+  const runs = []
+  const execFile = ok => (file, args, options, done) => {
+    runs.push({ file, script: args.at(-1), hidden: options.windowsHide })
+    done(ok ? null : new Error('no Claude'))
+  }
+  assert.equal(await bringClaudeForward({ execFile: execFile(true) }), true)
+  assert.equal(await bringClaudeForward({ execFile: execFile(false) }), false)
+  assert.equal(runs[0].file, 'powershell.exe')
+  assert.match(runs[0].script, /claude-front.ps1$/)
+  assert.equal(runs[0].hidden, true)
 })

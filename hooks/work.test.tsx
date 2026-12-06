@@ -12,6 +12,9 @@ type $ = Parameters<TestBody>[0]
 const PLAN = 'mcp__ccd_turn__update_plan'
 const TOOL = (name: string) => `mcp__narsil-mastermind__${name}`
 
+// An app tool held unanswered, as one waiting for your click on its approval card.
+const held = new Map<string, Promise<unknown>>()
+
 function engine(on: On) {
   const reports: Array<Record<string, unknown>> = []
   const tools: string[] = []
@@ -26,7 +29,7 @@ function engine(on: On) {
     return { value: { tool: TOOL(e.name) } }
   })
   // The app's own tools answer here; the mod's set_warnings goes on to its tool.run.
-  on('tool.call', (_, e) => (String(e.tool).startsWith('mcp__narsil-mastermind__') ? undefined : { result: {} }) as never)
+  on('tool.call', (_, e) => (held.get(String(e.tool)) ?? (String(e.tool).startsWith('mcp__narsil-mastermind__') ? undefined : { result: {} })) as never)
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
@@ -218,4 +221,29 @@ test('every conversation is told to keep its warnings with set_warnings', async 
   expect(warnings?.scope).toBe('session')
   expect(warnings?.text.startsWith('NARSIL MASTERMIND: WARNINGS')).toBe(true)
   expect(warnings?.text).toContain('set_warnings')
+})
+
+test("an app tool still waiting after two seconds says what waits for your approval in the app, until it answers", async ($, on) => {
+  let answer: (value: unknown) => void = () => undefined
+  held.set('mcp__ccd_session__start_session', new Promise(resolve => (answer = resolve)))
+  const { mod, clock } = await started($, on)
+  const call = $.tool.call({ tool: 'mcp__ccd_session__start_session', cwd: 'E:\\Proyectos\\narsil-check', title: 'x' } as never)
+  await clock.advance(1_000)
+  expect(mod.last().approval).toBe(undefined)
+  await clock.advance(1_500)
+  expect(mod.last().approval).toBe('iniciar una sesión en narsil-check')
+
+  answer({ result: {} })
+  held.clear()
+  await call
+  await clock.settle()
+  expect(mod.last().approval).toBe(undefined)
+})
+
+test('an app tool that answers at once, or another tool, says nothing', async ($, on) => {
+  const { mod, clock } = await started($, on)
+  await $.tool.call({ tool: 'mcp__ccd_session__start_session', cwd: 'E:\\Proyectos\\narsil-check', title: 'x' } as never)
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'x' } as never)
+  await clock.advance(5_000)
+  expect(mod.last().approval).toBe(undefined)
 })

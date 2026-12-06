@@ -54,6 +54,19 @@ let isSubmitting = false
 // What Warnings reads: the last turn's report status (the report format's STATUS),
 // and the repository as last read.
 let lastReport: string | undefined
+// The app's own tools that may wait for your click on its approval card (a session in another folder, another
+// session shown, a pull request bound...). One still unanswered after APP_WAIT_MS says what waits, so the window
+// tells you to approve it in Claude: that card is the app's own consent, never answered for you.
+const APP_WAIT_MS = 2000
+const folderName = (cwd: unknown) => (typeof cwd === 'string' ? cwd.split(/[\\/]/).filter(Boolean).pop() : undefined)
+const APP_APPROVALS: Record<string, (e: Record<string, unknown>) => string> = {
+  mcp__ccd_session__start_session: e => (folderName(e.cwd) ? `iniciar una sesión en ${folderName(e.cwd)}` : 'iniciar una sesión'),
+  mcp__ccd_window__open_session_in: () => 'mostrar otra sesión',
+  mcp__ccd_pr__bind_pr: () => 'seguir un pull request',
+  mcp__ccd_directory__change_directory: e => (folderName(e.path) ? `pasar a la carpeta ${folderName(e.path)}` : 'cambiar de carpeta'),
+  mcp__ccd_session_mgmt__set_session_permission_mode: () => 'cambiar el modo de permisos',
+}
+let approval: string | undefined
 let ci: Ci | undefined
 let branch: Branch | undefined
 let repoReadAt = -Infinity
@@ -102,6 +115,7 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(ranEffort ? { effort: ranEffort } : {}),
     ...(limits.length > 0 ? { limits } : {}),
     ...(lastReport ? { report: lastReport } : {}),
+    ...(approval ? { approval } : {}),
     ...(ci ? { ci } : {}),
     ...(branch ? { branch } : {}),
     ...workFields(),
@@ -257,7 +271,7 @@ export const register: Register = on => {
     isTurnRunning = false
     openAsks = 0
     isSubmitting = false
-    lastReport = ci = branch = undefined
+    lastReport = ci = branch = approval = undefined
     clearNext()
     repoReadAt = -Infinity
     isReadingRepo = false
@@ -327,9 +341,24 @@ export const register: Register = on => {
           return { result: { questions, answers } }
         }
       }
-      const ran = await next(e)
-      feedToolEnd($, entry, e, ran)
-      return ran
+      const waits = e.agentId === undefined ? APP_APPROVALS[e.tool]?.(e as unknown as Record<string, unknown>) : undefined
+      const timer = waits
+        ? $.clock.after(APP_WAIT_MS, () => {
+            approval = waits
+            void report($).catch(() => undefined)
+          })
+        : undefined
+      try {
+        const ran = await next(e)
+        feedToolEnd($, entry, e, ran)
+        return ran
+      } finally {
+        timer?.cancel()
+        if (waits && approval === waits) {
+          approval = undefined
+          void report($).catch(() => undefined)
+        }
+      }
     } catch (failure) {
       feedToolEnd($, entry, e, 'threw')
       throw failure

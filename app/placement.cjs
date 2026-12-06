@@ -7,6 +7,7 @@ const childProcess = require('node:child_process')
 const path = require('node:path')
 
 const SCRIPT = path.join(__dirname, 'claude-screen.ps1')
+const FRONT_SCRIPT = path.join(__dirname, 'claude-front.ps1')
 // How long the window waits for the locator before it opens under the mouse.
 const WAIT_MS = 4000
 // Where Windows puts a minimized window.
@@ -51,4 +52,16 @@ async function placeWindow(window, { screen, findCenter = findClaudeCenter, wait
   window.show()
 }
 
-module.exports = { parseCenter, findClaudeCenter, displayFor, placeWindow }
+/** Brings Claude's window to the front, restored, for a click on its approval card; resolves whether it ran. */
+function bringClaudeForward({ execFile = childProcess.execFile, script = FRONT_SCRIPT, timeoutMs = WAIT_MS } = {}) {
+  return new Promise(resolve => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
+      { windowsHide: true, timeout: timeoutMs },
+      error => resolve(!error),
+    )
+  })
+}
+
+module.exports = { parseCenter, findClaudeCenter, displayFor, placeWindow, bringClaudeForward }

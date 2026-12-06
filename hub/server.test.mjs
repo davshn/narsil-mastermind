@@ -265,6 +265,18 @@ test("a session report keeps the question its last wrap_up left you, with its re
   assert.deepEqual(session.next, next)
 })
 
+test('a session report says what waits for your approval in the Claude app, cut short; a blank one is dropped', async t => {
+  const { port } = await startHub(t)
+  const report = async approval => {
+    await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', approval } })
+    return (await call(port, 'GET', '/sessions')).json[0].approval
+  }
+  assert.equal(await report('iniciar una sesión en narsil-check'), 'iniciar una sesión en narsil-check')
+  assert.equal(await report('a'.repeat(300)), 'a'.repeat(200))
+  assert.equal(await report('  '), undefined)
+  assert.equal(await report(7), undefined)
+})
+
 test('a malformed question is dropped; a long one is cut, and so are its replies', async t => {
   const { port } = await startHub(t)
   const report = async next => {

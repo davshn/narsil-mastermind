@@ -26,7 +26,9 @@ function brake(sessions, formatTime) {
 }
 
 /** What a session waits on you for, in words; undefined when it waits on nothing. */
-export function waitingSaid(name, { status, report }) {
+export function waitingSaid(name, { status, report, approval }) {
+  // The app's own approval card: only a click in Claude answers it.
+  if (approval) return `${name} espera que apruebes en la app de Claude: ${approval}.`
   if (status === 'waiting') return `${name} espera tu respuesta a un permiso o una pregunta.`
   if (report === 'needs-decision') return `${name} espera una decisión.`
   if (report === 'blocked') return `${name} está bloqueada.`
