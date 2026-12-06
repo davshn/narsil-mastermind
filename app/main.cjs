@@ -7,7 +7,7 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, ipcMain, nativeTheme, screen } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -19,6 +19,7 @@ const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { placeWindow } = require('./placement.cjs')
+const { followPresence } = require('./presence.cjs')
 const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
 const { endpointFrom, languageCodesFor, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
@@ -140,6 +141,11 @@ function openWindow() {
   // Only once the page listens: an ask read before would be lost.
   window.webContents.once('did-finish-load', () => window.on('closed', followFocus(window, { hub })))
   startVoice(window)
+  // Away and back, for the page's briefing «Mientras no estabas…».
+  const tellPage = event => {
+    if (!window.isDestroyed() && window.webContents.getURL() === PAGE_URL) window.webContents.send('presence', event)
+  }
+  window.on('closed', followPresence(powerMonitor, { onAway: leftAt => tellPage({ type: 'away', leftAt }), onBack: () => tellPage({ type: 'back' }) }))
 }
 
 // The ground behind the page, before it paints (styles.css --bg of each scheme).

@@ -249,6 +249,13 @@ body {
   background: var(--well); font: 12.5px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .card .actions { display: flex; gap: 10px; margin-top: 12px; }
+/* «Mientras no estabas…»: at the top of the map, over it, until you close it. */
+.briefing { position: absolute; top: 6px; left: 0; right: 0; z-index: 1; margin: 0 auto; width: min(640px, 100%); padding: 4px; }
+.briefing[hidden] { display: none; }
+.briefing .card { border-color: var(--accent-2); box-shadow: 0 0 18px color-mix(in srgb, var(--accent-2) 40%, transparent), 0 8px 24px var(--drop); }
+.briefing .tag { background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
+.briefing ul { margin: 10px 0 12px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.briefing .actions { display: flex; justify-content: flex-end; }
 .card button { padding: 7px 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
 .card button.primary { background: var(--accent); color: var(--on-accent); }
 .card.question button.primary { background: var(--accent-2); color: var(--on-accent-2); }
