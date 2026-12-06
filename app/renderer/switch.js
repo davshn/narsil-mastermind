@@ -24,9 +24,9 @@ const FILLERS = new Set(['la', 'el', 'los', 'las', 'de', 'del', 'y', 'e', 'a', '
 const ORCHESTRATOR = new Set(['orquestadora', 'orquestador'])
 
 /** Lowercase words without accents, with Gemini's spellings of «Narsil» (narcil, narciss, nar sil) as «narsil». */
-const spelled = text => plain(String(text ?? '')).replace(/\bnar ?[sc]{1,2}i[sl]{0,2}\b/g, 'narsil')
+export const spelled = text => plain(String(text ?? '')).replace(/\bnar ?[sc]{1,2}i[sl]{0,2}\b/g, 'narsil')
 /** Without spaces: «narcil pet» is «narsilpet». */
-const compact = text => spelled(text).replace(/ /g, '')
+export const compact = text => spelled(text).replace(/ /g, '')
 
 /**
  * The names a session answers to: its title, its folder's name, the repository a worktree belongs to (the folder
@@ -50,7 +50,7 @@ function distance(a, b) {
 }
 
 /** Whether a word said is a session's word as Gemini may write it: cut short («robo»), or a letter or two off. */
-function fits(said, known) {
+export function fits(said, known) {
   if (said === known || (said.length >= NAME_MIN && known.startsWith(said)) || (known.length >= 4 && said.startsWith(known))) return true
   const shorter = Math.min(said.length, known.length)
   return shorter >= 4 && distance(said, known) <= (shorter >= 7 ? 2 : 1)
