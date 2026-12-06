@@ -44,6 +44,11 @@ test('sessions blocked waiting on you, by a permission or question, a decision, 
   ])
 })
 
+test('a session waiting for your click on a card of the Claude app says what it waits for, first', () => {
+  const sessions = [session('mind', { status: 'working', approval: 'iniciar una sesión en narsil-check', report: 'needs-decision' })]
+  assert.deepEqual(orchestrationWarnings(sessions), ['mind espera que apruebes en la app de Claude: iniciar una sesión en narsil-check.'])
+})
+
 test('failing checks name the pull request and the checks; pending ones alone say nothing', () => {
   const sessions = [
     session('red', { ci: { pr: 12, failing: ['build', 'test'], pending: 1 } }),

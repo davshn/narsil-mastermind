@@ -18,7 +18,7 @@ const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
-const { placeWindow } = require('./placement.cjs')
+const { bringClaudeForward, placeWindow } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
 const { createProjectReader } = require('./project.cjs')
@@ -67,6 +67,9 @@ const say = createSayer({
   synthesize: options => synthesize({ ...options, endpoint: speechEndpoint }),
 })
 ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
+
+// A session waits for your click on a card of the Claude app: the page brings Claude to the front.
+ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
 
 // The repositories a conversation can be opened in by voice («abre una conversación en anduril»).
 const PROJECTS_DIR = projectsDir()

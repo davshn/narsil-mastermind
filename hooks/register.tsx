@@ -28,11 +28,9 @@ type Decision = { decision: { behavior: 'allow' } | { behavior: 'deny'; message:
 
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
-// How long a permission or a question waits for your voice before the native prompt.
-const VOICE_WAIT_MS = 30_000
-// A question has no time limit while the window is open: the mod asks the hub in rounds this long (under its 30 s
-// cap) and, between them, checks the window is still open and the turn still running.
-const QUESTION_ROUND_MS = 25_000
+// A permission or a question has no time limit while the window is open: the mod asks the hub in rounds this long
+// (under its 30 s cap) and, between them, checks the window is still open and the turn still running.
+const ASK_ROUND_MS = 25_000
 // A pause between rounds, in case the hub answers a round at once.
 const ROUND_PAUSE_MS = 1000
 // The repository (pull request checks, branch behind) is read at most this often: gh and ls-remote ask GitHub.
@@ -54,6 +52,19 @@ let isSubmitting = false
 // What Warnings reads: the last turn's report status (the report format's STATUS),
 // and the repository as last read.
 let lastReport: string | undefined
+// The app's own tools that may wait for your click on its approval card (a session in another folder, another
+// session shown, a pull request bound...). One still unanswered after APP_WAIT_MS says what waits, so the window
+// tells you to approve it in Claude: that card is the app's own consent, never answered for you.
+const APP_WAIT_MS = 2000
+const folderName = (cwd: unknown) => (typeof cwd === 'string' ? cwd.split(/[\\/]/).filter(Boolean).pop() : undefined)
+const APP_APPROVALS: Record<string, (e: Record<string, unknown>) => string> = {
+  mcp__ccd_session__start_session: e => (folderName(e.cwd) ? `iniciar una sesión en ${folderName(e.cwd)}` : 'iniciar una sesión'),
+  mcp__ccd_window__open_session_in: () => 'mostrar otra sesión',
+  mcp__ccd_pr__bind_pr: () => 'seguir un pull request',
+  mcp__ccd_directory__change_directory: e => (folderName(e.path) ? `pasar a la carpeta ${folderName(e.path)}` : 'cambiar de carpeta'),
+  mcp__ccd_session_mgmt__set_session_permission_mode: () => 'cambiar el modo de permisos',
+}
+let approval: string | undefined
 let ci: Ci | undefined
 let branch: Branch | undefined
 let repoReadAt = -Infinity
@@ -102,6 +113,7 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(ranEffort ? { effort: ranEffort } : {}),
     ...(limits.length > 0 ? { limits } : {}),
     ...(lastReport ? { report: lastReport } : {}),
+    ...(approval ? { approval } : {}),
     ...(ci ? { ci } : {}),
     ...(branch ? { branch } : {}),
     ...workFields(),
@@ -134,31 +146,28 @@ function parse(text: string): Record<string, unknown> | undefined {
   }
 }
 
-// Rule "Si la 1": with the window open, an ask waits up to VOICE_WAIT_MS for
-// your voice; an open-ended one (a question) waits while the window is open and
-// the turn runs. read turns the hub's reply into the hook's answer. Anything
+// Rule "Si la 1": with the window open, an ask (a permission or a question)
+// waits for your reply while the window is open and the turn runs. read turns the hub's reply into the hook's answer. Anything
 // else (no window, hub down, no reply in time, a reply read refuses) is
 // undefined, and the caller shows the native prompt. The ask is withdrawn either way.
 async function askByVoice<T>(
   $: EngineInterface,
   body: Record<string, unknown>,
   read: (reply: Record<string, unknown>) => T | undefined,
-  { isOpenEnded = false }: { isOpenEnded?: boolean } = {},
 ): Promise<T | undefined> {
   if (!sessionId || !(await isWindowOpen($))) return undefined
   const turn = turnsEnded
-  const opened = await hubFetch($, '/asks', { method: 'POST', body: { sessionId, ...body, ...(isOpenEnded ? { openEnded: true } : {}) } })
+  const opened = await hubFetch($, '/asks', { method: 'POST', body: { sessionId, ...body, openEnded: true } })
   const id = opened.ok ? parse(opened.text)?.id : undefined
   if (typeof id !== 'string' || !ASK_ID.test(id)) return undefined
   openAsks++
   void report($).catch(() => undefined)
   try {
-    const round = isOpenEnded ? QUESTION_ROUND_MS : VOICE_WAIT_MS
     let state: Record<string, unknown> | undefined
     for (;;) {
-      const waited = await hubFetch($, `/asks/${id}?wait=${round}`, { timeoutMs: round + 5000 })
+      const waited = await hubFetch($, `/asks/${id}?wait=${ASK_ROUND_MS}`, { timeoutMs: ASK_ROUND_MS + 5000 })
       state = waited.ok ? parse(waited.text) : undefined
-      if (!isOpenEnded || state?.status !== 'pending') break
+      if (state?.status !== 'pending') break
       await $.clock.sleep(ROUND_PAUSE_MS).catch(() => undefined)
       if (turnsEnded !== turn || !(await isWindowOpen($))) break
     }
@@ -257,7 +266,7 @@ export const register: Register = on => {
     isTurnRunning = false
     openAsks = 0
     isSubmitting = false
-    lastReport = ci = branch = undefined
+    lastReport = ci = branch = approval = undefined
     clearNext()
     repoReadAt = -Infinity
     isReadingRepo = false
@@ -321,15 +330,30 @@ export const register: Register = on => {
       // tool's result, and the engine's dialog never opens.
       if (e.tool === 'AskUserQuestion') {
         const questions = e.questions
-        const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions), { isOpenEnded: true }).catch(() => undefined)
+        const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions)).catch(() => undefined)
         if (answers) {
           feedToolEnd($, entry, e, {})
           return { result: { questions, answers } }
         }
       }
-      const ran = await next(e)
-      feedToolEnd($, entry, e, ran)
-      return ran
+      const waits = e.agentId === undefined ? APP_APPROVALS[e.tool]?.(e as unknown as Record<string, unknown>) : undefined
+      const timer = waits
+        ? $.clock.after(APP_WAIT_MS, () => {
+            approval = waits
+            void report($).catch(() => undefined)
+          })
+        : undefined
+      try {
+        const ran = await next(e)
+        feedToolEnd($, entry, e, ran)
+        return ran
+      } finally {
+        timer?.cancel()
+        if (waits && approval === waits) {
+          approval = undefined
+          void report($).catch(() => undefined)
+        }
+      }
     } catch (failure) {
       feedToolEnd($, entry, e, 'threw')
       throw failure

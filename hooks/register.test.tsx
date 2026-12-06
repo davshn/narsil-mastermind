@@ -406,8 +406,9 @@ test('with the window open, a spoken yes allows the permission', async ($, on) =
     kind: 'permission',
     tool: 'Bash',
     summary: 'npm publish',
+    openEnded: true,
   })
-  expect(mod.calls).toContain('GET /asks/ask-1?wait=30000')
+  expect(mod.calls).toContain('GET /asks/ask-1?wait=25000')
   // The session waits while the ask is open, and leaves waiting once it is answered.
   expect(reports(mod.posts).slice(-2)).toEqual(['waiting', 'idle'])
 })
@@ -424,10 +425,41 @@ test('a no without a reason still denies, with a message of its own', async ($, 
   expect(result).toEqual({ decision: { behavior: 'deny', message: 'Denied by voice in Narsil Mastermind.' } })
 })
 
-test('no reply within 30 s withdraws the ask and shows the native prompt', async ($, on) => {
-  const { mod, result } = await waitingForPermission(on, $, { status: 'pending' })
+async function stillPermitting(on: On, $: Parameters<TestBody>[0]) {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('classic.PermissionRequest', () => NATIVE as never)
+  await start($)
+  await clock.settle()
+  mod.hub.isWindowOpen = true
+  mod.hub.askState = { status: 'pending' }
+  let result: unknown
+  void permission($).then(value => (result = value))
+  await clock.settle()
+  return { mod, clock, result: () => result }
+}
 
-  expect(result).toEqual(NATIVE)
+test('a permission waits for its reply as long as the window is open, with no time limit', async ($, on) => {
+  const { mod, clock, result } = await stillPermitting(on, $)
+  // Ten minutes without a reply: still asking, never the native prompt.
+  for (let i = 0; i < 20; i++) await clock.advance(30_000)
+  expect(result()).toBe(undefined)
+  expect(mod.calls.filter(c => c === 'GET /asks/ask-1?wait=25000').length).toBeGreaterThan(5)
+  expect(mod.calls).not.toContain('DELETE /asks/ask-1')
+
+  mod.hub.askState = { status: 'answered', reply: { decision: 'allow' } }
+  await clock.advance(30_000)
+  expect(result()).toEqual({ decision: { behavior: 'allow' } })
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+})
+
+test('a permission still unanswered when the window closes withdraws the ask and shows the native prompt', async ($, on) => {
+  const { mod, clock, result } = await stillPermitting(on, $)
+  await clock.advance(30_000)
+  mod.hub.isWindowOpen = false
+  await clock.advance(30_000)
+
+  expect(result()).toEqual(NATIVE)
   expect(mod.calls).toContain('DELETE /asks/ask-1')
   expect(reports(mod.posts).at(-1)).toBe('idle')
 })

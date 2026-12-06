@@ -368,6 +368,7 @@ async function tick() {
   isHubDown = false
   showHub(true, sessions.length)
   followOpening(sessions)
+  followApprovals(sessions)
   const next = nextShown({ sessions, chosen, awaited, now: Date.now() })
   chosen = next.chosen
   awaited = next.awaited
@@ -525,6 +526,12 @@ async function sendToShown(text) {
     note.textContent = 'No hay sesión a la que enviarlo.'
     return false
   }
+  // It would wait in the session's queue behind the app's card, sent only once you click it: it stays in the box.
+  if (current.approval) {
+    tell('Esa conversación espera que apruebes en la app de Claude; tu mensaje queda en el cuadro hasta entonces.')
+    void api.showClaude?.()
+    return false
+  }
   const isQueued = await api.prompt(current.sessionId, text)
   note.textContent = isQueued ? `Enviado a ${sessionLabel(current).split(' · ')[0]}.` : 'No se pudo enviar: el hub no lo aceptó.'
   return isQueued
@@ -600,6 +607,16 @@ function opens(text) {
   return true
 }
 
+// The cards of the Claude app a session waits on (approval): each new one brings Claude to the front, and Warnings
+// reads it aloud. Only a click in Claude answers them; «Confirmo» says so.
+let approvalsSeen = new Set()
+function followApprovals(sessions) {
+  const now = new Set(sessions.filter(session => session.approval).map(session => `${session.sessionId}
+${session.approval}`))
+  if ([...now].some(key => !approvalsSeen.has(key))) void api.showClaude?.()
+  approvalsSeen = now
+}
+
 function followOpening(sessions) {
   if (!openingIn) return
   const found = newSessionIn(sessions, openingIn)
@@ -644,7 +661,10 @@ if (api.voice) {
     }
     // You speak: the window stops reading.
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
-    if (event.type === 'confirm') approver.confirm(event)
+    if (event.type === 'confirm' && !approver.confirm(event) && event.isolated === true && knownSessions.some(session => session.approval)) {
+      tell('Esa aprobación es de la app de Claude: apruébala con un clic en Claude.')
+      return void api.showClaude?.()
+    }
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {

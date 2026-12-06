@@ -42,7 +42,8 @@ const EVENT_FIELDS = {
 // What a session reports for Warnings, each field checked on its own and dropped
 // when malformed: whether it is the orchestrator, the plan's limits, its last
 // report's status, its pull request's checks, how far its branch is behind, and the
-// question its last wrap_up left you, with the reply buttons the window shows.
+// question its last wrap_up left you, with the reply buttons the window shows, and
+// what waits for your approval on a card of the Claude app.
 const REPORTS = ['plan', 'working', 'needs-decision', 'blocked', 'done']
 const FAILING_KEPT = 10
 const count = max => value => (Number.isInteger(value) ? between(0, max)(value) : undefined)
@@ -99,6 +100,10 @@ const SESSION_FIELDS = {
   steps: value => {
     const kept = Array.isArray(value) ? value.map(stepOf).filter(Boolean).slice(0, STEPS_MAX) : []
     return kept.length > 0 ? kept : undefined
+  },
+  approval: value => {
+    const said = typeof value === 'string' ? value.trim().slice(0, 200) : ''
+    return said || undefined
   },
   next: value => {
     if (!value || typeof value !== 'object') return undefined
@@ -271,6 +276,9 @@ export function createRegistry(now = () => Date.now()) {
     for (const [id, entry] of asks) if (entry.state.status === 'answered' && now() - entry.answeredAt > ANSWERED_FORGET_MS) asks.delete(id)
   }
 
+  // Open-ended: the session waits while the window is open, so the window shows no countdown.
+  const openEnded = data => (data.openEnded === true ? { openEnded: true } : {})
+
   function openAsk(data) {
     forgetAnswered()
     if (!data || typeof data !== 'object') throw new Refusal(400, 'bad ask')
@@ -279,11 +287,10 @@ export function createRegistry(now = () => Date.now()) {
     let ask
     if (data.kind === 'permission') {
       if (!text(data.tool, 200)) throw new Refusal(400, 'a permission names its tool')
-      ask = { ...base, tool: text(data.tool, 200), summary: text(data.summary) ?? '' }
+      ask = { ...base, tool: text(data.tool, 200), summary: text(data.summary) ?? '', ...openEnded(data) }
     } else if (data.kind === 'question') {
       if (!Array.isArray(data.questions) || data.questions.length === 0) throw new Refusal(400, 'a question carries its questions')
-      // Open-ended: the session waits while the window is open, so the window shows no countdown.
-      ask = { ...base, questions: data.questions, ...(data.openEnded === true ? { openEnded: true } : {}) }
+      ask = { ...base, questions: data.questions, ...openEnded(data) }
     } else {
       throw new Refusal(400, 'unknown ask kind')
     }
