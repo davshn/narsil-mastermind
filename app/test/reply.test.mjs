@@ -47,3 +47,11 @@ test('a dictation to one session does not count for another', () => {
   replier.answered('s1', chat({ from: 'you', text: 'sigue' }, { from: 'claude', text: 'Sigo.' }))
   assert.equal(replier.idle(free), false)
 })
+
+test('a question with reply buttons opens the microphone for your answer, even after a message you typed', () => {
+  const replier = createReplier()
+  replier.answered('s1', chat({ from: 'you', text: 'escrito' }, { from: 'claude', text: '¿Hago push?' }), { isAsked: true })
+  assert.equal(replier.idle(free), true)
+  replier.answered('s1', chat({ from: 'you', text: 'escrito' }, { from: 'claude', text: 'Hecho.' }), { isAsked: false })
+  assert.equal(replier.idle(free), false)
+})

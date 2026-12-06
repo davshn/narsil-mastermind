@@ -147,6 +147,49 @@ test("a malformed update_plan is ignored, and a step's text is cut short", async
   expect(mod.last().steps).toEqual([{ text: 'x'.repeat(200), status: 'pending', runner: 'main' }])
 })
 
+const WRAP_UP = 'mcp__ccd_turn__wrap_up'
+const wrapUp = ($: $, input: Record<string, unknown>) => $.tool.call({ tool: WRAP_UP, ...input } as never)
+
+test("wrap_up's question and its reply buttons go with the report; the app's own actions do not", async ($, on) => {
+  const { mod, clock } = await started($, on)
+  await wrapUp($, {
+    recap: 'The plan is ready.',
+    ask: '¿Apruebas el plan?',
+    actions: [{ label: 'Sí, hazlo' }, { label: 'Commit', action: 'commit' }, { label: 'Cambiar algo' }],
+    blocked: true,
+  })
+  await clock.settle()
+
+  expect(mod.last().next).toEqual({ ask: '¿Apruebas el plan?', replies: ['Sí, hazlo', 'Cambiar algo'] })
+})
+
+test('a wrap_up with no question leaves nothing pending, and your next message clears the question', async ($, on) => {
+  on('turn.start', (_, e) => ({ turnId: e.turnId }) as never)
+  const { mod, clock } = await started($, on)
+  await wrapUp($, { ask: '¿Hago push?', actions: [{ label: 'Sí' }] })
+  await clock.settle()
+  expect(mod.last().next).toEqual({ ask: '¿Hago push?', replies: ['Sí'] })
+
+  await $.turn.start({ text: 'Sí', turnId: 't1' } as never)
+  await clock.settle()
+  expect(mod.last().next).toBe(undefined)
+
+  await wrapUp($, { recap: 'Done.' })
+  await clock.settle()
+  expect(mod.last().next).toBe(undefined)
+})
+
+test("a malformed wrap_up is cut to its shape, and a subagent's own is ignored", async ($, on) => {
+  const { mod, clock } = await started($, on)
+  await wrapUp($, { ask: 'q'.repeat(500), actions: [{ label: 'x'.repeat(60) }, { label: 3 }, 'yes', { label: '  ' }] })
+  await clock.settle()
+  expect(mod.last().next).toEqual({ ask: 'q'.repeat(300), replies: ['x'.repeat(40)] })
+
+  await wrapUp($, { ask: 'From a subagent', agentId: 'a1' })
+  await clock.settle()
+  expect(mod.last().next).toEqual({ ask: 'q'.repeat(300), replies: ['x'.repeat(40)] })
+})
+
 test('set_warnings is always listed and replaces the warnings the report carries', async ($, on) => {
   const { mod, clock } = await started($, on)
   expect(mod.tools).toContain('set_warnings')

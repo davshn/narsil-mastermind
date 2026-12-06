@@ -222,6 +222,19 @@ body {
 .speaker[aria-pressed="true"] .slash { display: inline; }
 /* Reading aloud: the speaker glows. */
 .speaker.speaking { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+/* The question the session's last wrap_up left you, above the box: its replies sent with a touch or said aloud. */
+.next-step[hidden] { display: none; }
+.next-step {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-2) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent-2) 45%, transparent);
+}
+.next-step .ask { flex: 1 1 260px; margin: 0; font-weight: 600; }
+.next-step .replies { display: flex; gap: 8px; }
+.next-step button { padding: 6px 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+.next-step button.primary { background: var(--accent-2); color: var(--on-accent-2); }
+.next-step button.secondary { background: transparent; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
+.next-step button:disabled { opacity: .5; cursor: default; }
+.next-step .hint { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted); }
 .note { margin: 0; min-height: 16px; font-size: 12px; color: var(--muted); }
 
 /* Cards over the map: what a session waits on comes first. They sit low, and scroll when they do not fit
