@@ -2,6 +2,7 @@
 // draws its mind map, its chat and its folder's project, and queues what the
 // person writes or dictates, reads aloud what is new, and approves by voice.
 import { approvalNote, createApprover, spellWake } from './approve.js'
+import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { createCards } from './cards.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
@@ -178,6 +179,83 @@ speakerButton.addEventListener('click', () => {
   showSpeaker()
 })
 
+// «Mientras no estabas…»: the sessions are noted every minute while you are here, the last note kept across
+// restarts. Coming back to the computer, or opening the window, compares the hub's sessions with the note of when
+// you left; what changed shows on a card over the map and is read aloud.
+const SEEN_KEY = 'mastermind.seen'
+const SNAPSHOT_EVERY_MS = 60_000
+// Enough minutes to reach back past the 15 minutes without use that say you left.
+const SNAPSHOTS_KEPT = 20
+const briefingCard = $('briefing')
+let snapshots = []
+let isAway = false
+function readSeen() {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null') ?? undefined
+  } catch {
+    return undefined
+  }
+}
+const saveSeen = snapshot => localStorage.setItem(SEEN_KEY, JSON.stringify(snapshot))
+// The note to compare with at the next poll: the last one of the window, when it opens.
+let compareWith = readSeen()
+
+function showBriefing(said) {
+  const card = document.createElement('div')
+  card.className = 'card'
+  const head = document.createElement('div')
+  head.className = 'card-head'
+  const tag = document.createElement('span')
+  tag.className = 'tag'
+  tag.textContent = 'Mientras no estabas'
+  const since = document.createElement('span')
+  since.className = 'left'
+  since.textContent = `desde las ${said.since}`
+  head.append(tag, since)
+  const list = document.createElement('ul')
+  list.append(...said.lines.map(line => Object.assign(document.createElement('li'), { textContent: line })))
+  const actions = document.createElement('div')
+  actions.className = 'actions'
+  const close = Object.assign(document.createElement('button'), { type: 'button', className: 'secondary', textContent: 'Entendido' })
+  close.addEventListener('click', () => {
+    briefingCard.hidden = true
+    briefingCard.replaceChildren()
+  })
+  actions.append(close)
+  card.append(head, list, actions)
+  briefingCard.replaceChildren(card)
+  briefingCard.hidden = false
+  speaker.add(spellWake(briefingText(said)))
+}
+
+function followBriefing(sessions) {
+  if (isAway) return
+  const now = Date.now()
+  if (compareWith !== undefined) {
+    const said = briefing(compareWith, sessions)
+    compareWith = undefined
+    if (said) showBriefing(said)
+  }
+  if (snapshots.length === 0 || now - snapshots.at(-1).at >= SNAPSHOT_EVERY_MS) {
+    const snapshot = snapshotOf(sessions, now)
+    snapshots = [...snapshots, snapshot].slice(-SNAPSHOTS_KEPT)
+    saveSeen(snapshot)
+  }
+}
+
+api.onPresence?.(event => {
+  if (event.type === 'away') {
+    isAway = true
+    // The note of when you left stays saved: a window closed while you are away still tells you when it opens.
+    const left = pickSnapshot(snapshots, event.leftAt)
+    if (left) saveSeen(left)
+  } else if (event.type === 'back') {
+    isAway = false
+    compareWith = readSeen()
+    snapshots = []
+  }
+})
+
 function showHub(isUp, count = 0) {
   hub.classList.toggle('down', !isUp)
   hub.textContent = isUp ? `Hub conectado · ${count} ${count === 1 ? 'sesión' : 'sesiones'}` : 'El hub no responde'
@@ -253,6 +331,7 @@ async function tick() {
   showSessions(sessions)
   showLimits(sessions)
   knownSessions = sessions
+  followBriefing(sessions)
   for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
   names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
   const asks = await api.asks()

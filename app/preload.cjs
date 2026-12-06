@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('mastermind', {
     ipcRenderer.on('focus', listener)
     return () => ipcRenderer.removeListener('focus', listener)
   },
+  // Calls back with { type: 'away', leftAt } when you leave the computer and { type: 'back' } when you return.
+  onPresence: callback => {
+    const listener = (_, event) => callback(event)
+    ipcRenderer.on('presence', listener)
+    return () => ipcRenderer.removeListener('presence', listener)
+  },
   voice: {
     state: () => ipcRenderer.invoke('voice:state'),
     // { reply: true }: the microphone opened by itself for a reply, only when no dictation goes on.

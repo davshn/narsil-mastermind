@@ -25,13 +25,15 @@ function brake(sessions, formatTime) {
     })
 }
 
-function waiting(session) {
-  const name = sessionName(session)
-  if (session.status === 'waiting') return `${name} espera tu respuesta a un permiso o una pregunta.`
-  if (session.report === 'needs-decision') return `${name} espera una decisión.`
-  if (session.report === 'blocked') return `${name} está bloqueada.`
+/** What a session waits on you for, in words; undefined when it waits on nothing. */
+export function waitingSaid(name, { status, report }) {
+  if (status === 'waiting') return `${name} espera tu respuesta a un permiso o una pregunta.`
+  if (report === 'needs-decision') return `${name} espera una decisión.`
+  if (report === 'blocked') return `${name} está bloqueada.`
   return undefined
 }
+
+const waiting = session => waitingSaid(sessionName(session), session)
 
 function failing(session) {
   const ci = session.ci
