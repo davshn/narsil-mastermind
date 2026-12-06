@@ -395,13 +395,19 @@ test('a question is answered with its answers', async t => {
   assert.deepEqual((await call(port, 'GET', `/asks/${json.id}`)).json, { status: 'answered', reply: { answers } })
 })
 
-test('a question asked open-ended says so to the window; a permission never is', async t => {
+test('an ask opened open-ended says so to the window', async t => {
   const { port } = await startHub(t)
   const questions = [{ question: 'Which port?', options: ['47290', '47291'] }]
   await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'question', questions, openEnded: true } })
   await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'question', questions, openEnded: 'yes' } })
   await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'permission', tool: 'Bash', openEnded: true } })
-  assert.deepEqual((await call(port, 'GET', '/asks')).json.map(a => [a.kind, a.openEnded]), [['question', true], ['question', undefined], ['permission', undefined]])
+  await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'permission', tool: 'Bash' } })
+  assert.deepEqual((await call(port, 'GET', '/asks')).json.map(a => [a.kind, a.openEnded]), [
+    ['question', true],
+    ['question', undefined],
+    ['permission', true],
+    ['permission', undefined],
+  ])
 })
 
 test('an ask with an unknown kind or a bad session id is refused', async t => {

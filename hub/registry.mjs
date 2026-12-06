@@ -276,6 +276,9 @@ export function createRegistry(now = () => Date.now()) {
     for (const [id, entry] of asks) if (entry.state.status === 'answered' && now() - entry.answeredAt > ANSWERED_FORGET_MS) asks.delete(id)
   }
 
+  // Open-ended: the session waits while the window is open, so the window shows no countdown.
+  const openEnded = data => (data.openEnded === true ? { openEnded: true } : {})
+
   function openAsk(data) {
     forgetAnswered()
     if (!data || typeof data !== 'object') throw new Refusal(400, 'bad ask')
@@ -284,11 +287,10 @@ export function createRegistry(now = () => Date.now()) {
     let ask
     if (data.kind === 'permission') {
       if (!text(data.tool, 200)) throw new Refusal(400, 'a permission names its tool')
-      ask = { ...base, tool: text(data.tool, 200), summary: text(data.summary) ?? '' }
+      ask = { ...base, tool: text(data.tool, 200), summary: text(data.summary) ?? '', ...openEnded(data) }
     } else if (data.kind === 'question') {
       if (!Array.isArray(data.questions) || data.questions.length === 0) throw new Refusal(400, 'a question carries its questions')
-      // Open-ended: the session waits while the window is open, so the window shows no countdown.
-      ask = { ...base, questions: data.questions, ...(data.openEnded === true ? { openEnded: true } : {}) }
+      ask = { ...base, questions: data.questions, ...openEnded(data) }
     } else {
       throw new Refusal(400, 'unknown ask kind')
     }
