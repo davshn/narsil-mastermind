@@ -1,4 +1,5 @@
 import type { EngineInterface, Register } from 'claude-code'
+import { attachmentsDir, isAttachment } from './attachments'
 import { bossSections, isOrchestrator, noteBrief, planLimits, registerBoss, reportStatus, startBoss } from './boss/register'
 import { readBranch, readCi } from './boss/repo'
 import type { Branch, Ci } from './boss/repo'
@@ -229,6 +230,16 @@ function questionAnswers(questions: readonly { question: string }[]) {
     }
     return Object.fromEntries(given) as Record<string, string>
   }
+}
+
+// A Read of a file in the window's attachments folder (attachments.ts).
+async function isWindowAttachment($: EngineInterface, input: unknown): Promise<boolean> {
+  const filePath = input && typeof input === 'object' ? (input as { file_path?: unknown }).file_path : undefined
+  if (typeof filePath !== 'string') return false
+  const stateDir = await $.env.get('MASTERMIND_STATE_DIR')
+  const localAppData = await $.env.get('LOCALAPPDATA')
+  const dir = attachmentsDir({ ...(stateDir ? { stateDir } : {}), ...(localAppData ? { localAppData } : {}) })
+  return dir !== undefined && isAttachment(filePath, dir)
 }
 
 // Dictated prompts: taken from the hub only while the session is idle, so they
@@ -495,6 +506,8 @@ export const register: Register = on => {
   // AskUserQuestion's own permission stays native: its answers are asked at
   // tool.call, and a spoken allow here would approve it with none.
   on('classic.PermissionRequest', async ($, e, next) => {
+    // A file the window attached to your message: you already chose to show it to Claude.
+    if (e.tool_name === 'Read' && (await isWindowAttachment($, e.tool_input).catch(() => false))) return { decision: { behavior: 'allow' } }
     if (!isAskingTool(e.tool_name) && e.permission_mode !== 'bypassPermissions') setMood($, 'asking')
     const summary = permissionSummary(e.tool_name, e.tool_input)
     if (summary === undefined || e.tool_name === 'AskUserQuestion') return next(e)

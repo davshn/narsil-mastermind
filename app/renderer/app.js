@@ -23,6 +23,7 @@ import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
 import { chatChanged, nextShown, sessionLabel, sessionName } from './view.js'
 import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
+import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
 import { playChime } from './chime.js'
 import { createSwitcher } from './switch.js'
 import { orchestrationWarnings } from './warnings.js'
@@ -47,6 +48,9 @@ const log = $('chat-log')
 const form = $('chat-form')
 const input = $('chat-input')
 const note = $('chat-note')
+const attachedList = $('attached')
+const attachButton = $('attach')
+const chatPanel = $('chat')
 const mic = $('mic')
 const speakerButton = $('speaker')
 
@@ -685,16 +689,114 @@ async function sendToShown(text) {
     void api.showClaude?.()
     return false
   }
-  const isQueued = await api.prompt(current.sessionId, text)
-  note.textContent = isQueued ? `Enviado a ${sessionLabel(current).split(' · ')[0]}.` : 'No se pudo enviar: el hub no lo aceptó.'
+  const sent = attached
+  const count = sent.length
+  const isQueued = await api.prompt(current.sessionId, withAttachments(text, sent))
+  const to = sessionLabel(current).split(' · ')[0]
+  const files = count === 0 ? '' : count === 1 ? ' con 1 adjunto' : ` con ${count} adjuntos`
+  note.textContent = isQueued ? `Enviado a ${to}${files}.` : 'No se pudo enviar: el hub no lo aceptó.'
+  if (isQueued && count > 0) {
+    // A file attached while it was being sent waits for the next message.
+    attached = attached.filter(file => !sent.includes(file))
+    showAttached()
+  }
   return isQueued
 }
 
 form.addEventListener('submit', async event => {
   event.preventDefault()
   const text = input.value.trim()
-  if (text === '') return
+  if (text === '' && attached.length === 0) return
   if (await sendToShown(text)) input.value = ''
+})
+
+// Files for the next message, typed or dictated: picked with the clip, dropped on the chat or pasted. Each is a
+// copy in Mastermind's attachments folder; the message lists their paths, and Claude opens them with Read.
+let attached = []
+
+function showAttached() {
+  attachedList.hidden = attached.length === 0
+  attachedList.replaceChildren(
+    ...attached.map(file => {
+      const li = document.createElement('li')
+      li.className = 'attached-file'
+      li.title = file.path
+      const name = document.createElement('span')
+      name.className = 'attached-name'
+      name.textContent = file.name
+      const size = document.createElement('span')
+      size.className = 'attached-size'
+      size.textContent = sizeLabel(file.size)
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'attached-remove'
+      remove.textContent = '✕'
+      remove.title = `Quitar «${file.name}»`
+      remove.setAttribute('aria-label', remove.title)
+      remove.addEventListener('click', () => {
+        attached = attached.filter(other => other !== file)
+        showAttached()
+      })
+      li.append(name, size, remove)
+      return li
+    }),
+  )
+}
+
+/** Keeps what was attached and says what was not. */
+function took(result, name) {
+  if (result?.error) note.textContent = attachError(result.name ?? name, result.error)
+  else if (result) attached = [...attached, result]
+}
+
+// A file is copied only while the message has room for it: a copy left over would be one Claude may read.
+const room = () => ATTACHED_MAX - attached.length
+const sayFull = name => (note.textContent = attachError(name, 'over-limit'))
+
+async function attachFiles(files) {
+  if (!api.attach) return
+  for (const file of files) {
+    const name = file.name || 'imagen pegada'
+    if (room() <= 0) {
+      sayFull(name)
+      break
+    }
+    took(await api.attach.add(file).catch(() => ({ error: 'unreadable' })), name)
+  }
+  showAttached()
+}
+
+attachButton.addEventListener('click', async () => {
+  if (!api.attach) return
+  if (room() <= 0) {
+    sayFull('archivo')
+    return
+  }
+  for (const result of (await api.attach.pick(room()).catch(() => [])) ?? []) took(result, 'archivo')
+  showAttached()
+})
+
+// A file dropped anywhere else would only make the window try to open it.
+for (const type of ['dragover', 'drop']) document.addEventListener(type, event => event.preventDefault())
+chatPanel.addEventListener('dragover', event => {
+  if (event.dataTransfer?.types.includes('Files')) chatPanel.classList.add('dropping')
+})
+chatPanel.addEventListener('dragleave', event => {
+  if (!chatPanel.contains(event.relatedTarget)) chatPanel.classList.remove('dropping')
+})
+chatPanel.addEventListener('drop', event => {
+  chatPanel.classList.remove('dropping')
+  const files = [...(event.dataTransfer?.files ?? [])]
+  if (files.length > 0) void attachFiles(files)
+})
+// A pasted image or file is attached; pasted text goes in the box as usual, even when the clipboard also holds a
+// picture of it (Word, Excel and web pages put both). Another field of the window (a card's answer) is left alone.
+document.addEventListener('paste', event => {
+  if (event.target !== input && event.target?.closest?.('input, textarea, [contenteditable]')) return
+  const files = [...(event.clipboardData?.files ?? [])]
+  if (files.length === 0 || event.clipboardData.getData('text/plain').trim() !== '') return
+  event.preventDefault()
+  void attachFiles(files)
 })
 
 // The voice: "Narsil" or the microphone opens a dictation; its text goes to the session shown, as the chat
