@@ -112,6 +112,7 @@ const SESSION_FIELDS = {
     const replies = Array.isArray(value.replies) ? value.replies.filter(reply => typeof reply === 'string' && reply.trim()).map(reply => reply.trim().slice(0, 40)).slice(0, 2) : []
     return { ask, replies }
   },
+  mood: oneOf(['greeting', 'idle', 'thinking', 'talking', 'reading', 'searching', 'writing', 'running', 'asking', 'scared', 'celebrating', 'failed']),
   xp: value => {
     if (!value || typeof value !== 'object') return undefined
     const total = count(1e12)(value.total)

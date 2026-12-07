@@ -172,17 +172,8 @@ body {
 
 .map-area { flex: 1; min-height: 0; position: relative; display: grid; }
 .map { min-height: 0; display: grid; place-items: center; }
-/* A new level or stage of Narsil's, over the map for a few seconds. */
-.milestone {
-  position: absolute; bottom: 10px; left: 50%; z-index: 1; transform: translateX(-50%);
-  padding: 8px 18px; border-radius: 999px; font-weight: 700; color: var(--ink); white-space: nowrap;
-  border: 1px solid var(--amber); background: var(--panel);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--amber) 45%, transparent);
-  animation: milestone 0.6s ease-out;
-}
-.milestone.grew { border-color: var(--accent); box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 55%, transparent); }
-.milestone[hidden] { display: none; }
-@keyframes milestone { from { opacity: 0; transform: translateX(-50%) scale(0.8); } }
+/* Narsil over the map's core (app.js places her): clicks go through her to the map. */
+.narsil { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 .map svg { width: 100%; height: 100%; max-height: 100%; }
 /* Narsil at the core opens the model and effort panel. */
 .map.on-core { cursor: pointer; }

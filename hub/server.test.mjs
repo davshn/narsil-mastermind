@@ -223,6 +223,17 @@ test("a malformed Warnings field is dropped and the session kept", async t => {
   assert.deepEqual(session.limits, [{ kind: 'seven_day', percentUsed: 12 }])
 })
 
+test("a session report keeps Narsil's mood; one she does not have is dropped", async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', mood: 'searching' } })
+  assert.equal((await call(port, 'GET', '/sessions')).json[0].mood, 'searching')
+
+  for (const bad of ['dancing', 7, null]) {
+    await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', mood: bad } })
+    assert.equal((await call(port, 'GET', '/sessions')).json[0].mood, undefined)
+  }
+})
+
 test("a session report keeps Narsil's experience; a malformed one is dropped", async t => {
   const { port } = await startHub(t)
   const xp = { total: 1100, level: 5, into: 100, needed: 500, stage: 2 }

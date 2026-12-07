@@ -13,10 +13,14 @@ export function narsilLevel(sessions) {
 /** "⭐ Nivel 3 · 120/300 XP". */
 export const levelText = xp => `⭐ Nivel ${xp.level} · ${xp.into}/${xp.needed} XP`
 
-/** What to celebrate between two readings: a new stage of her growth, or a new level; nothing on the first reading. */
+/**
+ * What to celebrate between two readings, as narsil-pet's sprite draws it (kind, level, stage) and with what a reader
+ * hears: a new stage of her growth, or a new level; nothing on the first reading.
+ */
 export function celebrationOf(before, after) {
   if (!before || !after || after.level <= before.level) return undefined
-  return after.stage > before.stage
-    ? { kind: 'grew', text: `¡Narsil ha crecido! Nivel ${after.level}, etapa ${after.stage} de 5 🌊` }
-    : { kind: 'level', text: `¡Narsil ha subido al nivel ${after.level}! ⭐` }
+  const { level, stage } = after
+  return stage > before.stage
+    ? { kind: 'grew', level, stage, text: `¡Narsil ha crecido! Nivel ${level}, etapa ${stage} de 5 🌊` }
+    : { kind: 'level', level, stage, text: `¡Narsil ha subido al nivel ${level}! ⭐` }
 }
