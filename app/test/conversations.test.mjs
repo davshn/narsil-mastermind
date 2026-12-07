@@ -1,0 +1,71 @@
+// The window's Conversaciones: every session with its state, context and cache, the one shown first.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { cacheShort, cacheText, contextOf, conversationRows, stateOf, tokensLabel } from '../renderer/conversations.js'
+
+const session = (sessionId, status, extra = {}) => ({ sessionId, cwd: `E:\\Proyectos\\${sessionId}`, title: sessionId, status, ...extra })
+
+test("each state reads as narsil-pet's; what waits on you is TE NECESITA", () => {
+  assert.equal(stateOf(session('a', 'working')), 'working')
+  assert.equal(stateOf(session('a', 'done')), 'done')
+  assert.equal(stateOf(session('a', 'idle')), 'idle')
+  assert.equal(stateOf(session('a', 'error', { next: { ask: '¿Sigo?' } })), 'error')
+  for (const waits of [{ status: 'waiting' }, { report: 'needs-decision' }, { report: 'blocked' }, { next: { ask: '¿Hago push?', replies: [] } }, { approval: 'iniciar una sesión' }]) {
+    assert.equal(stateOf({ ...session('a', 'done'), ...waits }), 'waiting', JSON.stringify(waits))
+  }
+  assert.equal(stateOf(session('a', 'done', { report: 'done' })), 'done')
+})
+
+test('the context shows its percent, its level (amber from 60 %, red from 85 %) and its tokens', () => {
+  assert.deepEqual(contextOf({ percent: 41, tokens: 82_000, window: 200_000 }), { percent: 41, level: 'ok', note: '82k / 200k' })
+  assert.deepEqual(contextOf({ percent: 60, window: 1_000_000 }), { percent: 60, level: 'high' })
+  assert.equal(contextOf({ percent: 85, window: 200_000 }).level, 'full')
+  assert.equal(contextOf(undefined), undefined)
+  assert.equal(tokensLabel(1_200_000), '1.2M')
+  assert.equal(tokensLabel(1_000_000), '1M')
+  assert.equal(tokensLabel(950), '950')
+})
+
+test('the cache counts the whole minutes it has left, then says it went cold', () => {
+  const now = 1_000_000
+  assert.equal(cacheText({ endsAt: now + 42 * 60_000, minutes: 60 }, now), 'Caché: 42 min')
+  assert.equal(cacheText({ endsAt: now + 30_000, minutes: 60 }, now), 'Caché: 1 min')
+  assert.equal(cacheText({ endsAt: now, minutes: 60 }, now), 'Caché fría')
+  assert.equal(cacheText(undefined, now), undefined)
+  assert.equal(cacheShort('Caché: 42 min'), '🧊 42 min')
+  assert.equal(cacheShort('Caché fría'), '🧊 fría')
+})
+
+test('the session shown goes first, then by need, keeping the hub order among equals', () => {
+  const sessions = [
+    session('pet', 'done'),
+    session('anduril', 'working', { context: { percent: 70, tokens: 140_000, window: 200_000 } }),
+    session('mastermind', 'idle', { role: 'orchestrator', cache: { endsAt: 2_000_000, minutes: 60 } }),
+    session('check', 'error'),
+    session('landing', 'done', { report: 'needs-decision' }),
+    session('watch', 'working'),
+  ]
+  const rows = conversationRows(sessions, 'mastermind', 1_000_000)
+  assert.deepEqual(
+    rows.map(row => [row.name, row.label, row.isShown]),
+    [
+      ['mastermind', 'PARADA', true],
+      ['check', 'ERROR', false],
+      ['landing', 'TE NECESITA', false],
+      ['anduril', 'TRABAJANDO', false],
+      ['watch', 'TRABAJANDO', false],
+      ['pet', 'TERMINADA', false],
+    ],
+  )
+  assert.deepEqual(rows[0], {
+    sessionId: 'mastermind',
+    name: 'mastermind',
+    isShown: true,
+    isOrchestrator: true,
+    state: 'idle',
+    label: 'PARADA',
+    cache: 'Caché: 17 min',
+  })
+  assert.deepEqual(rows[3].context, { percent: 70, level: 'high', note: '140k / 200k' })
+})

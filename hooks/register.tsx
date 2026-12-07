@@ -5,6 +5,8 @@ import type { Branch, Ci } from './boss/repo'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
+import { cacheField, cacheMinutesFor, contextField } from './usage'
+import type { CacheField } from './usage'
 import { hostSessionId, isWindowOpen } from './window'
 import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
 import type { XpReason } from './xp'
@@ -84,6 +86,9 @@ let ranModel: string | undefined
 let ranEffort: string | undefined
 // Narsil's experience as this session last stored or read it; the store holds it across sessions (xp.ts).
 let xp = 0
+// When the main conversation last asked the model, and the prompt cache that request left once its turn ended.
+let requestAt: number | undefined
+let cache: CacheField | undefined
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 // What Narsil acts out in the window, under narsil-pet's rules (mood.ts), and the background tasks still running as
 // the main loop last stopped.
@@ -125,11 +130,14 @@ async function readRepo($: EngineInterface): Promise<void> {
 // The parts of a report Warnings reads, each left out when unknown.
 async function warningsFields($: EngineInterface): Promise<Record<string, unknown>> {
   const limits = await planLimits($).catch(() => [])
+  const context = contextField((await $.session.usage().catch(() => undefined))?.context)
   return {
     ...((await isOrchestrator($).catch(() => false)) ? { role: 'orchestrator' } : {}),
     ...(ranModel ? { model: ranModel } : {}),
     ...(ranEffort ? { effort: ranEffort } : {}),
     ...(limits.length > 0 ? { limits } : {}),
+    ...(context ? { context } : {}),
+    ...(cache ? { cache } : {}),
     ...(lastReport ? { report: lastReport } : {}),
     ...(approval ? { approval } : {}),
     ...(ci ? { ci } : {}),
@@ -292,7 +300,7 @@ export const register: Register = on => {
     isTurnRunning = false
     openAsks = 0
     isSubmitting = false
-    lastReport = ci = branch = approval = undefined
+    lastReport = ci = branch = approval = cache = requestAt = undefined
     clearNext()
     repoReadAt = -Infinity
     isReadingRepo = false
@@ -322,6 +330,8 @@ export const register: Register = on => {
     feedTurnStart($, e)
     isTurnRunning = true
     if (e.agentId === undefined) {
+      // A working session's cache is being written again: none is shown until its turn ends.
+      cache = undefined
       mood = 'thinking'
       background = 0
     }
@@ -355,6 +365,10 @@ export const register: Register = on => {
     // As in narsil-pet: an answer that leaves background work running is not over yet, and earns nothing so far.
     mood = endMood(e.reason, { isAsked: 'next' in workFields(), background })
     if (e.reason === 'answer' && mood !== 'running') await gainXp($, 'turn').catch(() => undefined)
+    if (requestAt !== undefined) {
+      const limits = await planLimits($).catch(() => [])
+      cache = cacheField(requestAt, cacheMinutesFor(limits.length > 0))
+    }
     void report($).catch(() => undefined)
     return next(e)
   })
@@ -416,6 +430,7 @@ export const register: Register = on => {
     // The main conversation runs on what the window chose; a subagent keeps its own.
     const asked = e.agentId === undefined ? { ...e, ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) } : e
     if (e.agentId === undefined) {
+      requestAt = await $.clock.now()
       ranModel = asked.model
       ranEffort = typeof asked.effort === 'string' ? asked.effort : undefined
     }
