@@ -154,6 +154,44 @@ body {
 /* A long record scrolls inside its panel instead of pushing the map and the other panels away. */
 #brief { flex: 0 1 auto; max-height: 45%; }
 #ideas, #plan, #warnings { flex: 1 1 0; }
+/* Conversaciones takes the most of the right column; Plan and Warnings share the rest. */
+#conversations { flex: 1.4 1 0; }
+.conversations { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.conversation { display: flex; align-items: stretch; gap: 4px; --state: var(--muted); }
+.conversation.state-working { --state: #3b8bff; }
+.conversation.state-waiting { --state: #f5b400; }
+.conversation.state-done { --state: #22b573; }
+.conversation.state-idle { --state: #8a90a6; }
+.conversation.state-error { --state: #f0435a; }
+.conversation-main {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 8px;
+  padding: 6px 8px; border-radius: 8px; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid transparent; border-left: 3px solid var(--state);
+}
+.conversation-main:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.conversation.is-shown .conversation-main {
+  cursor: default; border-color: var(--accent); border-left-color: var(--state);
+  background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.conversation-state { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; color: var(--state); white-space: nowrap; }
+.conversation-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.conversation-here {
+  padding: 0 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+  color: var(--on-accent); background: var(--accent);
+}
+.conversation-meta { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.conversation-bar { flex: 0 1 40px; min-width: 18px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 12%, transparent); position: relative; overflow: hidden; }
+.conversation-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--fill); background: var(--level); }
+.conversation-bar, .conversation-percent { --level: #22b573; }
+.level-high { --level: #f5b400; }
+.level-full { --level: #f0435a; }
+.conversation-percent.level-ok, .conversation-percent.level-high, .conversation-percent.level-full { font-weight: 700; color: var(--level); }
+.conversation-cache { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.conversation-open {
+  flex: none; width: 28px; border-radius: 8px; font: inherit; font-size: 14px; cursor: pointer; color: var(--accent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.conversation-open:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .warn .content ul { color: var(--amber); }
 .warn .content h3 { margin: 10px 0 4px; font-size: 13px; color: var(--amber); }
 .warn .content h3:first-child { margin-top: 0; }

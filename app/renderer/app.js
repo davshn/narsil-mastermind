@@ -4,6 +4,7 @@
 import { approvalNote, createApprover, spellWake, spokenName } from './approve.js'
 import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { createCards } from './cards.js'
+import { cacheShort, conversationRows } from './conversations.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
@@ -407,6 +408,7 @@ async function tick() {
   chosen = next.chosen
   awaited = next.awaited
   showSessions(sessions)
+  showConversations(sessions, next.shown?.sessionId)
   showLimits(sessions)
   showLevel(sessions)
   knownSessions = sessions
@@ -488,12 +490,93 @@ async function loop() {
   setTimeout(loop, POLL_MS)
 }
 
-picker.addEventListener('change', () => {
-  chosen = picker.value
-  readOnShow = chosen
+// Shows a session, picked in the selector, in Conversaciones or by voice, and reads its last answer.
+function showSession(id) {
+  chosen = id
+  readOnShow = id
   awaited = undefined
+  picker.value = id
   void tick()
-})
+}
+
+picker.addEventListener('change', () => showSession(picker.value))
+
+// Every conversation with its state, context and cache, the one shown first: a click shows it, its arrow opens it in Claude.
+const conversationList = document.querySelector('#conversations .conversations')
+let drawnConversations
+function showConversations(sessions, shownId) {
+  const rows = conversationRows(sessions, shownId, Date.now())
+  const key = JSON.stringify(rows)
+  if (key === drawnConversations) return
+  drawnConversations = key
+  const items = rows.map(row => {
+    const li = document.createElement('li')
+    li.className = `conversation state-${row.state}${row.isShown ? ' is-shown' : ''}`
+    const main = document.createElement('button')
+    main.type = 'button'
+    main.className = 'conversation-main'
+    main.title = row.isShown ? 'La conversación que ves' : 'Ver esta conversación'
+    if (row.isShown) main.setAttribute('aria-current', 'true')
+    const state = document.createElement('span')
+    state.className = 'conversation-state'
+    state.textContent = `● ${row.label}`
+    const name = document.createElement('span')
+    name.className = 'conversation-name'
+    name.textContent = row.isOrchestrator ? `${row.name} · orquestadora` : row.name
+    const meta = document.createElement('span')
+    meta.className = 'conversation-meta'
+    meta.append(state)
+    if (row.context) {
+      const bar = document.createElement('span')
+      bar.className = `conversation-bar level-${row.context.level}`
+      bar.style.setProperty('--fill', `${row.context.percent}%`)
+      const percent = document.createElement('span')
+      percent.className = `conversation-percent level-${row.context.level}`
+      percent.textContent = `${row.context.percent} %`
+      if (row.context.note) percent.title = bar.title = `Contexto: ${row.context.note}`
+      meta.append(bar, percent)
+    } else {
+      const none = document.createElement('span')
+      none.className = 'conversation-percent'
+      none.textContent = 'Contexto: —'
+      meta.append(none)
+    }
+    if (row.cache) {
+      const cache = document.createElement('span')
+      cache.className = 'conversation-cache'
+      cache.textContent = cacheShort(row.cache)
+      cache.title = row.cache
+      meta.append(cache)
+    }
+    main.append(name)
+    if (row.isShown) {
+      const here = document.createElement('span')
+      here.className = 'conversation-here'
+      here.textContent = 'aquí'
+      main.append(here)
+    }
+    main.append(meta)
+    main.addEventListener('click', () => {
+      if (!row.isShown) showSession(row.sessionId)
+    })
+    const open = document.createElement('button')
+    open.type = 'button'
+    open.className = 'conversation-open'
+    open.textContent = '↗'
+    open.title = 'Abrir en Claude'
+    open.setAttribute('aria-label', `Abrir ${row.name} en Claude`)
+    open.addEventListener('click', () => void api.openInClaude?.(row.sessionId))
+    li.append(main, open)
+    return li
+  })
+  if (items.length === 0) {
+    const empty = document.createElement('li')
+    empty.className = 'empty'
+    empty.textContent = 'Sin conversaciones: abre Claude Code con el mod.'
+    items.push(empty)
+  }
+  conversationList.replaceChildren(...items)
+}
 
 // The model and effort of the session shown, from Narsil at the core of the map.
 const tune = $('tune')
@@ -595,13 +678,7 @@ const switcher = createSwitcher({
     note.textContent = text
     void speaker.first(text)
   },
-  show: id => {
-    chosen = id
-    readOnShow = id
-    awaited = undefined
-    picker.value = id
-    void tick()
-  },
+  show: showSession,
 })
 
 // «Abre una conversación en anduril (para …)»: the orchestrator, else the session shown, is told to start an

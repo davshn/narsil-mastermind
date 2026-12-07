@@ -7,12 +7,13 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { createBridge } = require('./bridge.cjs')
+const { openInClaude } = require('./claude-link.cjs')
 const { followDaylight } = require('./daylight.cjs')
 const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
@@ -72,6 +73,8 @@ ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 
 // A session waits for your click on a card of the Claude app: the page brings Claude to the front.
 ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
+// A conversation of Conversaciones opened in the Claude app, by its session id only.
+ipcMain.handle('claude:open', (event, sessionId) => (isPage(event) ? openInClaude(sessionId, { openExternal: url => shell.openExternal(url) }) : null))
 
 // The repositories a conversation can be opened in by voice («abre una conversación en anduril»).
 const PROJECTS_DIR = projectsDir()
