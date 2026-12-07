@@ -190,9 +190,29 @@ body {
 #chat { flex: 0 0 auto; }
 #chat .body { height: clamp(300px, 42vh, 520px); }
 .chat-log { flex: 1; min-height: 0; margin: 0; padding: 0 4px 0 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-.chat-log li { max-width: 88%; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-log > li { max-width: 88%; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-log li.you { align-self: flex-end; background: color-mix(in srgb, var(--accent-2) 22%, transparent); }
-.chat-log li.claude { align-self: flex-start; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.chat-log li.claude { align-self: flex-start; background: color-mix(in srgb, var(--accent) 10%, transparent); white-space: normal; }
+.chat-log li.claude > :first-child { margin-top: 0; }
+.chat-log li.claude > :last-child { margin-bottom: 0; }
+.chat-log li.claude :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 8px; }
+.chat-log li.claude :is(h1, h2, h3, h4, h5, h6) { margin: 10px 0 6px; line-height: 1.3; }
+.chat-log li.claude h1 { font-size: 1.3em; }
+.chat-log li.claude h2 { font-size: 1.18em; }
+.chat-log li.claude h3 { font-size: 1.08em; }
+.chat-log li.claude :is(h4, h5, h6) { font-size: 1em; }
+.chat-log li.claude :is(ul, ol) { padding-left: 22px; }
+.chat-log li.claude li { margin: 2px 0; }
+.chat-log li.claude li > :is(p, ul, ol) { margin: 0; }
+.chat-log li.claude code { padding: 1px 4px; border-radius: 4px; background: var(--well); font: 0.92em Consolas, "Cascadia Mono", monospace; }
+.chat-log li.claude pre { padding: 8px 10px; border-radius: 8px; background: var(--well); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-log li.claude pre code { padding: 0; background: none; }
+.chat-log li.claude blockquote { padding-left: 10px; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--muted); }
+.chat-log li.claude hr { border: 0; border-top: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); margin: 10px 0; }
+.chat-log li.claude a { color: var(--accent); text-decoration: underline dotted; cursor: help; }
+.chat-log li.claude table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
+.chat-log li.claude :is(th, td) { padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); text-align: left; vertical-align: top; }
+.chat-log li.claude th { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .chat-log li.empty-chat { align-self: center; background: none; color: var(--muted); }
 .chat-form { display: flex; gap: 10px; align-items: center; }
 .chat-form input {
