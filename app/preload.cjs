@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('mastermind', {
   // Files for the next message, each answered { path, name, size } or { error }: pick opens the file dialog,
   // add takes a dropped or pasted file (by its path on disk, or as an image's bytes when it has none).
   attach: {
-    pick: () => ipcRenderer.invoke('attach:pick'),
+    pick: room => ipcRenderer.invoke('attach:pick', room),
     add: async file => {
       const source = webUtils.getPathForFile(file)
       if (source) return ipcRenderer.invoke('attach:file', source)

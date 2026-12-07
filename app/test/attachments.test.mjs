@@ -78,6 +78,15 @@ test('a pasted image is saved by its type; anything that is not a known image is
   assert.deepEqual(await small.addImage(new Uint8Array([1, 2, 3]), 'image/jpeg'), { error: 'too-big' })
 })
 
+test('a pasted image that cannot be written says so instead of failing', async t => {
+  const { root } = scratch(t)
+  const blocked = join(root, 'not-a-folder')
+  writeFileSync(blocked, 'x')
+  const store = createAttachments({ dir: join(blocked, 'attachments'), now: () => NOW })
+
+  assert.deepEqual(await store.addImage(new Uint8Array([1]), 'image/png'), { error: 'unreadable' })
+})
+
 test('pruning removes the files older than 7 days and keeps the rest', async t => {
   const { dir } = scratch(t)
   mkdirSync(dir, { recursive: true })

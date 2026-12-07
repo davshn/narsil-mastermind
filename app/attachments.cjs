@@ -8,6 +8,8 @@ const path = require('node:path')
 const { randomBytes } = require('node:crypto')
 
 const ATTACHMENT_MAX = 30 * 1024 * 1024
+// At most this many files go with one message (the page's own limit too).
+const ATTACHED_MAX = 10
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000
 const NAME_MAX = 80
 const FALLBACK_NAME = 'archivo'
@@ -70,11 +72,15 @@ function createAttachments({ dir, now = Date.now, random = () => randomBytes(3).
     if (!ext || !(bytes instanceof Uint8Array)) return { error: 'not-an-image' }
     if (bytes.length > max) return { error: 'too-big' }
     const name = `${PASTED_NAME}${ext}`
-    const target = await placeFor(name)
-    await fs.writeFile(target, bytes)
-    const attachedAt = new Date(now())
-    await fs.utimes(target, attachedAt, attachedAt)
-    return { path: target, name, size: bytes.length }
+    try {
+      const target = await placeFor(name)
+      await fs.writeFile(target, bytes)
+      const attachedAt = new Date(now())
+      await fs.utimes(target, attachedAt, attachedAt)
+      return { path: target, name, size: bytes.length }
+    } catch {
+      return { error: 'unreadable' }
+    }
   }
 
   /** Removes the folder's files older than 7 days; how many it removed. */
@@ -104,4 +110,4 @@ function createAttachments({ dir, now = Date.now, random = () => randomBytes(3).
   return { addFile, addImage, prune }
 }
 
-module.exports = { ATTACHMENT_MAX, attachmentsDir, createAttachments, safeName }
+module.exports = { ATTACHED_MAX, ATTACHMENT_MAX, attachmentsDir, createAttachments, safeName }

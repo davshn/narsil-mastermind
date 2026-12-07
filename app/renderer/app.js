@@ -742,34 +742,36 @@ function showAttached() {
   )
 }
 
-/** Keeps what was attached and says what was not; true while there is room for more. */
+/** Keeps what was attached and says what was not. */
 function took(result, name) {
-  if (!result) return true
-  if (result.error) {
-    note.textContent = attachError(result.name ?? name, result.error)
-    return true
-  }
-  if (attached.length >= ATTACHED_MAX) {
-    note.textContent = `Van ${ATTACHED_MAX} archivos en este mensaje: «${result.name}» no se adjuntó.`
-    return false
-  }
-  attached = [...attached, result]
-  return true
+  if (result?.error) note.textContent = attachError(result.name ?? name, result.error)
+  else if (result) attached = [...attached, result]
 }
+
+// A file is copied only while the message has room for it: a copy left over would be one Claude may read.
+const room = () => ATTACHED_MAX - attached.length
+const sayFull = name => (note.textContent = attachError(name, 'over-limit'))
 
 async function attachFiles(files) {
   if (!api.attach) return
   for (const file of files) {
-    if (!took(await api.attach.add(file), file.name || 'imagen pegada')) break
+    const name = file.name || 'imagen pegada'
+    if (room() <= 0) {
+      sayFull(name)
+      break
+    }
+    took(await api.attach.add(file).catch(() => ({ error: 'unreadable' })), name)
   }
   showAttached()
 }
 
 attachButton.addEventListener('click', async () => {
   if (!api.attach) return
-  for (const result of (await api.attach.pick()) ?? []) {
-    if (!took(result, 'archivo')) break
+  if (room() <= 0) {
+    sayFull('archivo')
+    return
   }
+  for (const result of (await api.attach.pick(room()).catch(() => [])) ?? []) took(result, 'archivo')
   showAttached()
 })
 
@@ -787,8 +789,9 @@ chatPanel.addEventListener('drop', event => {
   if (files.length > 0) void attachFiles(files)
 })
 // A pasted image or file is attached; pasted text goes in the box as usual, even when the clipboard also holds a
-// picture of it (Word, Excel and web pages put both).
+// picture of it (Word, Excel and web pages put both). Another field of the window (a card's answer) is left alone.
 document.addEventListener('paste', event => {
+  if (event.target !== input && event.target?.closest?.('input, textarea, [contenteditable]')) return
   const files = [...(event.clipboardData?.files ?? [])]
   if (files.length === 0 || event.clipboardData.getData('text/plain').trim() !== '') return
   event.preventDefault()

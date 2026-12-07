@@ -12,7 +12,7 @@ const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
-const { attachmentsDir, createAttachments } = require('./attachments.cjs')
+const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachments.cjs')
 const { createBridge } = require('./bridge.cjs')
 const { openInClaude } = require('./claude-link.cjs')
 const { followDaylight } = require('./daylight.cjs')
@@ -82,11 +82,20 @@ ipcMain.handle('claude:open', (event, sessionId) => (isPage(event) ? openInClaud
 // or { error } for each.
 const attachments = createAttachments({ dir: attachmentsDir(defaultStateDir()) })
 void attachments.prune()
-ipcMain.handle('attach:pick', async event => {
+// Picking copies only as many files as the message has room for (room, at most 10); the rest say so.
+ipcMain.handle('attach:pick', async (event, room) => {
   if (!isPage(event)) return null
+  const limit = Number.isInteger(room) ? Math.min(Math.max(room, 0), ATTACHED_MAX) : 0
+  if (limit === 0) return []
   const owner = BrowserWindow.fromWebContents(event.sender)
   const picked = await dialog.showOpenDialog(owner, { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] })
-  return picked.canceled ? [] : Promise.all(picked.filePaths.map(async file => ({ name: path.basename(file), ...(await attachments.addFile(file)) })))
+  if (picked.canceled) return []
+  return Promise.all(
+    picked.filePaths.map(async (file, at) => ({
+      name: path.basename(file),
+      ...(at < limit ? await attachments.addFile(file) : { error: 'over-limit' }),
+    })),
+  )
 })
 ipcMain.handle('attach:file', (event, source) => (isPage(event) ? attachments.addFile(source) : null))
 ipcMain.handle('attach:image', (event, bytes, mediaType) => (isPage(event) ? attachments.addImage(bytes, mediaType) : null))

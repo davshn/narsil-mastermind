@@ -18,6 +18,7 @@ test('a file that could not be attached says why, in words', () => {
   assert.equal(attachError('fotos', 'not-a-file'), 'No se adjuntó «fotos»: no es un archivo.')
   assert.equal(attachError('dibujo.svg', 'not-an-image'), 'No se adjuntó «dibujo.svg»: no es una imagen que se pueda pegar.')
   assert.equal(attachError('x', 'unreadable'), 'No se adjuntó «x»: no se pudo leer.')
+  assert.equal(attachError('once.png', 'over-limit'), 'No se adjuntó «once.png»: ya van 10 archivos en este mensaje.')
   assert.equal(attachError('x', 'whatever'), 'No se adjuntó «x»: no se pudo copiar.')
 })
 

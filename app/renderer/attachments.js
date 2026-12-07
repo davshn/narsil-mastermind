@@ -10,6 +10,7 @@ const REASONS = {
   'not-a-file': 'no es un archivo',
   'not-an-image': 'no es una imagen que se pueda pegar',
   unreadable: 'no se pudo leer',
+  'over-limit': `ya van ${ATTACHED_MAX} archivos en este mensaje`,
 }
 
 /** The message as sent: your text, then the attached files' paths. */
