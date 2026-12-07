@@ -688,13 +688,15 @@ async function sendToShown(text) {
     void api.showClaude?.()
     return false
   }
-  const count = attached.length
-  const isQueued = await api.prompt(current.sessionId, withAttachments(text, attached))
+  const sent = attached
+  const count = sent.length
+  const isQueued = await api.prompt(current.sessionId, withAttachments(text, sent))
   const to = sessionLabel(current).split(' · ')[0]
   const files = count === 0 ? '' : count === 1 ? ' con 1 adjunto' : ` con ${count} adjuntos`
   note.textContent = isQueued ? `Enviado a ${to}${files}.` : 'No se pudo enviar: el hub no lo aceptó.'
   if (isQueued && count > 0) {
-    attached = []
+    // A file attached while it was being sent waits for the next message.
+    attached = attached.filter(file => !sent.includes(file))
     showAttached()
   }
   return isQueued
@@ -784,10 +786,11 @@ chatPanel.addEventListener('drop', event => {
   const files = [...(event.dataTransfer?.files ?? [])]
   if (files.length > 0) void attachFiles(files)
 })
-// A pasted image or file is attached; pasted text goes in the box as usual.
+// A pasted image or file is attached; pasted text goes in the box as usual, even when the clipboard also holds a
+// picture of it (Word, Excel and web pages put both).
 document.addEventListener('paste', event => {
   const files = [...(event.clipboardData?.files ?? [])]
-  if (files.length === 0) return
+  if (files.length === 0 || event.clipboardData.getData('text/plain').trim() !== '') return
   event.preventDefault()
   void attachFiles(files)
 })

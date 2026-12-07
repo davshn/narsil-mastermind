@@ -5,6 +5,8 @@
 // The window's own names: no separators, no leading dot, no stream after a colon.
 const NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
 const DRIVE_PATH = /^[A-Za-z]:\\/
+// Windows opens these as devices in any folder: a Read of one could hang.
+const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?$/i
 
 const plain = (path: string) => path.replace(/\//g, '\\').replace(/\\+$/, '')
 
@@ -21,5 +23,6 @@ export function isAttachment(filePath: unknown, dir: string): boolean {
   const folder = `${plain(dir)}\\`
   if (!DRIVE_PATH.test(path) || path.length <= folder.length) return false
   if (path.slice(0, folder.length).toLowerCase() !== folder.toLowerCase()) return false
-  return NAME.test(path.slice(folder.length))
+  const name = path.slice(folder.length)
+  return NAME.test(name) && !DEVICE.test(name)
 }

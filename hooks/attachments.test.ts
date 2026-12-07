@@ -31,6 +31,11 @@ test('nothing outside the folder, below it, or reached by a trick counts as atta
     'C:\\Users\\me\\AppData\\Local\\narsil-mastermind\\hub.json',
     'attachments\\shot.png',
     `${DIR}\\shot .png`,
+    `${DIR}\\CON`,
+    `${DIR}\\nul.txt`,
+    `${DIR}\\COM1`,
+    `${DIR}\\lpt9.log`,
+    `${DIR}\\aux`,
     42,
     undefined,
   ]) {

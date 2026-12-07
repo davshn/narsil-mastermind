@@ -26,6 +26,9 @@ test('a name keeps only letters, digits, dots, dashes and underscores, and its e
   assert.equal(safeName('..\\..\\secreto.txt'), 'secreto.txt')
   assert.equal(safeName('...'), 'archivo')
   assert.equal(safeName('señal ñandú.png'), 'se-al-and-.png')
+  assert.equal(safeName('é.png'), 'archivo.png')
+  assert.equal(safeName('写真.jpg'), 'archivo.jpg')
+  assert.equal(safeName('.hidden'), 'hidden')
   const long = safeName(`${'a'.repeat(200)}.jpeg`)
   assert.equal(long.length, 80)
   assert.ok(long.endsWith('.jpeg'))
@@ -90,6 +93,35 @@ test('pruning removes the files older than 7 days and keeps the rest', async t =
   assert.equal(await store.prune(), 1)
   assert.deepEqual(readdirSync(dir), ['fresh.png'])
   assert.ok(statSync(fresh).isFile())
+})
+
+test('a copy of an old file is dated when it was attached, so pruning keeps it', async t => {
+  const { root, dir } = scratch(t)
+  const source = join(root, 'viejo.pdf')
+  writeFileSync(source, 'pdf')
+  const monthAgo = (NOW - 30 * 24 * 60 * 60 * 1000) / 1000
+  utimesSync(source, monthAgo, monthAgo)
+  const store = createAttachments({ dir, now: () => NOW, random: () => 'a1b2c3' })
+
+  const added = await store.addFile(source)
+
+  assert.equal(await store.prune(), 0)
+  assert.equal(readFileSync(added.path, 'utf8'), 'pdf')
+})
+
+test('attaching prunes the folder first', async t => {
+  const { root, dir } = scratch(t)
+  mkdirSync(dir, { recursive: true })
+  const old = join(dir, 'old.png')
+  writeFileSync(old, 'x')
+  const eightDays = (NOW - 8 * 24 * 60 * 60 * 1000) / 1000
+  utimesSync(old, eightDays, eightDays)
+  const source = join(root, 'nuevo.txt')
+  writeFileSync(source, 'x')
+
+  await createAttachments({ dir, now: () => NOW, random: () => 'a1b2c3' }).addFile(source)
+
+  assert.deepEqual(readdirSync(dir), ['20261207-163305-a1b2c3-nuevo.txt'])
 })
 
 test('pruning a folder that does not exist yet removes nothing', async t => {

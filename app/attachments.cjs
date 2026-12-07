@@ -22,13 +22,10 @@ function attachmentsDir(stateDir) {
 /** The file's own name, reduced to letters, digits, dots, dashes and underscores, at most 80 characters. */
 function safeName(name) {
   const base = String(name).split(/[\\/]/).pop() ?? ''
-  const plain = base
-    .replace(/[^A-Za-z0-9._-]+/g, '-')
-    .replace(/^[.-]+/, '')
-  if (plain === '') return FALLBACK_NAME
-  if (plain.length <= NAME_MAX) return plain
-  const ext = path.extname(plain).slice(0, 16)
-  return plain.slice(0, NAME_MAX - ext.length) + ext
+  const rawExt = path.extname(base)
+  const ext = /^\.[A-Za-z0-9]{1,15}$/.test(rawExt) ? rawExt : ''
+  const stem = (ext ? base.slice(0, -ext.length) : base).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[.-]+/, '')
+  return (stem || FALLBACK_NAME).slice(0, NAME_MAX - ext.length) + ext
 }
 
 /** 20261207-163305, in UTC: the names sort by when they were attached. */
@@ -39,6 +36,7 @@ function stamp(ms) {
 function createAttachments({ dir, now = Date.now, random = () => randomBytes(3).toString('hex'), max = ATTACHMENT_MAX }) {
   async function placeFor(name) {
     await fs.mkdir(dir, { recursive: true })
+    await prune()
     return path.join(dir, `${stamp(now())}-${random()}-${safeName(name)}`)
   }
 
@@ -57,6 +55,9 @@ function createAttachments({ dir, now = Date.now, random = () => randomBytes(3).
     const target = await placeFor(name)
     try {
       await fs.copyFile(source, target)
+      // A copy keeps its original's date: dated now, it is pruned 7 days after it was attached.
+      const attachedAt = new Date(now())
+      await fs.utimes(target, attachedAt, attachedAt)
     } catch {
       return { error: 'unreadable' }
     }
@@ -71,6 +72,8 @@ function createAttachments({ dir, now = Date.now, random = () => randomBytes(3).
     const name = `${PASTED_NAME}${ext}`
     const target = await placeFor(name)
     await fs.writeFile(target, bytes)
+    const attachedAt = new Date(now())
+    await fs.utimes(target, attachedAt, attachedAt)
     return { path: target, name, size: bytes.length }
   }
 
