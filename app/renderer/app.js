@@ -6,6 +6,7 @@ import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { createCards } from './cards.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
+import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
 import { newSessionIn, openFrom, openOrder } from './open.js'
 import { createNotices } from './notices.js'
@@ -290,7 +291,9 @@ function showChat(entries) {
   const items = entries.map(m => {
     const li = document.createElement('li')
     li.className = m.from === 'you' ? 'you' : 'claude'
-    li.textContent = m.text
+    // Claude's answers as their Markdown reads; yours as you wrote them.
+    if (m.from === 'you') li.textContent = m.text
+    else li.append(...markdownElements(document, m.text))
     return li
   })
   if (items.length === 0) {
