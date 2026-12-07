@@ -5,6 +5,8 @@ import type { Branch, Ci } from './boss/repo'
 import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
+import { cacheField, cacheMinutesFor, contextField } from './usage'
+import type { CacheField } from './usage'
 import { hostSessionId, isWindowOpen } from './window'
 import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
 import type { XpReason } from './xp'
@@ -82,6 +84,9 @@ let ranModel: string | undefined
 let ranEffort: string | undefined
 // Narsil's experience as this session last stored or read it; the store holds it across sessions (xp.ts).
 let xp = 0
+// When the main conversation last asked the model, and the prompt cache that request left once its turn ended.
+let requestAt: number | undefined
+let cache: CacheField | undefined
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 
 function status(): Status {
@@ -112,11 +117,14 @@ async function readRepo($: EngineInterface): Promise<void> {
 // The parts of a report Warnings reads, each left out when unknown.
 async function warningsFields($: EngineInterface): Promise<Record<string, unknown>> {
   const limits = await planLimits($).catch(() => [])
+  const context = contextField((await $.session.usage().catch(() => undefined))?.context)
   return {
     ...((await isOrchestrator($).catch(() => false)) ? { role: 'orchestrator' } : {}),
     ...(ranModel ? { model: ranModel } : {}),
     ...(ranEffort ? { effort: ranEffort } : {}),
     ...(limits.length > 0 ? { limits } : {}),
+    ...(context ? { context } : {}),
+    ...(cache ? { cache } : {}),
     ...(lastReport ? { report: lastReport } : {}),
     ...(approval ? { approval } : {}),
     ...(ci ? { ci } : {}),
@@ -279,7 +287,7 @@ export const register: Register = on => {
     isTurnRunning = false
     openAsks = 0
     isSubmitting = false
-    lastReport = ci = branch = approval = undefined
+    lastReport = ci = branch = approval = cache = requestAt = undefined
     clearNext()
     repoReadAt = -Infinity
     isReadingRepo = false
@@ -305,6 +313,8 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     feedTurnStart($, e)
     isTurnRunning = true
+    // A working session's cache is being written again: none is shown until its turn ends.
+    if (e.agentId === undefined) cache = undefined
     // A subagent's turn and a task's notification are no message of yours.
     if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) {
       chat($, 'you', e.text)
@@ -333,6 +343,10 @@ export const register: Register = on => {
     if (!e.isAborted) chat($, 'claude', e.answer)
     lastReport = e.isAborted ? undefined : reportStatus(e.answer)
     if (e.reason === 'answer') await gainXp($, 'turn').catch(() => undefined)
+    if (requestAt !== undefined) {
+      const limits = await planLimits($).catch(() => [])
+      cache = cacheField(requestAt, cacheMinutesFor(limits.length > 0))
+    }
     void report($).catch(() => undefined)
     return next(e)
   })
@@ -384,6 +398,7 @@ export const register: Register = on => {
     // The main conversation runs on what the window chose; a subagent keeps its own.
     const asked = e.agentId === undefined ? { ...e, ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) } : e
     if (e.agentId === undefined) {
+      requestAt = await $.clock.now()
       ranModel = asked.model
       ranEffort = typeof asked.effort === 'string' ? asked.effort : undefined
     }

@@ -235,6 +235,29 @@ test("a session report keeps Narsil's experience; a malformed one is dropped", a
   }
 })
 
+test("a session report keeps the context's fill and the prompt cache; a malformed one is dropped", async t => {
+  const { port } = await startHub(t)
+  const context = { percent: 41, tokens: 82000, window: 200000 }
+  const cache = { endsAt: 1_800_000_000_000, minutes: 60 }
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done', context, cache } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.deepEqual([session.context, session.cache], [context, cache])
+
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done', context: { percent: 7, window: 200000 } } })
+  assert.deepEqual((await call(port, 'GET', '/sessions')).json[0].context, { percent: 7, window: 200000 })
+
+  for (const [badContext, badCache] of [
+    [{ ...context, percent: 101 }, { ...cache, minutes: 0 }],
+    [{ ...context, window: 0 }, { ...cache, endsAt: -1 }],
+    [{ percent: 41.5, window: 200000 }, { endsAt: 1.5, minutes: 60 }],
+    ['full', 'warm'],
+  ]) {
+    await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done', context: badContext, cache: badCache } })
+    const [kept] = (await call(port, 'GET', '/sessions')).json
+    assert.deepEqual([kept.context, kept.cache], [undefined, undefined])
+  }
+})
+
 test("a session report keeps the conversation's task list, with who runs each step, and Claude's warnings", async t => {
   const { port } = await startHub(t)
   const steps = [

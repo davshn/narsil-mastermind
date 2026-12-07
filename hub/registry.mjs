@@ -112,6 +112,22 @@ const SESSION_FIELDS = {
     const replies = Array.isArray(value.replies) ? value.replies.filter(reply => typeof reply === 'string' && reply.trim()).map(reply => reply.trim().slice(0, 40)).slice(0, 2) : []
     return { ask, replies }
   },
+  // How full the context window is (a whole percent, with its tokens and the window), and when the prompt cache the
+  // last request left goes cold (ms since the epoch) with how many minutes it lasts.
+  context: value => {
+    if (!value || typeof value !== 'object') return undefined
+    const percent = count(100)(value.percent)
+    const window = Number.isInteger(value.window) ? between(1, 1e9)(value.window) : undefined
+    if (percent === undefined || window === undefined) return undefined
+    const tokens = count(1e9)(value.tokens)
+    return { percent, ...(tokens === undefined ? {} : { tokens }), window }
+  },
+  cache: value => {
+    if (!value || typeof value !== 'object') return undefined
+    const endsAt = count(1e15)(value.endsAt)
+    const minutes = Number.isInteger(value.minutes) ? between(1, 1440)(value.minutes) : undefined
+    return endsAt === undefined || minutes === undefined ? undefined : { endsAt, minutes }
+  },
   xp: value => {
     if (!value || typeof value !== 'object') return undefined
     const total = count(1e12)(value.total)

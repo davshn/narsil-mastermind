@@ -260,6 +260,35 @@ test('a call that starts a background task stays open until its notification', a
   expect(chats(mod.posts)).toEqual([])
 })
 
+test("a report carries the context's fill, and once a turn ends the cache its last request left", async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  on('session.usage', () =>
+    ({ value: { context: { percent: 41, tokens: 82_000, window: 200_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 12 }] } }) as never)
+  const { mod, clock } = await mapped(on, $)
+  const last = () => mod.posts.filter(p => p.path === '/sessions').at(-1)?.body
+  await $.turn.start({ text: 'Fix the login', turnId: 't' } as never)
+  await clock.advance(1000)
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1 } as never)) {
+    // The chunks do not matter here.
+  }
+  await clock.settle()
+  expect(last()?.context).toEqual({ percent: 41, tokens: 82_000, window: 200_000 })
+  expect(last()?.cache).toBe(undefined)
+
+  await clock.advance(5000)
+  await $.turn.complete({ reason: 'answer', durationMs: 10, isAborted: false, answer: 'Fixed.', turnId: 't' } as never)
+  await clock.settle()
+  // The request was made at 1,001,000; a plan's cache lasts an hour from it.
+  expect(last()?.cache).toEqual({ endsAt: 1_001_000 + 3_600_000, minutes: 60 })
+
+  // Your next message writes the cache again: none is shown while the turn runs.
+  await $.turn.start({ text: 'And the logout', turnId: 't2' } as never)
+  await clock.settle()
+  expect(last()?.cache).toBe(undefined)
+})
+
 test('your message and the answer show on the map and in the chat', async ($, on) => {
   const { mod, clock } = await mapped(on, $)
   await $.turn.start({ text: 'Fix the login', turnId: 't' } as never)
