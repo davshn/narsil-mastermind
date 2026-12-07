@@ -66,12 +66,12 @@ function createAttachments({ dir, now = Date.now, random = () => randomBytes(3).
     return { path: target, name, size: info.size }
   }
 
-  /** Saves a pasted image's bytes: { path, name, size }, or { error }. */
-  async function addImage(bytes, mediaType) {
+  /** Saves an image's bytes (pasted, or a screenshot named by its label): { path, name, size }, or { error }. */
+  async function addImage(bytes, mediaType, label = PASTED_NAME) {
     const ext = IMAGE_TYPES[mediaType]
     if (!ext || !(bytes instanceof Uint8Array)) return { error: 'not-an-image' }
     if (bytes.length > max) return { error: 'too-big' }
-    const name = `${PASTED_NAME}${ext}`
+    const name = `${String(label).slice(0, 60)}${ext}`
     try {
       const target = await placeFor(name)
       await fs.writeFile(target, bytes)

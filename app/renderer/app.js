@@ -23,6 +23,7 @@ import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
 import { chatChanged, nextShown, sessionLabel, sessionName } from './view.js'
 import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
+import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
 import { playChime } from './chime.js'
 import { createSwitcher } from './switch.js'
@@ -753,6 +754,20 @@ function took(result, name) {
 const room = () => ATTACHED_MAX - attached.length
 const sayFull = name => (note.textContent = attachError(name, 'over-limit'))
 
+// «Agrega un pantallazo de Chrome», «agrega el archivo informe que está en Descargas»: attached by voice, as the
+// clip does; the repository looked into is the shown session's folder.
+const attachVoice = createAttachVoice({
+  speak: text => sayOpen(text),
+  capture: { screenshot: async target => api.attach.screenshot(target), screenshotOf: async id => api.attach.screenshotOf(id) },
+  files: { find: async query => api.attach.find(query), found: async id => api.attach.found(id) },
+  attach: file => {
+    attached = [...attached, file]
+    showAttached()
+  },
+  room,
+  repo: () => current?.cwd,
+})
+
 async function attachFiles(files) {
   if (!api.attach) return
   for (const file of files) {
@@ -942,7 +957,7 @@ if (api.voice) {
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || opens(event.text) || schedules(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text

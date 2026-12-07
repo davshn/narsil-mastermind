@@ -7,12 +7,14 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
+const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
 const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachments.cjs')
+const { createCapture } = require('./capture.cjs')
+const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
 const { openInClaude } = require('./claude-link.cjs')
 const { followDaylight } = require('./daylight.cjs')
@@ -99,6 +101,22 @@ ipcMain.handle('attach:pick', async (event, room) => {
 })
 ipcMain.handle('attach:file', (event, source) => (isPage(event) ? attachments.addFile(source) : null))
 ipcMain.handle('attach:image', (event, bytes, mediaType) => (isPage(event) ? attachments.addImage(bytes, mediaType) : null))
+
+// Attaching by voice: a screenshot of a screen or a window (capture.cjs), or a file found by its name in your
+// folders or the shown session's repository (find-file.cjs). Several fits come back as choices by id; the page
+// answers with an id, never a path.
+const capture = createCapture({ desktopCapturer, screen, attachments })
+// Made at the first search: the folders' paths are read once the app is ready.
+let finder
+const finderOf = () =>
+  (finder ??= createFinder({
+    places: { descargas: app.getPath('downloads'), escritorio: app.getPath('desktop'), documentos: app.getPath('documents'), imagenes: app.getPath('pictures') },
+    attachments,
+  }))
+ipcMain.handle('attach:screenshot', (event, target) => (isPage(event) ? capture.screenshot(String(target ?? '')) : null))
+ipcMain.handle('attach:screenshot-of', (event, id) => (isPage(event) ? capture.screenshotOf(String(id)) : null))
+ipcMain.handle('attach:find', (event, query) => (isPage(event) ? finderOf().find(query && typeof query === 'object' ? query : {}) : null))
+ipcMain.handle('attach:found', (event, id) => (isPage(event) ? finderOf().found(String(id)) : null))
 
 // The repositories a conversation can be opened in by voice («abre una conversación en anduril»).
 const PROJECTS_DIR = projectsDir()

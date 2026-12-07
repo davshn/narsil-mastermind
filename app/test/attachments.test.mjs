@@ -72,6 +72,9 @@ test('a pasted image is saved by its type; anything that is not a known image is
 
   assert.deepEqual(added, { path: join(dir, '20261207-163305-ffffff-imagen-pegada.png'), name: 'imagen pegada.png', size: 4 })
   assert.deepEqual([...readFileSync(added.path)], [137, 80, 78, 71])
+  const shot = await store.addImage(new Uint8Array([1]), 'image/png', 'pantallazo Google Chrome')
+  assert.equal(shot.name, 'pantallazo Google Chrome.png')
+  assert.equal(shot.path, join(dir, '20261207-163305-ffffff-pantallazo-Google-Chrome.png'))
   assert.deepEqual(await store.addImage(new Uint8Array([1]), 'image/svg+xml'), { error: 'not-an-image' })
   assert.deepEqual(await store.addImage('not bytes', 'image/png'), { error: 'not-an-image' })
   const small = createAttachments({ dir, now: () => NOW, random: () => 'eeeeee', max: 2 })
