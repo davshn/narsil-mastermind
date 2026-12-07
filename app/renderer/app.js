@@ -15,6 +15,7 @@ import { createBoards } from './map/board.js'
 import { CORE_AT, describeMap, drawMap } from './map/draw.js'
 import { EFFORTS, MODELS, choiceFrom, nowRunning, picked } from './tune.js'
 import { narsilFor } from './map/narsil.js'
+import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
 import { chatChanged, nextShown, sessionLabel, sessionName } from './view.js'
 import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
@@ -33,6 +34,8 @@ const $ = id => document.getElementById(id)
 const picker = $('session')
 const hub = $('hub')
 const limits = $('limits')
+const level = $('level')
+const milestone = $('milestone')
 const map = $('map')
 const log = $('chat-log')
 const form = $('chat-form')
@@ -71,6 +74,11 @@ let isHubDown = false
 let drawnChat
 let drawnBoard
 let drawnAt = 0
+/** Narsil's experience as last shown: her stage draws her at the core. */
+let shownXp
+let milestoneTimer
+/** How long each celebration shows, as in narsil-pet. */
+const MILESTONE_MS = { level: 6000, grew: 9000 }
 
 // The window's voice out: Fish Audio reads the shown session's new answers (reports with the decision first) and new
 // warnings. The speaker button mutes it (kept across restarts); a dictation stops it.
@@ -276,6 +284,29 @@ function showLimits(sessions) {
   if (!same) limits.replaceChildren(...chips)
 }
 
+// Narsil's level at the top, a celebration over the map when she levels up or grows, and her stage at the core.
+function showLevel(sessions) {
+  const xp = narsilLevel(sessions)
+  if (xp === undefined) {
+    level.hidden = true
+    return
+  }
+  const text = levelText(xp)
+  if (level.textContent !== text) level.textContent = text
+  level.hidden = false
+  const celebration = celebrationOf(shownXp, xp)
+  const hasGrown = shownXp?.stage !== xp.stage
+  shownXp = xp
+  if (celebration) {
+    milestone.textContent = celebration.text
+    milestone.className = `milestone ${celebration.kind}`
+    milestone.hidden = false
+    clearTimeout(milestoneTimer)
+    milestoneTimer = setTimeout(() => (milestone.hidden = true), MILESTONE_MS[celebration.kind])
+  }
+  if (hasGrown) drawBoard(true)
+}
+
 function showSessions(sessions) {
   const options = sessions.map(s => new Option(sessionLabel(s), s.sessionId))
   const same = picker.options.length === options.length && options.every((o, i) => picker.options[i].value === o.value && picker.options[i].text === o.text)
@@ -352,7 +383,7 @@ function drawBoard(force = false) {
   drawnBoard = board
   drawnAt = now
   // The drawing is narsil-check's own SVG: its labels are escaped as XML, its pictures are files beside the page.
-  map.innerHTML = drawMap(board, now, narsilFor(board))
+  map.innerHTML = drawMap(board, now, narsilFor(board, shownXp?.stage ?? 1))
   map.setAttribute('aria-label', describeMap(board))
 }
 
@@ -374,6 +405,7 @@ async function tick() {
   awaited = next.awaited
   showSessions(sessions)
   showLimits(sessions)
+  showLevel(sessions)
   knownSessions = sessions
   followBriefing(sessions)
   for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
