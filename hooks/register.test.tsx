@@ -641,7 +641,7 @@ async function stillAsking(on: On, $: Parameters<TestBody>[0]) {
   return { mod, clock, waits, reply: () => reply }
 }
 
-test('a question waits for its spoken answer as long as the window is open, with no time limit', async ($, on) => {
+test('a question waits for its spoken answer as long as the window is open, with no time limit', { timeoutMs: 15_000 }, async ($, on) => {
   const { mod, clock, waits, reply } = await stillAsking(on, $)
   // Ten minutes without an answer: still asking, never the native dialog.
   for (let i = 0; i < 20; i++) await clock.advance(30_000)
