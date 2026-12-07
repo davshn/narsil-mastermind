@@ -12,6 +12,7 @@ import { replyFor } from './nextstep.js'
 import { newSessionIn, openFrom, openOrder } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
+import { scheduleFrom, scheduleOrder } from './schedule.js'
 import { createReplier } from './reply.js'
 import { createBoards } from './map/board.js'
 import { CORE_AT, describeMap, drawMap } from './map/draw.js'
@@ -753,6 +754,31 @@ function opens(text) {
   return true
 }
 
+/** Whether the dictation asked to schedule a cloud task («programa una tarea en backend para …»); then it is done here. */
+function schedules(text) {
+  const asked = scheduleFrom(text, repos)
+  if (!asked) return false
+  if (asked.unknown) {
+    sayOpen(`No encuentro el repositorio ${asked.unknown}.`)
+    void readRepos()
+    return true
+  }
+  const name = spokenName(asked.repo.name)
+  if (!asked.task) {
+    sayOpen(`Dime qué debe hacer la tarea en ${name} y cuándo.`)
+    return true
+  }
+  const by = knownSessions.find(session => session.role === 'orchestrator') ?? current
+  if (!by) {
+    sayOpen('No hay ninguna conversación abierta que pueda programarla.')
+    return true
+  }
+  void api.prompt(by.sessionId, scheduleOrder(asked.repo, asked.task)).then(isQueued => {
+    sayOpen(isQueued ? `Programando una tarea en ${name}.` : 'No se pudo pedir: el hub no lo aceptó.')
+  })
+  return true
+}
+
 // The cards of the Claude app a session waits on (approval): each new one brings Claude to the front, and Warnings
 // reads it aloud. Only a click in Claude answers them; «Confirmo» says so.
 let approvalsSeen = new Set()
@@ -814,7 +840,7 @@ if (api.voice) {
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || opens(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || opens(event.text) || schedules(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text
