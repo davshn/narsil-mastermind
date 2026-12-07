@@ -7,11 +7,11 @@ import { compact, fits, spelled } from './switch.js'
 // «conversación» is required, so «abre el archivo» is still a message.
 const OPEN = /^(?:abre|abreme|abrir|crea|creame|crear|inicia|iniciar|empieza|empezar) (?:una )?(?:nueva )?conversacion(?: nueva)? en (.+)$/
 // Words before a name that are not part of it: «en el repositorio anduril».
-const LEADING = new Set(['el', 'la', 'repositorio', 'repo', 'carpeta', 'proyecto', 'de', 'del'])
+export const LEADING = new Set(['el', 'la', 'repositorio', 'repo', 'carpeta', 'proyecto', 'de', 'del'])
 const NAME_MIN = 3
 
 /** The repository said: by its whole name, inside its name written together, or by each word as Gemini may write it. */
-function repoNamed(name, repos) {
+export function repoNamed(name, repos) {
   const words = spelled(name).split(' ').filter(word => word.length >= NAME_MIN)
   const known = repo => spelled(repo.name).split(' ')
   const tries = [
