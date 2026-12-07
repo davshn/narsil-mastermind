@@ -36,6 +36,12 @@ contextBridge.exposeInMainWorld('mastermind', {
       if (source) return ipcRenderer.invoke('attach:file', source)
       return ipcRenderer.invoke('attach:image', new Uint8Array(await file.arrayBuffer()), file.type)
     },
+    // By voice: a screenshot of what was said, or a file found by its name ({ name, place?, repo? }); several fits
+    // come back as { choices: [{ id, … }] }, and the id picked is taken or attached.
+    screenshot: target => ipcRenderer.invoke('attach:screenshot', target),
+    screenshotOf: id => ipcRenderer.invoke('attach:screenshot-of', id),
+    find: query => ipcRenderer.invoke('attach:find', query),
+    found: id => ipcRenderer.invoke('attach:found', id),
   },
   // The repositories a conversation can be opened in: [{ name, path }].
   repos: () => ipcRenderer.invoke('repos:list'),
