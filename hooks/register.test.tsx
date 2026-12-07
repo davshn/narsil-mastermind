@@ -28,7 +28,8 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   })
   on('session.cwd', () => ({ value: dir.cwd }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
-  on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_HOST_SESSION_ID' ? 'local_abc-123' : e.name === 'OS' ? 'Windows_NT' : undefined }))
+  const env: Record<string, string> = { CLAUDE_CODE_HOST_SESSION_ID: 'local_abc-123', OS: 'Windows_NT', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }
+  on('env.get', (_, e) => ({ value: env[e.name] }))
   on('store.get', (_, e) => ({ value: store[e.key] }))
   on('store.set', (_, e) => {
     store[e.key] = e.value
@@ -519,6 +520,25 @@ async function permissionFor(on: On, $: Parameters<TestBody>[0], tool_name: stri
   await clock.settle()
   return { mod, result, ask: mod.posts.find(p => p.path === '/asks')?.body }
 }
+
+const ATTACHED = 'C:\\Users\\me\\AppData\\Local\\narsil-mastermind\\attachments\\20261207-163305-a1b2c3-shot.png'
+
+test('Claude reads a file the window attached without asking you', async ($, on) => {
+  const { result, ask } = await permissionFor(on, $, 'Read', { file_path: ATTACHED })
+
+  expect(result).toEqual({ decision: { behavior: 'allow' } })
+  expect(ask).toBe(undefined)
+})
+
+test('a Read beside the attachments is asked as before', async ($, on) => {
+  const beside = await permissionFor(on, $, 'Read', { file_path: 'C:\\Users\\me\\AppData\\Local\\narsil-mastermind\\hub.json' })
+  expect(beside.ask).toEqual(expect.objectContaining({ kind: 'permission', tool: 'Read' }))
+})
+
+test('a tool other than Read on an attached file is asked as before', async ($, on) => {
+  const { ask } = await permissionFor(on, $, 'Write', { file_path: ATTACHED, content: 'x' })
+  expect(ask).toEqual(expect.objectContaining({ kind: 'permission', tool: 'Write' }))
+})
 
 test('a permission too long to show whole goes to the native prompt, never to the voice', async ($, on) => {
   const { result, ask } = await permissionFor(on, $, 'Bash', { command: 'x'.repeat(2500) })

@@ -3,7 +3,7 @@
 // the Gemini and Fish Audio keys and every check stay in the main process.
 'use strict'
 
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 const call = name => (...args) => ipcRenderer.invoke(`hub:${name}`, ...args)
 
@@ -27,6 +27,16 @@ contextBridge.exposeInMainWorld('mastermind', {
   showClaude: () => ipcRenderer.invoke('claude:front'),
   // Opens a session in the Claude app (Conversaciones' arrow): true once Windows took the link.
   openInClaude: sessionId => ipcRenderer.invoke('claude:open', sessionId),
+  // Files for the next message, each answered { path, name, size } or { error }: pick opens the file dialog,
+  // add takes a dropped or pasted file (by its path on disk, or as an image's bytes when it has none).
+  attach: {
+    pick: () => ipcRenderer.invoke('attach:pick'),
+    add: async file => {
+      const source = webUtils.getPathForFile(file)
+      if (source) return ipcRenderer.invoke('attach:file', source)
+      return ipcRenderer.invoke('attach:image', new Uint8Array(await file.arrayBuffer()), file.type)
+    },
+  },
   // The repositories a conversation can be opened in: [{ name, path }].
   repos: () => ipcRenderer.invoke('repos:list'),
   // Calls back with { type: 'away', leftAt } when you leave the computer and { type: 'back' } when you return.

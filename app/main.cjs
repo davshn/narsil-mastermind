@@ -7,11 +7,12 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
+const { attachmentsDir, createAttachments } = require('./attachments.cjs')
 const { createBridge } = require('./bridge.cjs')
 const { openInClaude } = require('./claude-link.cjs')
 const { followDaylight } = require('./daylight.cjs')
@@ -75,6 +76,20 @@ ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
 // A conversation of Conversaciones opened in the Claude app, by its session id only.
 ipcMain.handle('claude:open', (event, sessionId) => (isPage(event) ? openInClaude(sessionId, { openExternal: url => shell.openExternal(url) }) : null))
+
+// Files attached to the next message: picked with the clip, dropped on the chat or pasted. Each is copied into
+// the attachments folder, the only one the mod lets Claude read without asking; the page gets { path, name, size }
+// or { error } for each.
+const attachments = createAttachments({ dir: attachmentsDir(defaultStateDir()) })
+void attachments.prune()
+ipcMain.handle('attach:pick', async event => {
+  if (!isPage(event)) return null
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  const picked = await dialog.showOpenDialog(owner, { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] })
+  return picked.canceled ? [] : Promise.all(picked.filePaths.map(async file => ({ name: path.basename(file), ...(await attachments.addFile(file)) })))
+})
+ipcMain.handle('attach:file', (event, source) => (isPage(event) ? attachments.addFile(source) : null))
+ipcMain.handle('attach:image', (event, bytes, mediaType) => (isPage(event) ? attachments.addImage(bytes, mediaType) : null))
 
 // The repositories a conversation can be opened in by voice («abre una conversación en anduril»).
 const PROJECTS_DIR = projectsDir()

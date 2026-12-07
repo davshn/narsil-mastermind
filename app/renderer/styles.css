@@ -290,6 +290,28 @@ body {
 .speaker[aria-pressed="true"] .slash { display: inline; }
 /* Reading aloud: the speaker glows. */
 .speaker.speaking { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+/* The clip, beside the box: files for the next message. */
+.attach {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.attach svg { width: 20px; height: 20px; }
+.attach:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* The files attached so far, as chips above the box; a file dragged over the chat lights it up. */
+.attached[hidden] { display: none; }
+.attached { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.attached-file {
+  display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.attached-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attached-size { color: var(--muted); white-space: nowrap; }
+.attached-remove {
+  width: 20px; height: 20px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  font-size: 11px; background: transparent; color: var(--ink);
+}
+.attached-remove:hover { background: color-mix(in srgb, var(--ink) 15%, transparent); }
+#chat.dropping .frame { outline: 2px dashed var(--accent); outline-offset: -6px; }
 /* The question the session's last wrap_up left you, above the box: its replies sent with a touch or said aloud. */
 .next-step[hidden] { display: none; }
 .next-step {

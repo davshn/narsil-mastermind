@@ -52,8 +52,12 @@
           <h2>Chat</h2>
           <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
           <div id="next-step" class="next-step" hidden aria-live="polite" aria-label="La pregunta que te deja la sesión"></div>
+          <ul id="attached" class="attached" hidden aria-label="Archivos para el próximo mensaje"></ul>
           <form id="chat-form" class="chat-form" autocomplete="off">
             <input id="chat-input" type="text" placeholder="Mensaje…" aria-label="Mensaje para la sesión" maxlength="20000">
+            <button id="attach" class="attach" type="button" title="Adjuntar archivos (o arrástralos o pégalos en el chat)" aria-label="Adjuntar archivos">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
             <button id="mic" class="mic" type="button" disabled aria-pressed="false" title="Voz apagada" aria-label="Voz apagada">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </button>
