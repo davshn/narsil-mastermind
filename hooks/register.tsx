@@ -6,6 +6,8 @@ import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import { hostSessionId, isWindowOpen } from './window'
+import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
+import type { XpReason } from './xp'
 import { WARNINGS_TOOL_NAME, clearNext, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
 import {
   feedCompactEnd,
@@ -78,6 +80,9 @@ let choice: { model?: string; effort?: Effort } = {}
 // What the main conversation's last step ran on, as sent: the report says it.
 let ranModel: string | undefined
 let ranEffort: string | undefined
+// Narsil's experience as this session last stored or read it; the store holds it across sessions (xp.ts).
+let xp = 0
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
 
 function status(): Status {
   if (openAsks > 0) return 'waiting'
@@ -130,7 +135,7 @@ async function followCwd($: EngineInterface): Promise<void> {
 async function report($: EngineInterface): Promise<void> {
   if (!sessionId) return
   const title = cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
-  const body = { sessionId, cwd, title, status: status(), ...(await warningsFields($)) }
+  const body = { sessionId, cwd, title, status: status(), ...(xp > 0 ? { xp: progressOf(xp) } : {}), ...(await warningsFields($)) }
   const sent = await hubFetch($, '/sessions', { method: 'POST', body })
   if (sent.ok) return
   // The hub went away (idle, closed, a restart): start it and say it again.
@@ -247,6 +252,14 @@ async function beat($: EngineInterface): Promise<void> {
   void readRepo($).catch(() => undefined)
 }
 
+// Narsil gains experience. The store is read again first: another open session may have added to it since.
+async function gainXp($: EngineInterface, reason: XpReason): Promise<void> {
+  const before = xpOf(await $.store.get(XP_KEY).catch(() => xp))
+  const after = before + XP_GAIN[reason]
+  await $.store.set(XP_KEY, after).catch(() => undefined)
+  xp = after
+}
+
 // The chat the window shows: what you said and what Claude answered, in this
 // session's main conversation only. Sent without waiting.
 function chat($: EngineInterface, from: 'you' | 'claude', text: string): void {
@@ -272,6 +285,7 @@ export const register: Register = on => {
     isReadingRepo = false
     choice = {}
     ranModel = ranEffort = undefined
+    xp = xpOf(await $.store.get(XP_KEY).catch(() => undefined))
     // Off the start, so a hub that has to be started does not hold the session up.
     // The map starts over once the hub knows the session (before, its events would be refused).
     $.clock.after(0, async () => {
@@ -308,13 +322,17 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     feedTurnComplete($, e)
-    // A subagent's turn ends inside the session's own.
-    if (e.agentId !== undefined) return next(e)
+    // A subagent's turn ends inside the session's own; one that finished its work earns Narsil experience.
+    if (e.agentId !== undefined) {
+      if (e.reason === 'answer') await gainXp($, 'agent').catch(() => undefined)
+      return next(e)
+    }
     isTurnRunning = false
     turnsEnded++
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     if (!e.isAborted) chat($, 'claude', e.answer)
     lastReport = e.isAborted ? undefined : reportStatus(e.answer)
+    if (e.reason === 'answer') await gainXp($, 'turn').catch(() => undefined)
     void report($).catch(() => undefined)
     return next(e)
   })
@@ -346,6 +364,8 @@ export const register: Register = on => {
       try {
         const ran = await next(e)
         feedToolEnd($, entry, e, ran)
+        const command = SHELL_TOOLS.has(e.tool) ? (e as { command?: unknown }).command : undefined
+        if (typeof command === 'string' && isTestCommand(command) && ran.isError !== true) await gainXp($, 'tests').catch(() => undefined)
         return ran
       } finally {
         timer?.cancel()

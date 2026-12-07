@@ -112,6 +112,16 @@ const SESSION_FIELDS = {
     const replies = Array.isArray(value.replies) ? value.replies.filter(reply => typeof reply === 'string' && reply.trim()).map(reply => reply.trim().slice(0, 40)).slice(0, 2) : []
     return { ask, replies }
   },
+  xp: value => {
+    if (!value || typeof value !== 'object') return undefined
+    const total = count(1e12)(value.total)
+    const level = Number.isInteger(value.level) ? between(1, 1e6)(value.level) : undefined
+    const into = count(1e9)(value.into)
+    const needed = Number.isInteger(value.needed) ? between(100, 1e9)(value.needed) : undefined
+    const stage = Number.isInteger(value.stage) ? between(1, 5)(value.stage) : undefined
+    if ([total, level, into, needed, stage].includes(undefined)) return undefined
+    return { total, level, into, needed, stage }
+  },
   notes: value => {
     const kept = Array.isArray(value) ? value.filter(note => typeof note === 'string' && note.trim()).map(note => note.slice(0, 300)).slice(0, NOTES_MAX) : []
     return kept.length > 0 ? kept : undefined

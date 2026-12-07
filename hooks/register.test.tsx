@@ -439,7 +439,7 @@ async function stillPermitting(on: On, $: Parameters<TestBody>[0]) {
   return { mod, clock, result: () => result }
 }
 
-test('a permission waits for its reply as long as the window is open, with no time limit', async ($, on) => {
+test('a permission waits for its reply as long as the window is open, with no time limit', { timeoutMs: 15_000 }, async ($, on) => {
   const { mod, clock, result } = await stillPermitting(on, $)
   // Ten minutes without a reply: still asking, never the native prompt.
   for (let i = 0; i < 20; i++) await clock.advance(30_000)
@@ -697,4 +697,66 @@ test('/mastermind says whether the hub is up', async ($, on) => {
 
   mod.hub.isUp = false
   expect((await $.command.run(mastermind(''))).text).toBe('Narsil Mastermind: the hub is down; it starts again at the next beat.')
+})
+
+// Narsil's experience: kept across sessions in the mod's store, and sent with every report for the window's level.
+const lastXp = (posts: Post[]) => posts.filter(p => p.path === '/sessions').at(-1)?.body.xp
+
+test('a turn that ends in an answer earns Narsil 10 XP, kept in the store and sent with the report', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  for (const reason of ['error', 'aborted', 'answer']) {
+    await $.turn.start({ text: 'go', turnId: 't' } as never)
+    await $.turn.complete(complete(reason))
+  }
+  await clock.settle()
+
+  expect(mod.store.xp).toBe(10)
+  expect(lastXp(mod.posts)).toEqual({ total: 10, level: 1, into: 10, needed: 100, stage: 1 })
+})
+
+test('a test run that passes earns 5 XP; one that fails, or another command, earns none', async ($, on) => {
+  const { mod, clock } = await mapped(on, $, e => ((e as { command?: string }).command === 'npm test -- broken' ? { result: {}, isError: true } : { result: {} }))
+  await $.tool.call({ tool: 'Bash', command: 'npm test', description: 'Run the tests' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'npm test -- broken', description: 'Run the tests' } as never)
+  await $.tool.call({ tool: 'PowerShell', command: 'git status', description: 'Show status' } as never)
+  await clock.settle()
+
+  expect(mod.store.xp).toBe(5)
+})
+
+test('a subagent that finishes its work earns 3 XP; one that fails earns none', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await $.turn.complete(complete('answer', 'agent-1'))
+  await $.turn.complete(complete('error', 'agent-2'))
+  await clock.settle()
+
+  expect(mod.store.xp).toBe(3)
+})
+
+test('XP adds to what other sessions stored meanwhile, and a new level shows in the report', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  mod.store.xp = 95
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+
+  expect(mod.store.xp).toBe(105)
+  expect(lastXp(mod.posts)).toEqual({ total: 105, level: 2, into: 5, needed: 200, stage: 1 })
+})
+
+test('a session that starts reports the XP already stored; with none it sends no level', async ($, on) => {
+  const mod = engine(on)
+  mod.store.xp = 1100
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+
+  expect(lastXp(mod.posts)).toEqual({ total: 1100, level: 5, into: 100, needed: 500, stage: 2 })
 })

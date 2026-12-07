@@ -14,6 +14,7 @@
       <span>Sesión</span>
       <select id="session" aria-label="Sesión que muestra la ventana"></select>
     </label>
+    <span id="level" class="level" hidden title="Nivel de Narsil"></span>
     <div id="limits" class="limits" aria-label="Límites del plan"></div>
     <span id="hub" class="hub" role="status"></span>
   </header>
@@ -31,6 +32,7 @@
     <section class="column center">
       <div class="map-area">
         <div id="map" class="map" role="img" aria-label="Mapa mental"></div>
+        <div id="milestone" class="milestone" hidden role="status" aria-live="polite"></div>
         <form id="tune" class="tune" hidden aria-labelledby="tune-title">
           <h3 id="tune-title">Modelo y esfuerzo</h3>
           <p id="tune-now" class="tune-note"></p>
