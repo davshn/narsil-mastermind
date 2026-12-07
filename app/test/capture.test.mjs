@@ -71,12 +71,14 @@ test("a window's picture is taken at the largest screen's size and attached, nam
   const taken = await shots.screenshot('spotify')
 
   assert.deepEqual(taken, { file: { path: 'C:\\attachments\\pantallazo Spotify Premium.png', name: 'pantallazo Spotify Premium.png', size: 4 }, of: 'Spotify Premium' })
-  assert.deepEqual(asked.at(-1), { types: ['window'], thumbnailSize: { width: 2880, height: 1620 } })
+  assert.deepEqual(asked.at(-1), { types: ['window'], thumbnailSize: { width: 1920, height: 1200 } })
   assert.deepEqual(saved, [{ bytes: [137, 80, 78, 71], mediaType: 'image/png', label: 'pantallazo Spotify Premium' }])
 })
 
-test('several windows are offered by id, and the one picked is taken', async () => {
-  const { saved, capture: shots } = fakes()
+test('several windows are offered by id, and only one of those is taken', async () => {
+  const { asked, saved, capture: shots } = fakes()
+
+  assert.deepEqual(await shots.screenshotOf('window:103:0'), { error: 'gone' })
 
   assert.deepEqual(await shots.screenshot('chrome'), {
     choices: [
@@ -87,6 +89,7 @@ test('several windows are offered by id, and the one picked is taken', async () 
   assert.equal((await shots.screenshotOf('window:102:0')).of, 'Pull requests - GitHub - Google Chrome')
   assert.deepEqual(await shots.screenshotOf('window:999:0'), { error: 'gone' })
   assert.deepEqual(await shots.screenshot('la pantalla 2'), { file: { path: 'C:\\attachments\\pantallazo.png', name: 'pantallazo.png', size: 4 }, of: 'la pantalla' })
+  assert.deepEqual(asked.at(-1), { types: ['screen'], thumbnailSize: { width: 2880, height: 1620 } })
   assert.equal(saved.length, 2)
 })
 

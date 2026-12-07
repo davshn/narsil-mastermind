@@ -9,7 +9,7 @@ import finder from '../find-file.cjs'
 
 const { createFinder, nameFits } = finder
 
-function folders(t) {
+function folders(t, { entries } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'mastermind-find-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const places = Object.fromEntries(['descargas', 'escritorio', 'documentos', 'imagenes'].map(place => [place, join(root, place)]))
@@ -25,7 +25,7 @@ function folders(t) {
   }
   const copied = []
   const attachments = { addFile: async file => (copied.push(file), { path: `C:\\attachments\\${file.split(/[\\/]/).pop()}`, name: file.split(/[\\/]/).pop(), size: 1 }) }
-  return { places, repo, put, copied, finder: createFinder({ places, attachments }) }
+  return { root, places, repo, put, copied, finder: createFinder({ places, attachments, repos: async () => [repo.toUpperCase()], ...(entries ? { entries } : {}) }) }
 }
 
 test('a name fits when every word said starts a word of the file, accents and case aside, or is a letter off', () => {
@@ -87,8 +87,16 @@ test('hidden files and keys are never found, whatever is said', async t => {
   put(join(places.descargas, 'server.pem'))
   put(join(places.documentos, 'aws credentials.txt'))
   put(join(places.documentos, 'secrets.json'))
+  put(join(repo, 'gemini-key.txt'))
+  put(join(repo, 'fish_key.txt'))
+  put(join(repo, 'production.env'))
+  put(join(repo, 'hub.json'))
+  put(join(places.descargas, 'api token.txt'))
+  put(join(places.descargas, 'db-password.txt'))
+  put(join(places.descargas, 'deploy.tfvars'))
+  put(join(places.descargas, 'release.keystore'))
 
-  for (const name of ['env', 'env local', 'id rsa', 'server', 'credentials', 'aws', 'secrets']) {
+  for (const name of ['env', 'env local', 'id rsa', 'server', 'credentials', 'aws', 'secrets', 'gemini', 'fish', 'production', 'hub', 'api token', 'db password', 'deploy', 'release']) {
     assert.deepEqual(await files.find({ name, repo }), { none: true }, name)
   }
 })
@@ -100,4 +108,21 @@ test('more than six files with that name ask for more of it; no name finds nothi
   assert.deepEqual(await files.find({ name: 'foto', place: 'imagenes' }), { tooMany: 7 })
   assert.deepEqual(await files.find({ name: '  ', place: 'imagenes' }), { none: true })
   assert.deepEqual(await files.find({ name: 'foto', place: 'otra' }), { none: true })
+})
+
+test('only an open session\'s folder is searched as the repository', async t => {
+  const { root, put, finder: files } = folders(t)
+  const other = join(root, 'other')
+  put(join(other, 'notas.md'))
+
+  assert.deepEqual(await files.find({ name: 'notas', place: 'repositorio', repo: other }), { none: true })
+  assert.deepEqual(await files.find({ name: 'notas', repo: other }), { none: true })
+})
+
+test('a folder full of files does not use up the search of the others', async t => {
+  const { places, repo, put, finder: files } = folders(t, { entries: 3 })
+  for (let i = 0; i < 5; i++) put(join(places.descargas, `otro ${i}.txt`))
+  put(join(repo, 'notas.md'))
+
+  assert.equal((await files.find({ name: 'notas', repo })).file.name, 'notas.md')
 })

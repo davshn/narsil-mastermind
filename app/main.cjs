@@ -112,7 +112,13 @@ const finderOf = () =>
   (finder ??= createFinder({
     places: { descargas: app.getPath('downloads'), escritorio: app.getPath('desktop'), documentos: app.getPath('documents'), imagenes: app.getPath('pictures') },
     attachments,
+    repos: openFolders,
   }))
+// The folders of the sessions the hub knows: the only repositories a file is looked for in.
+async function openFolders() {
+  const reply = await hub.request('GET', '/sessions')
+  return reply.ok && Array.isArray(reply.json) ? reply.json.map(session => session?.cwd).filter(cwd => typeof cwd === 'string') : []
+}
 ipcMain.handle('attach:screenshot', (event, target) => (isPage(event) ? capture.screenshot(String(target ?? '')) : null))
 ipcMain.handle('attach:screenshot-of', (event, id) => (isPage(event) ? capture.screenshotOf(String(id)) : null))
 ipcMain.handle('attach:find', (event, query) => (isPage(event) ? finderOf().find(query && typeof query === 'object' ? query : {}) : null))

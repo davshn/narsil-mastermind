@@ -11,6 +11,7 @@ test('a screenshot is asked with a verb and «pantallazo», «captura» or «scr
   assert.deepEqual(attachAskFrom('Adjunta un pantallazo de la ventana de Visual Studio'), { screenshot: 'la ventana de visual studio' })
   assert.deepEqual(attachAskFrom('toma una captura de Spotify'), { screenshot: 'spotify' })
   assert.deepEqual(attachAskFrom('haz un pantallazo'), { screenshot: '' })
+  assert.deepEqual(attachAskFrom('Oye, agrega un pantallazo de Chrome, por favor.'), { screenshot: 'chrome' })
 })
 
 test('a file is asked by «archivo», «documento», «imagen», «foto» or «pdf» and its name, and where it is', () => {
@@ -19,6 +20,7 @@ test('a file is asked by «archivo», «documento», «imagen», «foto» or «p
   assert.deepEqual(attachAskFrom('agrega el pdf factura de mis documentos'), { file: 'factura', place: 'documentos' })
   assert.deepEqual(attachAskFrom('adjunta el archivo login del repositorio'), { file: 'login', place: 'repositorio' })
   assert.deepEqual(attachAskFrom('adjúntame el archivo presupuesto'), { file: 'presupuesto' })
+  assert.deepEqual(attachAskFrom('agrega el archivo main.js que está en Descargas, por favor'), { file: 'main js', place: 'descargas' })
 })
 
 test('a request to Claude that only looks alike stays a message', () => {
@@ -29,12 +31,16 @@ test('a request to Claude that only looks alike stays a message', () => {
     'agrega una captura de errores al logger',
     'revisa el pantallazo que te mandé',
     'el pantallazo de Chrome se ve raro',
+    'agrega un pantallazo de la pantalla de login al componente',
+    'agrega un pantallazo de error en el readme',
+    'agrega una imagen de fondo en el escritorio',
   ]) {
     assert.equal(attachAskFrom(said), undefined, said)
   }
 })
 
 function harness({ room = 10, shot, find } = {}) {
+  const clock = { at: 1000, room }
   const said = []
   const attached = []
   const asked = []
@@ -49,12 +55,12 @@ function harness({ room = 10, shot, find } = {}) {
       found: async id => (asked.push(['found', id]), { file: { path: `C:\\a\\${id}`, name: `${id}.pdf`, size: 1 } }),
     },
     attach: file => attached.push(file),
-    room: () => room,
+    room: () => clock.room,
     repo: () => 'E:\\Proyectos\\anduril',
-    now: () => 1000,
+    now: () => clock.at,
   })
   const settle = () => new Promise(resolve => setTimeout(resolve, 0))
-  return { voice, said, attached, asked, settle }
+  return { voice, said, attached, asked, settle, clock }
 }
 
 test('a screenshot is taken, attached and said; the message goes with your next one', async () => {
@@ -111,7 +117,7 @@ test('two windows of one app are offered, and the number picks which is taken', 
 test('what is not found, too many, a minimized window or a full message is said', async () => {
   const cases = [
     [{ shot: { none: 'zelda' } }, 'agrega un pantallazo de zelda', 'No encuentro la ventana zelda.'],
-    [{ shot: { none: 'la pantalla 3' } }, 'agrega un pantallazo de la pantalla 3', 'No hay la pantalla 3.'],
+    [{ shot: { none: 'la pantalla 3' } }, 'agrega un pantallazo de la pantalla 3', 'No hay pantalla 3.'],
     [{ shot: { error: 'minimized', of: 'Spotify' } }, 'agrega un pantallazo de spotify', 'Spotify está minimizada: ábrela y pídemelo de nuevo.'],
     [{ shot: { error: 'no-capture' } }, 'agrega un pantallazo', 'No pude tomar el pantallazo.'],
     [{ find: { none: true } }, 'agrega el archivo informe de descargas', 'No encontré informe en descargas.'],
@@ -126,4 +132,40 @@ test('what is not found, too many, a minimized window or a full message is said'
     await settle()
     assert.deepEqual(said, [expected], dictated)
   }
+})
+
+const TWO = { choices: [{ id: 'f1', name: 'a.pdf', where: 'descargas' }, { id: 'f2', name: 'b.pdf', where: 'descargas' }] }
+
+test('a number picks for a minute after the choices are read; later it is just a message', async () => {
+  const { voice, asked, settle, clock } = harness({ find: TWO })
+
+  voice.dictation('agrega el archivo informe de descargas')
+  await settle()
+  clock.at += 59_000
+  assert.equal(voice.dictation('la dos'), true)
+  await settle()
+  assert.deepEqual(asked.at(-1), ['found', 'f2'])
+
+  voice.dictation('agrega el archivo informe de descargas')
+  await settle()
+  clock.at += 61_000
+  assert.equal(voice.dictation('la dos'), false)
+})
+
+test('a full message takes nothing more: not the pick of a choice, nor what arrives once it filled', async () => {
+  const picking = harness({ find: TWO })
+  picking.voice.dictation('agrega el archivo informe de descargas')
+  await picking.settle()
+  picking.clock.room = 0
+  assert.equal(picking.voice.dictation('la dos'), true)
+  await picking.settle()
+  assert.deepEqual(picking.asked.map(([name]) => name), ['find'])
+  assert.equal(picking.said.at(-1), 'Ya van 10 archivos en este mensaje.')
+
+  const arriving = harness()
+  arriving.voice.dictation('agrega un pantallazo de spotify')
+  arriving.clock.room = 0
+  await arriving.settle()
+  assert.deepEqual(arriving.attached, [])
+  assert.deepEqual(arriving.said, ['Ya van 10 archivos en este mensaje.'])
 })

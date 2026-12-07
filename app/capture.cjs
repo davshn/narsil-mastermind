@@ -5,8 +5,10 @@
 
 // The most windows read as numbered for a choice: «la seis» is the last number an answer takes.
 const CHOICES_MAX = 6
-// The largest picture taken, in pixels: a 4K screen.
+// The largest picture taken, in pixels: a 4K screen, and for a window less, since every open window is drawn at
+// that size to take one.
 const SHOT_MAX = { width: 3840, height: 2400 }
+const WINDOW_MAX = { width: 1920, height: 1200 }
 const OWN_WINDOW = 'Narsil Mastermind'
 const NUMBERS = { 1: 1, uno: 1, una: 1, primera: 1, 2: 2, dos: 2, segunda: 2, 3: 3, tres: 3, tercera: 3, 4: 4, cuatro: 4, cuarta: 4 }
 // Words before a window's name that are not part of it: «la ventana de Chrome», «la app de Spotify».
@@ -65,24 +67,27 @@ function screenshotChoice(target, sources) {
 }
 
 function createCapture({ desktopCapturer, screen, attachments }) {
+  // The windows offered last: screenshotOf takes only one of them.
+  let offered = new Set()
+
   const list = async () =>
     (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } })).map(({ id, name }) => ({ id, name }))
 
-  function shotSize() {
+  function shotSize(max) {
     const sizes = screen.getAllDisplays().map(display => ({
       width: Math.round(display.bounds.width * display.scaleFactor),
       height: Math.round(display.bounds.height * display.scaleFactor),
     }))
     return {
-      width: Math.min(SHOT_MAX.width, Math.max(...sizes.map(size => size.width), 1)),
-      height: Math.min(SHOT_MAX.height, Math.max(...sizes.map(size => size.height), 1)),
+      width: Math.min(max.width, Math.max(...sizes.map(size => size.width), 1)),
+      height: Math.min(max.height, Math.max(...sizes.map(size => size.height), 1)),
     }
   }
 
   /** Takes the source's picture now and attaches it: { file, of } or { error }. */
   async function shoot(source) {
     const kind = source.id.startsWith('screen:') ? 'screen' : 'window'
-    const taken = (await desktopCapturer.getSources({ types: [kind], thumbnailSize: shotSize() })).find(each => each.id === source.id)
+    const taken = (await desktopCapturer.getSources({ types: [kind], thumbnailSize: shotSize(kind === 'screen' ? SHOT_MAX : WINDOW_MAX) })).find(each => each.id === source.id)
     if (!taken) return { error: 'gone', of: source.name }
     // Windows gives a minimized window no picture.
     if (taken.thumbnail.isEmpty()) return { error: 'minimized', of: source.name }
@@ -97,6 +102,7 @@ function createCapture({ desktopCapturer, screen, attachments }) {
     async screenshot(target) {
       try {
         const picked = screenshotChoice(target, await list())
+        offered = new Set(picked.choices?.map(({ id }) => id))
         if (picked.source) return shoot(picked.source)
         if (picked.choices) return { choices: picked.choices.map(({ id, name }) => ({ id, name })) }
         return picked
@@ -107,6 +113,7 @@ function createCapture({ desktopCapturer, screen, attachments }) {
     /** A screenshot of one of the choices offered, by its id. */
     async screenshotOf(id) {
       try {
+        if (!offered.has(id)) return { error: 'gone' }
         const source = (await list()).find(each => each.id === id)
         return source ? shoot(source) : { error: 'gone' }
       } catch {
