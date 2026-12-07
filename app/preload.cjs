@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('mastermind', {
   },
   // Brings the Claude app to the front, for a card of its own that waits for a click.
   showClaude: () => ipcRenderer.invoke('claude:front'),
+  // Opens a session in the Claude app (Conversaciones' arrow): true once Windows took the link.
+  openInClaude: sessionId => ipcRenderer.invoke('claude:open', sessionId),
   // The repositories a conversation can be opened in: [{ name, path }].
   repos: () => ipcRenderer.invoke('repos:list'),
   // Calls back with { type: 'away', leftAt } when you leave the computer and { type: 'back' } when you return.
