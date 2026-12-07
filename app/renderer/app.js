@@ -16,7 +16,8 @@ import { createReplier } from './reply.js'
 import { createBoards } from './map/board.js'
 import { CORE_AT, describeMap, drawMap } from './map/draw.js'
 import { EFFORTS, MODELS, choiceFrom, nowRunning, picked } from './tune.js'
-import { narsilFor } from './map/narsil.js'
+import { sprite } from './narsil/sprite.js'
+import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
 import { chatChanged, nextShown, sessionLabel, sessionName } from './view.js'
@@ -37,7 +38,9 @@ const picker = $('session')
 const hub = $('hub')
 const limits = $('limits')
 const level = $('level')
-const milestone = $('milestone')
+// Narsil over the map's core: narsil-pet's sprite, in a shadow root so her styles and the page's stay apart.
+const narsil = $('narsil')
+const narsilRoot = narsil.attachShadow({ mode: 'open' })
 const map = $('map')
 const log = $('chat-log')
 const form = $('chat-form')
@@ -78,9 +81,11 @@ let drawnBoard
 let drawnAt = 0
 /** Narsil's experience as last shown: her stage draws her at the core. */
 let shownXp
-let milestoneTimer
-/** How long each celebration shows, as in narsil-pet. */
-const MILESTONE_MS = { level: 6000, grew: 9000 }
+/** A new level or stage she is celebrating, until its time is up. */
+let celebrating
+let celebrationTimer
+/** What her drawing shows now: mood, stage and celebration. */
+let drawnNarsil
 
 // The window's voice out: Fish Audio reads the shown session's new answers (reports with the decision first) and new
 // warnings. The speaker button mutes it (kept across restarts); a dictation stops it.
@@ -286,7 +291,7 @@ function showLimits(sessions) {
   if (!same) limits.replaceChildren(...chips)
 }
 
-// Narsil's level at the top, a celebration over the map when she levels up or grows, and her stage at the core.
+// Narsil's level at the top, and her celebration over the core when she levels up or grows.
 function showLevel(sessions) {
   const xp = narsilLevel(sessions)
   if (xp === undefined) {
@@ -297,16 +302,43 @@ function showLevel(sessions) {
   if (level.textContent !== text) level.textContent = text
   level.hidden = false
   const celebration = celebrationOf(shownXp, xp)
-  const hasGrown = shownXp?.stage !== xp.stage
   shownXp = xp
   if (celebration) {
-    milestone.textContent = celebration.text
-    milestone.className = `milestone ${celebration.kind}`
-    milestone.hidden = false
-    clearTimeout(milestoneTimer)
-    milestoneTimer = setTimeout(() => (milestone.hidden = true), MILESTONE_MS[celebration.kind])
+    celebrating = celebration
+    clearTimeout(celebrationTimer)
+    celebrationTimer = setTimeout(() => {
+      celebrating = undefined
+      drawNarsil()
+    }, MILESTONE_MS[celebration.kind])
   }
-  if (hasGrown) drawBoard(true)
+  drawNarsil()
+}
+
+// Narsil acts out the shown session's mood at her stage, as narsil-pet draws her. Redrawn only when that changes:
+// a new drawing starts her animations over.
+function drawNarsil() {
+  const mood = moodOf(current)
+  const stage = shownXp?.stage ?? 1
+  const key = [mood, stage, celebrating?.kind, celebrating?.level, celebrating?.stage].join('|')
+  if (key === drawnNarsil) return
+  drawnNarsil = key
+  narsilRoot.innerHTML = `<style>:host{display:block}svg{display:block;width:100%;height:100%}</style>${sprite(mood, stage, celebrating)}`
+  narsil.setAttribute('aria-label', celebrating?.text ?? `Narsil: ${mood}`)
+}
+
+// Her box over the core, in the page's pixels, wherever the map's drawing is scaled to.
+function placeNarsil() {
+  const toPage = map.querySelector('svg')?.getScreenCTM()
+  const area = narsil.offsetParent?.getBoundingClientRect()
+  if (!toPage || !area) return
+  const box = spriteBox(CORE_AT)
+  const at = new DOMPoint(box.x, box.y).matrixTransform(toPage)
+  Object.assign(narsil.style, {
+    left: `${at.x - area.left}px`,
+    top: `${at.y - area.top}px`,
+    width: `${box.width * toPage.a}px`,
+    height: `${box.height * toPage.d}px`,
+  })
 }
 
 function showSessions(sessions) {
@@ -387,8 +419,9 @@ function drawBoard(force = false) {
   drawnBoard = board
   drawnAt = now
   // The drawing is narsil-check's own SVG: its labels are escaped as XML, its pictures are files beside the page.
-  map.innerHTML = drawMap(board, now, narsilFor(board, shownXp?.stage ?? 1))
+  map.innerHTML = drawMap(board, now, null)
   map.setAttribute('aria-label', describeMap(board))
+  placeNarsil()
 }
 
 async function tick() {
@@ -443,6 +476,7 @@ async function tick() {
     }
   }
   drawBoard(current?.sessionId !== before)
+  drawNarsil()
   // The panel speaks of the session it was opened for: another one shown closes it.
   if (!tune.hidden) {
     if (current?.sessionId !== tunedFor) closeTune()
@@ -794,4 +828,7 @@ if (api.voice) {
 }
 
 setInterval(() => drawBoard(), REDRAW_MS)
+// The map's drawing scales with the window: Narsil follows its core.
+new ResizeObserver(() => placeNarsil()).observe(map)
+drawNarsil()
 void loop()

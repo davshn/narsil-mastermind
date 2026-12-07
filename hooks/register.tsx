@@ -10,6 +10,8 @@ import type { CacheField } from './usage'
 import { hostSessionId, isWindowOpen } from './window'
 import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
 import type { XpReason } from './xp'
+import { endMood, isAskingTool, isQuietTool, toolMood } from './mood'
+import type { Mood } from './mood'
 import { WARNINGS_TOOL_NAME, clearNext, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
 import {
   feedCompactEnd,
@@ -88,6 +90,17 @@ let xp = 0
 let requestAt: number | undefined
 let cache: CacheField | undefined
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell'])
+// What Narsil acts out in the window, under narsil-pet's rules (mood.ts), and the background tasks still running as
+// the main loop last stopped.
+let mood: Mood = 'greeting'
+let background = 0
+
+/** A new mood is reported at once; the same one again sends nothing, so streaming text reports once. */
+function setMood($: EngineInterface, next: Mood): void {
+  if (mood === next) return
+  mood = next
+  void report($).catch(() => undefined)
+}
 
 function status(): Status {
   if (openAsks > 0) return 'waiting'
@@ -143,7 +156,7 @@ async function followCwd($: EngineInterface): Promise<void> {
 async function report($: EngineInterface): Promise<void> {
   if (!sessionId) return
   const title = cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
-  const body = { sessionId, cwd, title, status: status(), ...(xp > 0 ? { xp: progressOf(xp) } : {}), ...(await warningsFields($)) }
+  const body = { sessionId, cwd, title, status: status(), mood, ...(xp > 0 ? { xp: progressOf(xp) } : {}), ...(await warningsFields($)) }
   const sent = await hubFetch($, '/sessions', { method: 'POST', body })
   if (sent.ok) return
   // The hub went away (idle, closed, a restart): start it and say it again.
@@ -294,6 +307,9 @@ export const register: Register = on => {
     choice = {}
     ranModel = ranEffort = undefined
     xp = xpOf(await $.store.get(XP_KEY).catch(() => undefined))
+    // A new conversation: Narsil is happy to see you.
+    mood = 'greeting'
+    background = 0
     // Off the start, so a hub that has to be started does not hold the session up.
     // The map starts over once the hub knows the session (before, its events would be refused).
     $.clock.after(0, async () => {
@@ -313,8 +329,12 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     feedTurnStart($, e)
     isTurnRunning = true
-    // A working session's cache is being written again: none is shown until its turn ends.
-    if (e.agentId === undefined) cache = undefined
+    if (e.agentId === undefined) {
+      // A working session's cache is being written again: none is shown until its turn ends.
+      cache = undefined
+      mood = 'thinking'
+      background = 0
+    }
     // A subagent's turn and a task's notification are no message of yours.
     if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) {
       chat($, 'you', e.text)
@@ -342,7 +362,9 @@ export const register: Register = on => {
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     if (!e.isAborted) chat($, 'claude', e.answer)
     lastReport = e.isAborted ? undefined : reportStatus(e.answer)
-    if (e.reason === 'answer') await gainXp($, 'turn').catch(() => undefined)
+    // As in narsil-pet: an answer that leaves background work running is not over yet, and earns nothing so far.
+    mood = endMood(e.reason, { isAsked: 'next' in workFields(), background })
+    if (e.reason === 'answer' && mood !== 'running') await gainXp($, 'turn').catch(() => undefined)
     if (requestAt !== undefined) {
       const limits = await planLimits($).catch(() => [])
       cache = cacheField(requestAt, cacheMinutesFor(limits.length > 0))
@@ -351,10 +373,19 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // The main loop stops: the background tasks still in flight decide, in turn.complete, whether its turn is over.
+  on('classic.Stop', async ($, e, next) => {
+    background = Array.isArray(e.background_tasks) ? e.background_tasks.length : 0
+    return next(e)
+  })
+
   // Every call, the subagents' too, opens an entry on the map and closes it
   // once answered. Sent without waiting: the map never holds a tool up.
   on('tool.call', async ($, e, next) => {
     const entry = feedToolStart($, e)
+    // Another mod's own call is no work of Claude's; the main conversation's task list changes nothing either.
+    const isActedOut = next.origin.plugin === 'engine' && !(isQuietTool(e.tool) && e.agentId === undefined)
+    if (isActedOut) setMood($, toolMood(e.tool))
     // The task list the window's Plan shows, and who runs its step in progress.
     if (await followCall($, e as unknown as Record<string, unknown>).catch(() => false)) void report($).catch(() => undefined)
     try {
@@ -378,6 +409,7 @@ export const register: Register = on => {
       try {
         const ran = await next(e)
         feedToolEnd($, entry, e, ran)
+        if (isActedOut && ran.isError === true) setMood($, 'scared')
         const command = SHELL_TOOLS.has(e.tool) ? (e as { command?: unknown }).command : undefined
         if (typeof command === 'string' && isTestCommand(command) && ran.isError !== true) await gainXp($, 'tests').catch(() => undefined)
         return ran
@@ -404,7 +436,16 @@ export const register: Register = on => {
     }
     const step = feedStepStart($, asked)
     try {
-      return yield* next(asked)
+      // The model's thinking makes her think, the conversation's own text makes her talk.
+      const chunks = next(asked)
+      for (;;) {
+        const read = await chunks.next()
+        if (read.done) return read.value
+        const kind = (read.value as { kind?: unknown }).kind
+        if (kind === 'thinking') setMood($, 'thinking')
+        else if (kind === 'text' && e.agentId === undefined) setMood($, 'talking')
+        yield read.value
+      }
     } finally {
       await feedStepEnd($, step)
     }
@@ -454,6 +495,7 @@ export const register: Register = on => {
   // AskUserQuestion's own permission stays native: its answers are asked at
   // tool.call, and a spoken allow here would approve it with none.
   on('classic.PermissionRequest', async ($, e, next) => {
+    if (!isAskingTool(e.tool_name) && e.permission_mode !== 'bypassPermissions') setMood($, 'asking')
     const summary = permissionSummary(e.tool_name, e.tool_input)
     if (summary === undefined || e.tool_name === 'AskUserQuestion') return next(e)
     const voice = await askByVoice($, { kind: 'permission', tool: e.tool_name, summary }, permissionDecision).catch(() => undefined)

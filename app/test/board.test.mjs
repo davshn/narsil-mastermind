@@ -4,7 +4,6 @@ import { test } from 'node:test'
 
 import { BACKGROUND_MAX_MS, apply, createBoards, emptyBoard } from '../renderer/map/board.js'
 import { SVG_LIMIT, drawMap } from '../renderer/map/draw.js'
-import { narsilFor } from '../renderer/map/narsil.js'
 
 const run = (ops, board = emptyBoard()) => ops.reduce((b, op, i) => apply(b, { at: op.at ?? 1000 + i, ...op }), board)
 const entry = (board, id) => board.entries.find(e => e.id === id)
@@ -140,21 +139,18 @@ test('the boards follow each session from the hub events, once each', () => {
   assert.deepEqual(boards.of('s1'), emptyBoard())
 })
 
-test('the map draws Narsil from her files, awake while work runs', () => {
-  const idle = emptyBoard()
+test('with Narsil drawn over it, the core is left empty: no picture and no name', () => {
   const busy = run([{ kind: 'begin', id: 'a', station: 'shell', label: 'npm test' }])
-  assert.match(narsilFor(idle)[0].dark.src, /^narsil\/animada-parada-oscuro\.webp$/)
-  assert.match(narsilFor(busy)[0].dark.src, /^narsil\/animada-trabajando-oscuro\.webp$/)
-  const svg = drawMap(busy, 2000, narsilFor(busy))
+  const svg = drawMap(busy, 2000, null)
   assert.ok(svg.startsWith('<svg'))
   assert.ok(svg.length <= SVG_LIMIT)
-  assert.match(svg, /narsil\/animada-trabajando-oscuro\.webp/)
-  assert.ok(!svg.includes('data:image'))
+  assert.ok(!svg.includes('<image'))
+  assert.ok(!svg.includes('NARSIL'))
 })
 
 test('nothing a session sends becomes markup in the drawing', () => {
   const b = run([{ kind: 'begin', id: 'a', station: 'model', label: '<img src=x onerror=alert(1)>', model: '<script>x</script>', step: 1 }])
-  const svg = drawMap(b, 2000, narsilFor(b))
+  const svg = drawMap(b, 2000, null)
   assert.ok(!svg.includes('<img'))
   assert.ok(!svg.includes('<script'))
 })

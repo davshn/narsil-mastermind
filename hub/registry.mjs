@@ -128,6 +128,7 @@ const SESSION_FIELDS = {
     const minutes = Number.isInteger(value.minutes) ? between(1, 1440)(value.minutes) : undefined
     return endsAt === undefined || minutes === undefined ? undefined : { endsAt, minutes }
   },
+  mood: oneOf(['greeting', 'idle', 'thinking', 'talking', 'reading', 'searching', 'writing', 'running', 'asking', 'scared', 'celebrating', 'failed']),
   xp: value => {
     if (!value || typeof value !== 'object') return undefined
     const total = count(1e12)(value.total)

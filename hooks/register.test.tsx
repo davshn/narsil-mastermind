@@ -73,7 +73,7 @@ test('a new session reports itself to the hub as idle, with the stored token', a
   expect(mod.posts[0]).toEqual({
     path: '/sessions',
     token: TOKEN,
-    body: { sessionId: 'local_abc-123', cwd: 'E:/Proyectos/landing', title: 'landing', status: 'idle' },
+    body: { sessionId: 'local_abc-123', cwd: 'E:/Proyectos/landing', title: 'landing', status: 'idle', mood: 'greeting' },
   })
 })
 
@@ -788,4 +788,103 @@ test('a session that starts reports the XP already stored; with none it sends no
   await clock.settle()
 
   expect(lastXp(mod.posts)).toEqual({ total: 1100, level: 5, into: 100, needed: 500, stage: 2 })
+})
+
+// Narsil's mood, under narsil-pet's rules: each report carries it, and it is reported again as soon as it changes.
+const moods = (posts: Post[]) =>
+  posts
+    .filter(p => p.path === '/sessions')
+    .map(p => p.body.mood)
+    .filter((mood, i, all) => i === 0 || mood !== all[i - 1])
+
+test('a new session greets; a turn thinks, talks while the answer streams, and celebrates its answer', async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'thinking', index: 0, text: 'hmm' } as never
+    yield { kind: 'text', index: 1, text: 'Hola' } as never
+    yield { kind: 'text', index: 1, text: ' de nuevo' } as never
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1 } as never)) void _
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+
+  expect(moods(mod.posts)).toEqual(['greeting', 'thinking', 'talking', 'celebrating'])
+  const talking = mod.posts.filter(p => p.path === '/sessions' && p.body.mood === 'talking')
+  expect(talking.length).toBe(1)
+})
+
+test("a subagent's streamed text is no talking of the conversation", async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'text', index: 0, text: 'x' } as never
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'agent-7' } as never)) void _
+  await clock.settle()
+
+  expect(moods(mod.posts)).toEqual(['greeting', 'thinking'])
+})
+
+test('each tool call acts out its mood; a failing one scares her; the task list tools change nothing', async ($, on) => {
+  const { mod, clock } = await mapped(on, $, e => (e.tool === 'Write' ? { result: {}, isError: true } : { result: {} }))
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await $.tool.call({ tool: 'Read', file_path: 'a.ts' } as never)
+  await $.tool.call({ tool: 'mcp__ccd_turn__update_plan', items: [] } as never)
+  await $.tool.call({ tool: 'Grep', pattern: 'x' } as never)
+  await $.tool.call({ tool: 'Edit', file_path: 'a.ts' } as never)
+  await $.tool.call({ tool: 'Bash', command: 'ls', description: 'List' } as never)
+  await $.tool.call({ tool: 'Agent', description: 'Map it', prompt: 'p' } as never)
+  await $.tool.call({ tool: 'Write', file_path: 'b.ts', content: '' } as never)
+  await clock.settle()
+
+  expect(moods(mod.posts)).toEqual(['greeting', 'thinking', 'reading', 'searching', 'writing', 'running', 'thinking', 'writing', 'scared'])
+})
+
+test('a question, a plan or a permission asks; a turn that leaves a question asks too', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('tool.call', () => ({ result: {} }) as never)
+  on('classic.PermissionRequest', () => NATIVE as never)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await $.tool.call({ tool: 'ExitPlanMode', plan: 'p' } as never)
+  await $.tool.call({ tool: 'Read', file_path: 'a.ts' } as never)
+  await $.classic.PermissionRequest({ tool_name: 'Bash', tool_input: { command: 'npm publish', description: 'Publish' } } as never)
+  await $.tool.call({ tool: 'Read', file_path: 'a.ts' } as never)
+  await $.tool.call({ tool: 'mcp__ccd_turn__wrap_up', recap: 'r', ask: '¿Sigo?', actions: [{ label: 'Sí' }] } as never)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+
+  expect(moods(mod.posts)).toEqual(['greeting', 'thinking', 'asking', 'reading', 'asking', 'reading', 'asking'])
+})
+
+test('a turn that ends with background work runs on and earns no XP; stopped is idle; an error fails', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('classic.Stop', () => ({}) as never)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await $.classic.Stop({ background_tasks: [{ id: 'b1', type: 'shell', description: 'Watch' }] } as never)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  expect(mod.store.xp).toBe(undefined)
+
+  for (const reason of ['aborted', 'error']) {
+    await $.turn.start({ text: 'go', turnId: 't' } as never)
+    await $.turn.complete(complete(reason))
+  }
+  await clock.settle()
+
+  expect(moods(mod.posts)).toEqual(['greeting', 'thinking', 'running', 'thinking', 'idle', 'thinking', 'failed'])
 })
