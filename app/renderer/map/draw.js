@@ -275,9 +275,12 @@ function narsilAtCore(narsil) {
 }
 /**
  * The board as one SVG, baby Narsil at its core: the first of her pictures that keeps the drawing within what the
- * Svg element accepts. When none does, the core says NARSIL instead: the map always shows.
+ * Svg element accepts. When none does, the core says NARSIL instead: the map always shows. With null, the core is
+ * left empty, for a Narsil drawn over it.
  */
 export function drawMap(board, now, narsil = []) {
+    if (narsil === null)
+        return drawWith(board, now, null);
     for (const art of narsil) {
         const drawn = drawWith(board, now, art);
         if (drawn.length <= SVG_LIMIT)
@@ -378,7 +381,9 @@ function drawWith(board, now, narsil) {
             `<circle cx="${CX}" cy="${CY}" r="${CORE - 1}" fill="${c.accent}" opacity=".14"/>`;
     // Baby Narsil stands in the core; without the pictures, her name does.
     body +=
-        narsil !== undefined
+        narsil === null
+            ? ''
+            : narsil !== undefined
             ? narsilAtCore(narsil)
             : `<text x="${CX}" y="${CY + 5}" text-anchor="middle" ${FONT} font-size="16" letter-spacing="2.4" fill="${c.bone}">NARSIL</text>`;
     // The context window as a ring around the core: it fills as the session goes and empties at a compaction.
