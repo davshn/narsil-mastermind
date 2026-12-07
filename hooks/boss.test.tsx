@@ -312,7 +312,7 @@ test('a plain session reports what it always did, and nothing for Warnings', asy
   const clock = await start($, on)
   await clock.advance(5000)
 
-  expect(Object.keys(mod.last()).sort()).toEqual(['cwd', 'sessionId', 'status', 'title'])
+  expect(Object.keys(mod.last()).sort()).toEqual(['cwd', 'mood', 'sessionId', 'status', 'title'])
   // Not a repository: neither gh nor git runs.
   expect(mod.commands).toEqual([])
 })
