@@ -32,6 +32,8 @@ const { createSayer, readFishKey, readFishVoice, speechEndpointFrom, synthesize 
 const BEAT_MS = 3000
 const PAGE = path.join(__dirname, 'renderer', 'index.html')
 const PAGE_URL = pathToFileURL(PAGE).href
+// Narsil's face (narsil-landing's icon), on the title bar, the taskbar and Alt+Tab.
+const ICON = path.join(__dirname, 'assets', 'narsil-icon.png')
 // MASTERMIND_SCREENSHOT=<file.png>: draw the window, save it, and quit; no
 // beat, so a check of the layout never makes a real session wait.
 const SCREENSHOT = process.env.MASTERMIND_SCREENSHOT
@@ -118,6 +120,7 @@ function openWindow() {
     minHeight: 720,
     backgroundColor: GROUND[nativeTheme.themeSource] ?? GROUND.dark,
     title: 'Narsil Mastermind',
+    icon: ICON,
     // Shown once it is placed: maximized on Claude's screen (placement.cjs).
     show: false,
     webPreferences: {
@@ -166,5 +169,7 @@ followDaylight(nativeTheme, {
   fixed: process.env.MASTERMIND_THEME,
   onChange: scheme => BrowserWindow.getAllWindows().forEach(w => w.setBackgroundColor(GROUND[scheme])),
 })
+// Its own taskbar entry, so Windows shows the window's icon and not Electron's.
+app.setAppUserModelId('narsil-mastermind')
 app.whenReady().then(openWindow)
 app.on('window-all-closed', () => app.quit())
