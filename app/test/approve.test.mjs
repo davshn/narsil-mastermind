@@ -403,3 +403,7 @@ test('Narsil is spelled out in anything the window reads, so its own voice does 
   assert.equal(spellWake('Narsil Mastermind y narsil-pet; Nar sil, Narcil.'), 'N A R S I L Mastermind y N A R S I L-pet; N A R S I L, N A R C I L.')
   assert.equal(spellWake('Sin la palabra.'), 'Sin la palabra.')
 })
+
+test('a session told apart by its worktree is read with a comma, not the dot the window shows', () => {
+  assert.equal(permissionSpeech('narsil-mastermind · voice-attachments', permission('p', { summary: '' })).text, 'mastermind, voice-attachments pide permiso para Bash. ¿Lo apruebas?')
+})

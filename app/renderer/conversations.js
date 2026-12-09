@@ -66,7 +66,7 @@ export function conversationRows(sessions, shownId, now) {
     const cache = cacheText(session.cache, now)
     return {
       sessionId: session.sessionId,
-      name: sessionName(session),
+      name: sessionName(session, sessions),
       isShown: session.sessionId === shownId,
       isOrchestrator: session.role === 'orchestrator',
       state,

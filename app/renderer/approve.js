@@ -51,7 +51,7 @@ const hasConfirm = text => plain(String(text ?? '')).includes('confirm')
 export const spellWake = text => text.replace(/nar\s?[sc]il/gi, word => word.replace(/\s/g, '').toUpperCase().split('').join(' '))
 /** A session's name as read: without «Narsil», which is the wake word; never «Confirmo». */
 export const spokenName = name => {
-  const left = String(name ?? '').replace(/nar\s?[sc]il[\s_-]*/gi, '').trim()
+  const left = String(name ?? '').replace(/nar\s?[sc]il[\s_-]*/gi, '').replace(/ · /g, ', ').trim()
   return left && !hasConfirm(left) ? left : 'una sesión'
 }
 

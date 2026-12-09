@@ -21,10 +21,33 @@ export function nextShown({ sessions, chosen, awaited, now }) {
   return { shown, chosen: shown?.sessionId ?? chosen, awaited }
 }
 
-/** Its title, else its folder's name, else the start of its id. */
-export function sessionName(session) {
-  const folder = session.cwd.split(/[\\/]/).filter(Boolean).pop()
-  return session.title || folder || session.sessionId.slice(0, 8)
+const WORKTREES_SUFFIX = '-worktrees'
+
+/**
+ * Where a session runs: its repository and, in a worktree, the worktree's folder. A worktree is one the Claude app
+ * keeps in <repository>/.claude/worktrees/<name>, or one beside the repository in <repository>-worktrees/<name>.
+ */
+export function placeOf(cwd) {
+  const parts = String(cwd ?? '').split(/[\\/]/).filter(Boolean)
+  const folder = parts.at(-1)
+  const claude = parts.length - 3
+  if (claude > 0 && parts[claude] === '.claude' && parts[claude + 1] === 'worktrees') return { repository: parts[claude - 1], worktree: folder }
+  const parent = parts.at(-2) ?? ''
+  if (parent.length > WORKTREES_SUFFIX.length && parent.endsWith(WORKTREES_SUFFIX)) return { repository: parent.slice(0, -WORKTREES_SUFFIX.length), worktree: folder }
+  return { repository: folder }
+}
+
+/**
+ * Its repository's name, else the start of its id; a title other than its folder's name (the mod sends that one)
+ * wins. Among `sessions`, one whose repository another shares also says its worktree.
+ */
+export function sessionName(session, sessions = []) {
+  const { repository, worktree } = placeOf(session.cwd)
+  const folder = worktree ?? repository
+  if (session.title && session.title !== folder) return session.title
+  if (!repository) return session.sessionId.slice(0, 8)
+  const isShared = sessions.some(other => other.sessionId !== session.sessionId && placeOf(other.cwd).repository === repository)
+  return worktree && isShared ? `${repository} · ${worktree}` : repository
 }
 
 /** What it is doing, in words: «trabajando», «te espera»… */
@@ -33,9 +56,9 @@ export function sessionDoing(session) {
 }
 
 /** Its name, whether it is the orchestrator, then what it is doing. */
-export function sessionLabel(session) {
+export function sessionLabel(session, sessions = []) {
   const role = session.role === 'orchestrator' ? ' · orquestadora' : ''
-  return `${sessionName(session)}${role} · ${sessionDoing(session)}`
+  return `${sessionName(session, sessions)}${role} · ${sessionDoing(session)}`
 }
 
 /** Whether a newly read chat differs from the one drawn. */
