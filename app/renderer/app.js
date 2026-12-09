@@ -348,7 +348,7 @@ function placeNarsil() {
 }
 
 function showSessions(sessions) {
-  const options = sessions.map(s => new Option(sessionLabel(s), s.sessionId))
+  const options = sessions.map(s => new Option(sessionLabel(s, sessions), s.sessionId))
   const same = picker.options.length === options.length && options.every((o, i) => picker.options[i].value === o.value && picker.options[i].text === o.text)
   if (!same) picker.replaceChildren(...options)
   if (chosen !== undefined) picker.value = chosen
@@ -453,7 +453,7 @@ async function tick() {
   knownSessions = sessions
   followBriefing(sessions)
   for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
-  names = new Map(sessions.map(s => [s.sessionId, sessionLabel(s).split(' · ')[0]]))
+  names = new Map(sessions.map(s => [s.sessionId, sessionName(s, sessions)]))
   const asks = await api.asks()
   if (asks !== null) {
     cards.show(asks)
@@ -642,7 +642,7 @@ function openTune() {
   const at = picked(current)
   tuneModel.value = at.model
   tuneEffort.value = at.effort
-  $('tune-title').textContent = `Modelo y esfuerzo de ${sessionName(current)}`
+  $('tune-title').textContent = `Modelo y esfuerzo de ${sessionName(current, knownSessions)}`
   tuneNow.textContent = nowRunning(current)
   tune.hidden = false
   tuneModel.focus()
@@ -693,7 +693,7 @@ async function sendToShown(text) {
   const sent = attached
   const count = sent.length
   const isQueued = await api.prompt(current.sessionId, withAttachments(text, sent))
-  const to = sessionLabel(current).split(' · ')[0]
+  const to = sessionName(current, knownSessions)
   const files = count === 0 ? '' : count === 1 ? ' con 1 adjunto' : ` con ${count} adjuntos`
   note.textContent = isQueued ? `Enviado a ${to}${files}.` : 'No se pudo enviar: el hub no lo aceptó.'
   if (isQueued && count > 0) {

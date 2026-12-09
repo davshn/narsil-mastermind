@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { chatChanged, nextShown, sessionLabel } from '../renderer/view.js'
+import { chatChanged, nextShown, sessionLabel, sessionName } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -48,6 +48,30 @@ test('a session is named by its title, else its folder, with what it is doing', 
   assert.equal(sessionLabel(s('abc', 'error', { cwd: '/home/me/app' })), 'app · con error')
   assert.equal(sessionLabel(s('abc', 'working', { cwd: 'E:\\Proyectos\\boss', role: 'orchestrator' })), 'boss · orquestadora · trabajando')
   assert.equal(sessionLabel(s('abc', 'done', { cwd: '/home/me/app' })), 'app · terminó')
+})
+
+test('a session in a worktree is named by its repository, not by the worktree folder', () => {
+  const app = s('a', 'working', { cwd: 'E:\\Proyectos\\narsil-mastermind\\.claude\\worktrees\\mystifying-carson-ec6c9d', title: 'mystifying-carson-ec6c9d' })
+  const sibling = s('b', 'idle', { cwd: 'E:/Proyectos/narsil-mastermind-worktrees/voice-attachments', title: 'voice-attachments' })
+  assert.equal(sessionName(app), 'narsil-mastermind')
+  assert.equal(sessionName(sibling), 'narsil-mastermind')
+  assert.equal(sessionName(s('c', 'idle', { cwd: 'E:/Proyectos/anduril-bot', title: 'anduril-bot' })), 'anduril-bot')
+  assert.equal(sessionName(s('d', 'idle', { cwd: 'E:/Proyectos/-worktrees', title: '-worktrees' })), '-worktrees')
+  assert.equal(sessionLabel(app), 'narsil-mastermind · trabajando')
+})
+
+test('sessions of one repository are told apart by their worktree; one alone keeps the bare name', () => {
+  const main = s('m', 'idle', { cwd: 'E:\\Proyectos\\narsil-mastermind', title: 'narsil-mastermind' })
+  const app = s('a', 'working', { cwd: 'E:\\Proyectos\\narsil-mastermind\\.claude\\worktrees\\mystifying-carson-ec6c9d', title: 'mystifying-carson-ec6c9d' })
+  const sibling = s('b', 'idle', { cwd: 'E:/Proyectos/narsil-mastermind-worktrees/voice-attachments', title: 'voice-attachments' })
+  const other = s('o', 'idle', { cwd: 'E:/Proyectos/anduril-bot', title: 'anduril-bot' })
+  const all = [main, app, sibling, other]
+  assert.equal(sessionName(main, all), 'narsil-mastermind')
+  assert.equal(sessionName(app, all), 'narsil-mastermind · mystifying-carson-ec6c9d')
+  assert.equal(sessionName(sibling, all), 'narsil-mastermind · voice-attachments')
+  assert.equal(sessionName(other, all), 'anduril-bot')
+  assert.equal(sessionName(app, [app, other]), 'narsil-mastermind')
+  assert.equal(sessionLabel(sibling, all), 'narsil-mastermind · voice-attachments · en reposo')
 })
 
 test('the chat redraws only when its entries change', () => {

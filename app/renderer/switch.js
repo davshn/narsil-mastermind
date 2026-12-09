@@ -4,7 +4,7 @@
 // that fits several is read with them numbered, and «la dos» picks one. No
 // DOM: app.js applies it.
 import { NUMBERS, answerFrom, plain, spokenName } from './approve.js'
-import { sessionDoing, sessionName } from './view.js'
+import { placeOf, sessionDoing, sessionName } from './view.js'
 
 // How long a numbered choice waits for its number.
 const CHOICE_MS = 30_000
@@ -29,14 +29,16 @@ export const spelled = text => plain(String(text ?? '')).replace(/\bnar ?[sc]{1,
 export const compact = text => spelled(text).replace(/ /g, '')
 
 /**
- * The names a session answers to: its title, its folder's name, the repository a worktree belongs to (the folder
- * before .claude), and «orquestadora» for the orchestrator.
+ * The names a session answers to: its title, its folder's name, the repository a worktree belongs to, and
+ * «orquestadora» for the orchestrator.
  */
 function namesOf(session) {
-  const parts = session.cwd.split(/[\\/]/).filter(Boolean)
-  const repository = parts.lastIndexOf('.claude') > 0 ? parts[parts.lastIndexOf('.claude') - 1] : undefined
-  return [session.title, parts.at(-1), repository, ...(session.role === 'orchestrator' ? [...ORCHESTRATOR] : [])].filter(Boolean)
+  const { repository, worktree } = placeOf(session.cwd)
+  return [session.title, worktree, repository, ...(session.role === 'orchestrator' ? [...ORCHESTRATOR] : [])].filter(Boolean)
 }
+
+/** Its name as read aloud, with its worktree when another of the sessions shares its repository. */
+const said = (session, sessions) => spokenName(sessionName(session, sessions))
 
 /** Edits from one word to the other. */
 function distance(a, b) {
@@ -95,7 +97,7 @@ export function createSwitcher({ speak, show, now = Date.now }) {
   function goTo(id, sessions, shownId) {
     const session = sessions.find(s => s.sessionId === id)
     if (!session) return speak('Esa sesión ya no está.')
-    const name = spokenName(sessionName(session))
+    const name = said(session, sessions)
     if (id === shownId) return speak(`Ya estás en ${name}.`)
     show(id)
     speak(`Ahora veo ${name}.`)
@@ -104,9 +106,9 @@ export function createSwitcher({ speak, show, now = Date.now }) {
   function choose(fits) {
     if (fits.length > CHOICES_MAX) return speak(`Hay ${fits.length} con ese nombre: dime más de él.`)
     // Each label is unique, so two sessions of one folder are told apart by their number.
-    const labels = fits.map((session, i) => `${sessionName(session)} (${i + 1})`)
+    const labels = fits.map((session, i) => `${sessionName(session, fits)} (${i + 1})`)
     choice = { ids: fits.map(session => session.sessionId), labels, question: { options: labels.map(label => ({ label })), multiSelect: false }, until: now() + CHOICE_MS }
-    const read = fits.map((session, i) => `${NUMBERS[i]}: ${spokenName(sessionName(session))}, ${sessionDoing(session)}.`)
+    const read = fits.map((session, i) => `${NUMBERS[i]}: ${said(session, fits)}, ${sessionDoing(session)}.`)
     speak(`Hay ${COUNTS[fits.length]} con ese nombre. ${read.join(' ')} ¿Cuál? Dicta su número.`)
   }
 

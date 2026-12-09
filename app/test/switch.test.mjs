@@ -48,6 +48,20 @@ test('a session in a worktree also answers to its repository', () => {
   assert.deepEqual(switchFrom('ve a la conversación anduril', OPEN), { to: 'anduril' })
   assert.deepEqual(switchFrom('ve a la conversación anduril bot', OPEN), { to: 'anduril' })
   assert.deepEqual(switchFrom('ve a la conversación own server', OPEN), { to: 'anduril' })
+  const SIBLING = session('sibling', 'E:\\Proyectos\\anduril-bot-worktrees\\voice-attachments', { title: 'voice-attachments' })
+  assert.deepEqual(switchFrom('ve a la conversación anduril', [PET, SIBLING]), { to: 'sibling' })
+  assert.deepEqual(switchFrom('ve a la conversación voice attachments', [PET, SIBLING]), { to: 'sibling' })
+})
+
+test('two sessions of one repository are read with their worktree, so the number picks the right one', () => {
+  const { switcher, spoken, shown } = setup()
+  const MAIN = session('main', 'E:\\Proyectos\\anduril-bot', { title: 'anduril-bot' })
+  const SIBLING = session('sibling', 'E:\\Proyectos\\anduril-bot-worktrees\\voice-attachments', { title: 'voice-attachments', status: 'working' })
+  assert.equal(switcher.dictation('ve a la conversación anduril', [MAIN, SIBLING], 'pet'), true)
+  assert.deepEqual(spoken, ['Hay dos con ese nombre. Uno: anduril-bot, en reposo. Dos: anduril-bot, voice-attachments, trabajando. ¿Cuál? Dicta su número.'])
+  assert.equal(switcher.dictation('la dos', [MAIN, SIBLING], 'pet'), true)
+  assert.deepEqual(shown, ['sibling'])
+  assert.equal(spoken.at(-1), 'Ahora veo anduril-bot, voice-attachments.')
 })
 
 test('words that fit no session are a message, however close the command', () => {

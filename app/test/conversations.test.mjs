@@ -69,3 +69,19 @@ test('the session shown goes first, then by need, keeping the hub order among eq
   })
   assert.deepEqual(rows[3].context, { percent: 70, level: 'high', note: '140k / 200k' })
 })
+
+test('a row is named by its repository, with its worktree when another row shares the repository', () => {
+  const rows = conversationRows(
+    [
+      session('a', 'working', { cwd: 'E:/Proyectos/narsil-mastermind/.claude/worktrees/mystifying-carson-ec6c9d', title: 'mystifying-carson-ec6c9d' }),
+      session('b', 'idle', { cwd: 'E:/Proyectos/narsil-mastermind', title: 'narsil-mastermind' }),
+      session('c', 'idle', { cwd: 'E:/Proyectos/anduril-bot-worktrees/inbox', title: 'inbox' }),
+    ],
+    'b',
+    0,
+  )
+  assert.deepEqual(
+    rows.map(row => row.name),
+    ['narsil-mastermind', 'narsil-mastermind · mystifying-carson-ec6c9d', 'anduril-bot'],
+  )
+})
