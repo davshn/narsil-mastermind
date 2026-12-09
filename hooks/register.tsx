@@ -103,9 +103,11 @@ function setMood($: EngineInterface, next: Mood): void {
   void report($).catch(() => undefined)
 }
 
+/** As in narsil-pet: an answer that left background tasks running is still working until a turn ends without any. */
 function status(): Status {
   if (openAsks > 0) return 'waiting'
-  return isTurnRunning ? 'working' : outcome
+  if (isTurnRunning || (outcome === 'done' && background > 0)) return 'working'
+  return outcome
 }
 
 // The repository's pull request and branch, read off the beat at most every REPO_EVERY_MS.

@@ -123,6 +123,31 @@ test("a subagent's turn does not change the session's status", async ($, on) => 
   expect(reports(mod.posts).at(-1)).toBe('working')
 })
 
+test('an answer that leaves background work running keeps the session working until a turn ends without any', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('classic.Stop', () => ({}) as never)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'build it', turnId: 't' } as never)
+  await $.classic.Stop({ background_tasks: [{ id: 'b1', type: 'shell', description: 'Build' }] } as never)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  expect(reports(mod.posts).at(-1)).toBe('working')
+
+  await $.turn.start({ text: '<task-notification>Build finished</task-notification>', turnId: 't' } as never)
+  await $.classic.Stop({ background_tasks: [] } as never)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  expect(reports(mod.posts).at(-1)).toBe('done')
+
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  await $.classic.Stop({ background_tasks: [{ id: 'b2', type: 'shell', description: 'Watch' }] } as never)
+  await $.turn.complete(complete('error'))
+  await clock.settle()
+  expect(reports(mod.posts).at(-1)).toBe('error')
+})
+
 test('the session beats every 5 seconds', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })
