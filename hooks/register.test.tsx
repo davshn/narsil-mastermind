@@ -938,7 +938,27 @@ test('a turn that ends with background work runs on and earns no XP; stopped is 
   expect(moods(mod.posts)).toEqual(['greeting', 'thinking', 'running', 'thinking', 'idle', 'thinking', 'failed'])
 })
 
-test('a hub new to the session gets its chat rebuilt from the conversation, once; a hub that knew it gets none', async ($, on) => {
+test('a mod that loads where the hub knew the session rebuilds its chat once, and again only for a hub new to it', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('session.messages', () => ({ value: [{ role: 'user', text: 'Hola', toolUses: [] }] }) as never)
+  await start($)
+  await clock.settle()
+  await clock.advance(5000)
+  await clock.settle()
+  const seeds = () => mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat/seed').length
+  expect(seeds()).toBe(1)
+
+  mod.hub.isNew = true
+  await clock.advance(5000)
+  await clock.settle()
+  expect(seeds()).toBe(2)
+  await clock.advance(5000)
+  await clock.settle()
+  expect(seeds()).toBe(2)
+})
+
+test('a hub new to the session gets its chat rebuilt from the conversation, once', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })
   const reads: unknown[] = []

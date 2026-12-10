@@ -166,15 +166,20 @@ async function report($: EngineInterface): Promise<void> {
   let sent = await hubFetch($, '/sessions', { method: 'POST', body })
   // The hub went away (idle, closed, a restart): start it and say it again.
   if (!sent.ok && (await ensureHub($))) sent = await hubFetch($, '/sessions', { method: 'POST', body })
-  // A hub that did not know the session holds no chat for it: it is rebuilt from the conversation.
-  if (sent.status === HUB_NEW_SESSION) void seedChat($).catch(() => undefined)
+  // The chat is rebuilt from the conversation once the mod loads (a start, a resume, a reload) and whenever a hub
+  // that did not know the session holds none for it.
+  if (sent.ok && (!hasSeeded || sent.status === HUB_NEW_SESSION)) {
+    hasSeeded = true
+    void seedChat($).catch(() => undefined)
+  }
 }
 
 // The status the hub answers a report with when the session is new to it.
 const HUB_NEW_SESSION = 201
+let hasSeeded = false
 let isSeeding = false
 
-// The window's chat from the conversation itself, sent once to a hub that holds none for the session.
+// The window's chat from the conversation itself, which replaces what the hub held for the session.
 async function seedChat($: EngineInterface): Promise<void> {
   if (!sessionId || isSeeding) return
   isSeeding = true
@@ -336,6 +341,7 @@ export const register: Register = on => {
     openAsks = 0
     isSubmitting = false
     lastReport = ci = branch = approval = cache = requestAt = undefined
+    hasSeeded = false
     clearNext()
     repoReadAt = -Infinity
     isReadingRepo = false
