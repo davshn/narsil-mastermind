@@ -2,12 +2,22 @@
 // mod reports to and the window reads from. It keeps the sessions, the events
 // of the work map, and the asks (permissions and questions) waiting for your
 // reply. It quits when nobody talks to it for its idle time.
-import { timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Refusal, SESSION_ID, createRegistry } from './registry.mjs'
+
+// The code this hub runs, for /health: the plugin folder it runs from, and a hash of its files as they read with LF
+// ends. A session whose plugin is that folder restarts the hub once the files there differ (hooks/hub.ts).
+const HUB_DIR = dirname(fileURLToPath(import.meta.url))
+const hubText = name => readFileSync(join(HUB_DIR, name), 'utf8').replace(/\r\n/g, '\n')
+const CODE = {
+  version: createHash('sha256').update(`${hubText('server.mjs')}\n\0\n${hubText('registry.mjs')}`).digest('hex').slice(0, 16),
+  root: dirname(HUB_DIR),
+}
 
 const requestedPort = Number(process.env.MASTERMIND_PORT ?? 47290)
 // Whoever starts the hub picks the token and hands it to the mods and the
@@ -188,7 +198,7 @@ const server = createServer(async (req, res) => {
   } catch {
     return send(400, { error: 'bad request' })
   }
-  if (req.method === 'GET' && url.pathname === '/health') return send(200, { name: 'narsil-mastermind-hub', ok: true })
+  if (req.method === 'GET' && url.pathname === '/health') return send(200, { name: 'narsil-mastermind-hub', ok: true, ...CODE })
   if (!hasToken(req)) return send(403, { error: 'forbidden' })
   lastContact = Date.now()
   try {

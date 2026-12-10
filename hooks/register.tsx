@@ -4,7 +4,7 @@ import { chatFromMessages, fitting } from './chat'
 import { bossSections, isOrchestrator, noteBrief, planLimits, registerBoss, reportStatus, startBoss } from './boss/register'
 import { readBranch, readCi } from './boss/repo'
 import type { Branch, Ci } from './boss/repo'
-import { HUB_PORT, ensureHub, hubFetch, isHubUp } from './hub'
+import { CODE_CHECK_MS, HUB_PORT, ensureHub, hubFetch, isHubUp, restartStaleHub } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import { cacheField, cacheMinutesFor, contextField } from './usage'
@@ -78,6 +78,8 @@ let approval: string | undefined
 let ci: Ci | undefined
 let branch: Branch | undefined
 let repoReadAt = -Infinity
+// When this session last compared the hub's code with the files on disk.
+let codeCheckedAt = -Infinity
 let isReadingRepo = false
 // The model and effort chosen for this session in the window, read from the hub at every beat and turn: they go
 // with each step of the main conversation (a subagent keeps its own). The app's own model setting is not changed.
@@ -168,6 +170,12 @@ async function report($: EngineInterface): Promise<void> {
   if (!sent.ok && (await ensureHub($))) sent = await hubFetch($, '/sessions', { method: 'POST', body })
   // The chat is rebuilt from the conversation once the mod loads (a start, a resume, a reload) and whenever a hub
   // that did not know the session holds none for it.
+  // A hub left running across a merge keeps its old code: it is looked at once a minute.
+  const now = await $.clock.now()
+  if (sent.ok && now - codeCheckedAt >= CODE_CHECK_MS) {
+    codeCheckedAt = now
+    await restartStaleHub($).catch(() => false)
+  }
   if (sent.ok && (!hasSeeded || sent.status === HUB_NEW_SESSION)) {
     hasSeeded = true
     void seedChat($).catch(() => undefined)
@@ -343,7 +351,7 @@ export const register: Register = on => {
     lastReport = ci = branch = approval = cache = requestAt = undefined
     hasSeeded = false
     clearNext()
-    repoReadAt = -Infinity
+    repoReadAt = codeCheckedAt = -Infinity
     isReadingRepo = false
     choice = {}
     ranModel = ranEffort = undefined
