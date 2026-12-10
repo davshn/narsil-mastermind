@@ -933,7 +933,11 @@ function sendsDraft(event) {
 
 /** «Narsil, confirmo» dictated while a draft waits; true when it sent it instead of going to the conversation. */
 function sendsDraftDictated(text) {
-  return sendsDraftFrom(text) && sendDraft()
+  if (!sendsDraftFrom(text) || !draft || Date.now() > draft.until) return false
+  if (!knownSessions.some(session => session.approval)) return sendDraft()
+  tell('Esa aprobación es de la app de Claude: apruébala con un clic en Claude.')
+  void api.showClaude?.()
+  return true
 }
 
 /** Sends the draft just opened, if one still waits; true when it does. */
@@ -1070,9 +1074,13 @@ if (api.voice) {
     }
     // You speak: the window stops reading.
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
-    if (event.type === 'confirm' && !approver.confirm(event) && !sendsDraft(event) && event.isolated === true && knownSessions.some(session => session.approval)) {
-      tell('Esa aprobación es de la app de Claude: apruébala con un clic en Claude.')
-      return void api.showClaude?.()
+    // While a session waits on an approval of the Claude app, «Confirmo» never presses a key there: the card wants a click.
+    if (event.type === 'confirm' && !approver.confirm(event)) {
+      if (event.isolated === true && knownSessions.some(session => session.approval)) {
+        tell('Esa aprobación es de la app de Claude: apruébala con un clic en Claude.')
+        return void api.showClaude?.()
+      }
+      sendsDraft(event)
     }
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
