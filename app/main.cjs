@@ -16,7 +16,7 @@ const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachmen
 const { createCapture } = require('./capture.cjs')
 const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
-const { openInClaude } = require('./claude-link.cjs')
+const { openInClaude, openNewConversation } = require('./claude-link.cjs')
 const { followDaylight } = require('./daylight.cjs')
 const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
@@ -135,6 +135,10 @@ ipcMain.handle('attach:found', (event, id) => (isPage(event) ? finderOf().found(
 // The repositories a conversation can be opened in by voice («abre una conversación en anduril»).
 const PROJECTS_DIR = projectsDir()
 ipcMain.handle('repos:list', event => (isPage(event) ? listRepos(PROJECTS_DIR) : null))
+// A new conversation in one of those repositories, opened as the Claude app's own draft (claude-link.cjs).
+ipcMain.handle('claude:new', (event, folder, prompt) =>
+  isPage(event) ? openNewConversation({ folder, prompt }, { repos: listRepos(PROJECTS_DIR), openExternal: url => shell.openExternal(url) }) : false,
+)
 
 // The open sessions' projects and the repositories, for the words a dictation expects (voice/vocabulary.cjs).
 let projects = []
