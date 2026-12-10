@@ -8,8 +8,8 @@ import { placeOf, sessionDoing, sessionName } from './view.js'
 
 // How long a numbered choice waits for its number.
 const CHOICE_MS = 30_000
-// The most sessions read as numbered: «la seis» is the last number an answer takes.
-const CHOICES_MAX = NUMBERS.length
+// The most sessions read as numbered: more is too long to hear.
+const CHOICES_MAX = 6
 // The shortest part of a name that picks a session.
 const NAME_MIN = 3
 const COUNTS = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis']

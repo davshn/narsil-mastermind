@@ -22,7 +22,7 @@ export const QUESTION_MIN_MS = 15_000
 /** How sure the recognizer must be of «Confirmo». */
 const SURE = new Set(['High', 'Medium'])
 
-export const NUMBERS = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis']
+export const NUMBERS = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho', 'Nueve', 'Diez']
 const NUMBER_WORDS = new Map(
   [
     ['uno', 'una', 'primero', 'primera', 'primer', '1'],
@@ -31,6 +31,10 @@ const NUMBER_WORDS = new Map(
     ['cuatro', 'cuarto', 'cuarta', '4'],
     ['cinco', 'quinto', 'quinta', '5'],
     ['seis', 'sexto', 'sexta', '6'],
+    ['siete', 'septimo', 'septima', 'setimo', 'setima', '7'],
+    ['ocho', 'octavo', 'octava', '8'],
+    ['nueve', 'noveno', 'novena', '9'],
+    ['diez', 'decimo', 'decima', '10'],
   ].flatMap((words, index) => words.map(word => [word, index])),
 )
 // Words around a number that do not change which option it names.
@@ -61,6 +65,7 @@ const msLeft = (ask, now) => (ask.openEnded === true ? Infinity : typeof ask.ope
 /** For this long after a question closed while it waited for its answer, a dictation is taken as that late answer. */
 export const LATE_MS = 20_000
 export const LATE = 'Esa pregunta ya se cerró: no envié tu respuesta.'
+const DEAF = 'El micrófono está silenciado:'
 
 /**
  * What is read for a permission, whether it holds the whole of what is approved, and if not why: 'long', or
@@ -114,6 +119,7 @@ export function answerFrom(question, text) {
 
 const CARD_NOTES = {
   muted: 'La voz está silenciada: respóndelo aquí.',
+  deaf: 'El micrófono está silenciado: respóndelo aquí.',
   long: 'Es largo para leerlo: respóndelo aquí.',
   time: 'Sin tiempo para leerlo: respóndelo aquí.',
   several: 'Por voz va una pregunta a la vez: respóndelas aquí.',
@@ -146,12 +152,13 @@ export function approvalNote(step, detail) {
  * - speak(text) reads ahead of anything else and resolves 'done', 'failed', 'stopped' or 'muted';
  * - reply(askId, answer) resolves whether the hub took it;
  * - hold(isHeld) holds the rest of the reading while an ask waits for «Confirmo» or for its answer;
+ * - canHear() says whether the microphone can hear an answer: muted, an ask is read with where to answer it;
  * - onStep(askId, step, detail) follows the ask the voice is on: 'reading', 'confirm' (detail: the answer
  *   read back), 'answer', 'sending', 'sent', 'card' (detail: why), or undefined when it left.
  * Feed it the pending asks (asks), each «Confirmo» heard (confirm) and each dictation (dictation, which says
  * whether it answered a question).
  */
-export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = () => {}, hold = () => {}, listen = () => {} }) {
+export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = () => {}, hold = () => {}, listen = () => {}, canHear = () => true }) {
   const seen = new Set()
   // When a question that waited for its spoken answer closed without it (out of time, or gone from the hub).
   let closedAt
@@ -205,6 +212,7 @@ export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = 
     const on = { ask, content: contentOf(ask), answer: ALLOW }
     current = on
     const { text, isWhole, reason } = permissionSpeech(nameOf(ask.sessionId), ask)
+    if (isWhole && !canHear()) return read(on, `${text.replace(/ ¿Lo apruebas\?$/, '')} ${DEAF} apruébalo en su tarjeta.`, () => leave(on, 'card', 'deaf'))
     read(on, text, result => (result === 'done' && isWhole ? arm(on) : leave(on, 'card', isWhole ? result : reason)))
   }
 
@@ -220,6 +228,7 @@ export function createApprover({ speak, reply, nameOf, now = Date.now, onStep = 
     }
     const text = questionSpeech(name, on.question)
     if (text === undefined) return read(on, `${name} pregunta algo con una palabra de voz: respóndelo en su tarjeta.`, () => leave(on, 'card', 'words'))
+    if (!canHear()) return read(on, `${name} pregunta: ${sentence(oneLine(on.question.question))} ${DEAF} respóndelo en su tarjeta.`, () => leave(on, 'card', 'deaf'))
     // Read whole, the microphone opens for the answer; a dictation started while it read (and cut it short) answers it too.
     read(on, text, result => {
       if (result !== 'done' && result !== 'stopped') return leave(on, 'card', result)
