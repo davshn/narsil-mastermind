@@ -17,6 +17,7 @@ const { createCapture } = require('./capture.cjs')
 const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
 const { openInClaude, openNewConversation } = require('./claude-link.cjs')
+const { webAddress } = require('./links.cjs')
 const { followDaylight } = require('./daylight.cjs')
 const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
@@ -86,6 +87,13 @@ ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
 // A conversation of Conversaciones opened in the Claude app, by its session id only.
 ipcMain.handle('claude:open', (event, sessionId) => (isPage(event) ? openInClaude(sessionId, { openExternal: url => shell.openExternal(url) }) : null))
+// A link of the chat opened in the default browser: only a web address (links.cjs); true when it was opened.
+ipcMain.handle('link:open', (event, text) => {
+  const address = isPage(event) ? webAddress(text) : undefined
+  if (address === undefined) return false
+  void shell.openExternal(address).catch(() => {})
+  return true
+})
 
 // Files attached to the next message: picked with the clip, dropped on the chat or pasted. Each is copied into
 // the attachments folder, the only one the mod lets Claude read without asking; the page gets { path, name, size }

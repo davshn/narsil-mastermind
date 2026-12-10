@@ -273,6 +273,7 @@ body {
 .chat-log li.claude blockquote { padding-left: 10px; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--muted); }
 .chat-log li.claude hr { border: 0; border-top: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); margin: 10px 0; }
 .chat-log li.claude a { color: var(--accent); text-decoration: underline dotted; cursor: help; }
+.chat-log li.claude a[title^="http://"], .chat-log li.claude a[title^="https://"] { text-decoration: underline; cursor: pointer; }
 .chat-log li.claude table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
 .chat-log li.claude :is(th, td) { padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); text-align: left; vertical-align: top; }
 .chat-log li.claude th { background: color-mix(in srgb, var(--accent) 12%, transparent); }
