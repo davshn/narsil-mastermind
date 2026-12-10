@@ -14,7 +14,8 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
   // prompts: the session's dictated prompts queued in the hub.
   // choice: the model and effort chosen for the session in the window. isNew: the next report is the hub's first.
-  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], choice: {} as unknown, isNew: false }
+  // health: what GET /health answers past its name; a hub of another plugin folder unless a test says otherwise.
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], choice: {} as unknown, isNew: false, health: { version: 'v', root: 'C:/elsewhere' } as Record<string, unknown>, pending: [] as unknown[] }
   const posts: Post[] = []
   const calls: string[] = []
   const runs: { argv: readonly string[]; env: Record<string, string> }[] = []
@@ -45,7 +46,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   on('http.fetch', (_, e) => {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     if (!hub.isUp) return { value: { status: 503, ok: false, headers: {}, text: '' } }
-    if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
+    if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ name: 'narsil-mastermind-hub', ok: true, ...hub.health }) } }
     const token = e.init?.headers?.['x-mastermind-token']
     const method = e.init?.method ?? 'GET'
     calls.push(`${method} ${path}`)
@@ -57,6 +58,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
     }
     if (method === 'GET' && path === '/window') return json(200, { open: hub.isWindowOpen })
     if (method === 'POST' && path === '/asks') return json(201, { id: 'ask-1' })
+    if (method === 'GET' && path === '/asks') return json(200, hub.pending)
     if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
     if (method === 'GET' && path === '/sessions/local_abc-123/prompts') return json(200, hub.prompts.splice(0))
     if (method === 'GET' && path === '/sessions/local_abc-123/choice') return json(200, hub.choice)
@@ -188,6 +190,85 @@ test('a hub that went away is started again at the next beat', async ($, on) => 
 
   expect(mod.runs.length).toBe(1)
   expect(reports(mod.posts).length).toBe(2)
+})
+
+// The hub files of this plugin folder, as the session reads them; their hash is what a hub running them gives.
+const HUB_FILES: Record<string, string> = { 'server.mjs': 'server v2\r\n', 'registry.mjs': 'registry v2\n' }
+const HUB_V2 = '936a1466c90434f0'
+
+async function hubOf($: Parameters<TestBody>[0], on: On, health: (root: string) => Record<string, unknown>) {
+  const mod = engine(on)
+  // The plugin folder is where the session reads the hub files from.
+  on('fs.read', (_, e) => {
+    const path = e.path.replace(/\\/g, '/')
+    const name = Object.keys(HUB_FILES).find(file => path.endsWith(`/hub/${file}`))
+    if (name) mod.hub.health = health(path.slice(0, -`/hub/${name}`.length))
+    return { value: name ? HUB_FILES[name] : '' }
+  })
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  return { mod, clock }
+}
+const quits = (calls: string[]) => calls.filter(call => call === 'POST /quit').length
+
+test('a hub running older code from this plugin folder is told to quit, and the next beat starts the new one', async ($, on) => {
+  let running = 'old'
+  const { mod, clock } = await hubOf($, on, root => ({ version: running, root: `${root.replace(/\//g, '\\').toUpperCase()}\\` }))
+  expect(quits(mod.calls)).toBe(1)
+  mod.hub.isUp = false
+  await clock.advance(5000)
+  expect(mod.runs.length).toBe(1)
+  running = HUB_V2
+  await clock.advance(55_000)
+  expect(quits(mod.calls)).toBe(1)
+})
+
+test('a hub with older code waits while an ask waits on you, and is told to quit once none is left', async ($, on) => {
+  const mod = engine(on)
+  mod.hub.pending = [{ id: 'ask-9' }]
+  on('fs.read', (_, e) => {
+    const path = e.path.replace(/\\/g, '/')
+    const name = Object.keys(HUB_FILES).find(file => path.endsWith(`/hub/${file}`))
+    if (name) mod.hub.health = { version: 'old', root: path.slice(0, -`/hub/${name}`.length) }
+    return { value: name ? HUB_FILES[name] : '' }
+  })
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  expect(quits(mod.calls)).toBe(0)
+  mod.hub.pending = []
+  await clock.advance(60_000)
+  expect(quits(mod.calls)).toBe(1)
+})
+
+test('a hub from before it said its code is old code: it is told to quit', async ($, on) => {
+  const { mod } = await hubOf($, on, () => ({}))
+  expect(quits(mod.calls)).toBe(1)
+})
+
+test('a hub that runs the code on disk, or another plugin folder, is left alone; the code is looked at again each minute', async ($, on) => {
+  const same = await hubOf($, on, root => ({ version: HUB_V2, root }))
+  expect(quits(same.mod.calls)).toBe(0)
+  HUB_FILES['server.mjs'] = 'server v3\n'
+  await same.clock.advance(30_000)
+  expect(quits(same.mod.calls)).toBe(0)
+  await same.clock.advance(30_000)
+  expect(quits(same.mod.calls)).toBe(1)
+  HUB_FILES['server.mjs'] = 'server v2\r\n'
+})
+
+test('a hub that still differs after its restart is not restarted again for the same code', async ($, on) => {
+  const { mod, clock } = await hubOf($, on, root => ({ version: 'never-matches', root }))
+  expect(quits(mod.calls)).toBe(1)
+  await clock.advance(180_000)
+  expect(quits(mod.calls)).toBe(1)
+})
+
+test('a hub of another plugin folder, such as a worktree tried with --plugin-dir, is never told to quit', async ($, on) => {
+  const { mod, clock } = await hubOf($, on, () => ({ version: 'old', root: 'E:/Proyectos/narsil-mastermind-worktrees/try' }))
+  await clock.advance(120_000)
+  expect(quits(mod.calls)).toBe(0)
 })
 
 const events = (posts: Post[]) => posts.filter(p => p.path === '/sessions/local_abc-123/events').map(p => p.body)

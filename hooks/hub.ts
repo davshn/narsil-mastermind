@@ -52,6 +52,56 @@ export async function isHubUp($: EngineInterface): Promise<boolean> {
   }
 }
 
+// How often a session compares the hub's code with the hub files of its own plugin folder.
+export const CODE_CHECK_MS = 60_000
+// The code version this session last told a hub to quit for.
+let quitFor: string | undefined
+const folderKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+
+// The hash a hub running this plugin folder's files gives on /health (hub/server.mjs makes it the same way).
+async function hubCodeVersion($: EngineInterface): Promise<string | undefined> {
+  try {
+    const read = async (name: string) => String(await $.fs.read(`${$.plugin.root}/hub/${name}`)).replace(/\r\n/g, '\n')
+    const text = `${await read('server.mjs')}\n\0\n${await read('registry.mjs')}`
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 16)
+  } catch {
+    return undefined
+  }
+}
+
+// Tells a hub running older code from this plugin folder to quit, so the next report starts the new code; a hub
+// from before /health said its code counts as older. A hub of another folder (a worktree tried with --plugin-dir)
+// is left alone, so two folders never take turns. True when it was told to quit.
+export async function restartStaleHub($: EngineInterface): Promise<boolean> {
+  const version = await hubCodeVersion($)
+  // Once per version: a hub that still differs after its restart is not restarted again by this session.
+  if (version === undefined || version === quitFor) return false
+  let health: { name?: unknown; version?: unknown; root?: unknown }
+  try {
+    const reply = await $.http.fetch(`${HUB}/health`, { timeoutMs: 2000 })
+    if (!reply.ok) return false
+    health = JSON.parse(reply.text)
+  } catch {
+    return false
+  }
+  if (health?.name !== 'narsil-mastermind-hub') return false
+  if (typeof health.root === 'string' && folderKey(health.root) !== folderKey($.plugin.root)) return false
+  if (version === health.version) return false
+  // Not while a permission or a question waits on you: the hub keeps them, and they would go to the usual prompt.
+  const asks = await hubFetch($, '/asks', { timeoutMs: 2000 })
+  let pending: unknown
+  try {
+    pending = JSON.parse(asks.text)
+  } catch {
+    return false
+  }
+  if (!asks.ok || !Array.isArray(pending) || pending.length > 0) return false
+  const isTold = (await hubFetch($, '/quit', { method: 'POST', timeoutMs: 2000 })).ok
+  if (isTold) quitFor = version
+  return isTold
+}
+
 // Starts the hub behind PowerShell's Start-Process, so it outlives this session
 // (a child of $.process.spawn dies with the mod). Windows only.
 async function startHub($: EngineInterface): Promise<void> {
