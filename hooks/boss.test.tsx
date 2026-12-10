@@ -357,7 +357,7 @@ test('the orchestrator says so, and every session reports the plan limits', asyn
   expect(mod.last().role).toBe('orchestrator')
 })
 
-test("a repository's pull request checks and branch behind reach the hub, read at most every two minutes", async ($, on) => {
+test("a repository's pull request checks, open pull requests and branch behind reach the hub, read at most every two minutes", async ($, on) => {
   const SHA = 'b'.repeat(40)
   const mod = engine(on, {
     repo: true,
@@ -365,6 +365,10 @@ test("a repository's pull request checks and branch behind reach the hub, read a
       'gh pr view --json number,state,statusCheckRollup': {
         exitCode: 0,
         stdout: JSON.stringify({ number: 9, state: 'OPEN', statusCheckRollup: [{ name: 'test', status: 'COMPLETED', conclusion: 'FAILURE' }] }),
+      },
+      'gh pr list --state open --json number,title,url,isDraft --limit 10': {
+        exitCode: 0,
+        stdout: JSON.stringify([{ number: 9, title: 'feat: y', url: 'https://github.com/o/r/pull/9', isDraft: false }]),
       },
       'git rev-parse --abbrev-ref HEAD': { exitCode: 0, stdout: 'feat/y' },
       'git ls-remote --symref origin HEAD': { exitCode: 0, stdout: `ref: refs/heads/main\tHEAD\n${SHA}\tHEAD` },
@@ -377,7 +381,8 @@ test("a repository's pull request checks and branch behind reach the hub, read a
 
   expect(mod.last().ci).toEqual({ pr: 9, failing: ['test'], pending: 0 })
   expect(mod.last().branch).toEqual({ name: 'feat/y', base: 'main', behind: 2 })
-  const reads = () => mod.commands.filter(line => line.startsWith('gh ')).length
+  expect(mod.last().prs).toEqual([{ number: 9, title: 'feat: y', url: 'https://github.com/o/r/pull/9', isDraft: false }])
+  const reads = () => mod.commands.filter(line => line.startsWith('gh pr view')).length
   expect(reads()).toBe(1)
 
   await clock.advance(60_000)

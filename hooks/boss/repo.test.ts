@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { parseCi, parseRemoteHead, readBranch, readCi } from './repo'
+import { parseCi, parsePrs, parseRemoteHead, readBranch, readCi, readPrs } from './repo'
 
 // What Warnings reads of a repository: gh's checks and the branch against the remote's default branch.
 
@@ -67,6 +67,31 @@ test('a default branch commit never fetched here is behind by an unknown count',
     'git ls-remote --symref origin HEAD': { exitCode: 0, stdout: `ref: refs/heads/main\tHEAD\n${SHA}\tHEAD\n` },
   })
   expect(await readBranch(run)).toEqual({ name: 'detached', base: 'main', behind: null })
+})
+
+test('parsePrs keeps the open pull requests with a web address, drafts marked', () => {
+  const list = [
+    { number: 59, title: 'feat: one', url: 'https://github.com/o/r/pull/59', isDraft: false },
+    { number: 60, title: 'wip', url: 'https://github.com/o/r/pull/60', isDraft: true },
+    { number: 61, title: 'no address', url: 'file:///C:/x' },
+    { number: 'x', title: 'bad', url: 'https://github.com/o/r/pull/1' },
+  ]
+  expect(parsePrs(JSON.stringify(list))).toEqual([
+    { number: 59, title: 'feat: one', url: 'https://github.com/o/r/pull/59', isDraft: false },
+    { number: 60, title: 'wip', url: 'https://github.com/o/r/pull/60', isDraft: true },
+  ])
+  expect(parsePrs('[]')).toEqual([])
+  expect(parsePrs('not json')).toBe(undefined)
+  expect(parsePrs('{}')).toBe(undefined)
+})
+
+test('readPrs lists the open pull requests read-only, and nothing when gh fails', async () => {
+  const line = 'gh pr list --state open --json number,title,url,isDraft --limit 10'
+  const pr = { number: 7, title: 'fix', url: 'https://github.com/o/r/pull/7', isDraft: false }
+  const { run, ran } = runner({ [line]: { exitCode: 0, stdout: JSON.stringify([pr]) } })
+  expect(await readPrs(run)).toEqual([pr])
+  expect(ran).toEqual([line])
+  expect(await readPrs(runner({}).run)).toBe(undefined)
 })
 
 test('without a remote, or outside a repository, there is no branch to read', async () => {

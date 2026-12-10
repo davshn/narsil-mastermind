@@ -34,6 +34,15 @@ export function sendsDraftFrom(text) {
   return SENDS_DRAFT.test(plain(String(text ?? '')).replace(/^nar ?[sc]{1,2}i[sl]{0,2} /, ''))
 }
 
+// What opens a pull request of the shown conversation's repository: «abre el PR 59», «ábreme el pull request número 7».
+const OPENS_PR = /^(?:abre|abreme|abrir|muestra|muestrame) (?:el |la )?(?:pr|p r|pe erre|pull request|pul request) (?:numero )?(\d{1,9})$/
+
+/** The number of the pull request a dictation asks to open, or undefined when it asks something else. */
+export function prFrom(text) {
+  const asked = OPENS_PR.exec(plain(String(text ?? '')).replace(/^nar ?[sc]{1,2}i[sl]{0,2} /, ''))
+  return asked ? Number(asked[1]) : undefined
+}
+
 /**
  * What a dictation asks: { repo, task? } to open a conversation in a repository, { unknown } when its name fits none
  * or several, undefined when it is a message.

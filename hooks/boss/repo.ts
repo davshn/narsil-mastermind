@@ -8,6 +8,9 @@ export type Ci = { pr: number; failing: string[]; pending: number }
 /** The session's branch and how many commits of the default branch it lacks; null when it lacks some, how many unknown. */
 export type Branch = { name: string; base: string; behind: number | null }
 
+/** An open pull request of the session's repository, as the window lists it. */
+export type OpenPr = { number: number; title: string; url: string; isDraft: boolean }
+
 export type Run = (argv: readonly string[]) => Promise<{ exitCode: number; stdout: string }>
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
@@ -54,6 +57,32 @@ const ok = async (run: Run, argv: readonly string[]) => {
 export async function readCi(run: Run): Promise<Ci | undefined> {
   const stdout = await ok(run, ['gh', 'pr', 'view', '--json', 'number,state,statusCheckRollup'])
   return stdout === undefined ? undefined : parseCi(stdout)
+}
+
+const PRS_KEPT = 10
+
+/** Reads `gh pr list --json number,title,url,isDraft`: the open pull requests with a web address; undefined when it is no list. */
+export function parsePrs(stdout: string): OpenPr[] | undefined {
+  let list: unknown
+  try {
+    list = JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(list)) return undefined
+  const prs: OpenPr[] = []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const { number, title, url, isDraft } = item as Record<string, unknown>
+    if (!Number.isInteger(number) || typeof url !== 'string' || !/^https:\/\/\S+$/.test(url)) continue
+    prs.push({ number: number as number, title: typeof title === 'string' ? title.slice(0, 200) : '', url: url.slice(0, 500), isDraft: isDraft === true })
+  }
+  return prs.slice(0, PRS_KEPT)
+}
+
+export async function readPrs(run: Run): Promise<OpenPr[] | undefined> {
+  const stdout = await ok(run, ['gh', 'pr', 'list', '--state', 'open', '--json', 'number,title,url,isDraft', '--limit', String(PRS_KEPT)])
+  return stdout === undefined ? undefined : parsePrs(stdout)
 }
 
 export async function readBranch(run: Run): Promise<Branch | undefined> {
