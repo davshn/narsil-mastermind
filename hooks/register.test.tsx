@@ -258,6 +258,13 @@ test('a hub that runs the code on disk, or another plugin folder, is left alone;
   HUB_FILES['server.mjs'] = 'server v2\r\n'
 })
 
+test('a hub that still differs after its restart is not restarted again for the same code', async ($, on) => {
+  const { mod, clock } = await hubOf($, on, root => ({ version: 'never-matches', root }))
+  expect(quits(mod.calls)).toBe(1)
+  await clock.advance(180_000)
+  expect(quits(mod.calls)).toBe(1)
+})
+
 test('a hub of another plugin folder, such as a worktree tried with --plugin-dir, is never told to quit', async ($, on) => {
   const { mod, clock } = await hubOf($, on, () => ({ version: 'old', root: 'E:/Proyectos/narsil-mastermind-worktrees/try' }))
   await clock.advance(120_000)

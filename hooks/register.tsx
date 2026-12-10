@@ -174,7 +174,7 @@ async function report($: EngineInterface): Promise<void> {
   const now = await $.clock.now()
   if (sent.ok && now - codeCheckedAt >= CODE_CHECK_MS) {
     codeCheckedAt = now
-    await restartStaleHub($).catch(() => false)
+    void restartStaleHub($).catch(() => false)
   }
   if (sent.ok && (!hasSeeded || sent.status === HUB_NEW_SESSION)) {
     hasSeeded = true

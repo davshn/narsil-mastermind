@@ -54,6 +54,8 @@ export async function isHubUp($: EngineInterface): Promise<boolean> {
 
 // How often a session compares the hub's code with the hub files of its own plugin folder.
 export const CODE_CHECK_MS = 60_000
+// The code version this session last told a hub to quit for.
+let quitFor: string | undefined
 const folderKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
 
 // The hash a hub running this plugin folder's files gives on /health (hub/server.mjs makes it the same way).
@@ -73,7 +75,8 @@ async function hubCodeVersion($: EngineInterface): Promise<string | undefined> {
 // is left alone, so two folders never take turns. True when it was told to quit.
 export async function restartStaleHub($: EngineInterface): Promise<boolean> {
   const version = await hubCodeVersion($)
-  if (version === undefined) return false
+  // Once per version: a hub that still differs after its restart is not restarted again by this session.
+  if (version === undefined || version === quitFor) return false
   let health: { name?: unknown; version?: unknown; root?: unknown }
   try {
     const reply = await $.http.fetch(`${HUB}/health`, { timeoutMs: 2000 })
@@ -94,7 +97,9 @@ export async function restartStaleHub($: EngineInterface): Promise<boolean> {
     return false
   }
   if (!asks.ok || !Array.isArray(pending) || pending.length > 0) return false
-  return (await hubFetch($, '/quit', { method: 'POST', timeoutMs: 2000 })).ok
+  const isTold = (await hubFetch($, '/quit', { method: 'POST', timeoutMs: 2000 })).ok
+  if (isTold) quitFor = version
+  return isTold
 }
 
 // Starts the hub behind PowerShell's Start-Process, so it outlives this session
