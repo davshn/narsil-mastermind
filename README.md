@@ -1,6 +1,6 @@
 # Narsil Mastermind
 
-A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates sessions across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
+A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates work across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
 It is at its tenth and last step: the hub, the mod, the window, the project facilitator, the orchestrator, the voice input, Gemini's spoken voice and approving by voice work, and it replaces narsil-boss and narsil-idea, whose rules, templates and decisions now live here. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
 
@@ -92,7 +92,7 @@ narsil-idea is retired: uninstall it, or both mods offer `/idea` and `project_mo
 
 ## The orchestrator
 
-The mod carries the orchestrator's rules, which replace narsil-boss: from one conversation you direct work across the repositories in `E:\Proyectos`. That conversation starts project sessions with a brief, reads their reports, relays your decisions, applies the spending brake, pauses and resumes sessions, and sends ideas to Anduril.
+The mod carries the orchestrator's rules, which replace narsil-boss: from one conversation you direct work across the repositories in `E:\Proyectos`. That conversation does the work itself, in the repository each task is about and in its own worktree, and starts subagents only when they are needed: independent pieces of an approved plan that can run at the same time, or reading wide enough to fill the conversation. It never opens another conversation, since you could not follow it by voice and Remote Control stops one in another folder. It follows the working agreement for every task, and every subagent gets it in its brief: the rules are mandatory, never skipped because a task is small. It also applies the spending brake and sends ideas to Anduril.
 
 | Command | What it does |
 | --- | --- |
@@ -103,15 +103,14 @@ The mod carries the orchestrator's rules, which replace narsil-boss: from one co
 
 While the mode is on:
 
-- **The rules.** The system prompt carries the rules word for word, with the brief template and the report format. The rules include the owner's standing decisions:
-  - sessions start without asking;
+- **The rules.** The system prompt carries the rules word for word, with the subagent brief and the report format. The rules include the owner's standing decisions:
+  - the plan of every task is approved in the conversation, and a subagent starts only for an approved plan;
   - the gentle-ai review is always approved;
   - nothing is pushed, opened as a pull request or merged without you.
 - **`plan_usage`.** This tool says how much of each plan limit is used, when it resets, and whether the spending brake applies (any limit at 80 %).
 
 A session whose first prompt is a brief (it starts with `# Brief:`) is a project session. The mod puts the working agreement and the report format in its system prompt, so the rules stay in one place: `hooks/boss/rules.ts`. Every other conversation, one you open yourself, gets the same agreement and report format as a direct session: you approve its plan in the conversation itself, it works in its own worktree only when it has one, and the ideas it notices outside the task also go to Anduril's Pendientes (`save_task`). Only the orchestrator gets its own rules instead. The owner's decisions about how the orchestrator works are in `docs/decisions/`, one file per month, moved from narsil-boss.
 
-The engine has no call to start a session, so the orchestrator starts them with the app's own tools.
 
 ## The hub
 

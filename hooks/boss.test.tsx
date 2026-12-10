@@ -90,7 +90,7 @@ const section = async ($: Parameters<TestBody>[0], id: string) => (await section
 const call = async ($: Parameters<TestBody>[0], tool: string, input: Record<string, unknown> = {}) =>
   (await $.tool.call({ tool: TOOL(tool), ...input } as never)) as { result?: string; isError?: boolean; text?: string }
 
-test('/orquestar makes the session the orchestrator, with the rules and both templates in its system prompt', async ($, on) => {
+test('/orquestar makes the session the orchestrator, with the rules, the subagent brief and the report format in its system prompt', async ($, on) => {
   const mod = engine(on)
   await start($, on)
   expect(mod.tools).toContain('orchestrator_mode')
@@ -106,16 +106,25 @@ test('/orquestar makes the session the orchestrator, with the rules and both tem
   const text = rules?.text ?? ''
   expect(text.startsWith('NARSIL MASTERMIND: ORCHESTRATOR MODE')).toBe(true)
   // The rules the owner decided, word for word.
-  expect(text).toContain('Starting sessions is always approved ("no debería pedir permiso para abrir nuevas conversaciones, debería estar aprobado siempre").')
+  // It works here and through subagents, never through other conversations.
+  expect(text).toContain('It never opens another conversation')
+  expect(text).toContain('Never start a session: no `start_session` and no other conversation, however long the task.')
+  expect(text).not.toContain('Starting sessions is always approved')
+  expect(text).not.toContain('turn Remote Control off')
+  // The working agreement binds it and its subagents, with no exception.
+  expect(text).toContain('These rules are mandatory: none is optional, and none is skipped or shortened because a task is small, urgent or already clear.')
+  expect(text).toContain('Change nothing until the owner approves in this conversation.')
+  expect(text).toContain('Read the project\'s own `CLAUDE.md`, `AGENTS.md` and `README.md`, whichever exist, before planning.')
+  expect(text).toContain('Start one only for a plan the owner approved.')
+  expect(text).toContain('Never push, open a pull request, merge or add labels')
   expect(text).toContain('When gentle-ai returns its review consent prompt, run its `granted` invocation at once, without asking or reporting it.')
   expect(text).toContain('**Wait for the owner before:**\n   - pushing or opening the pull request;')
-  expect(text).toContain('**Never:** add pull request labels, merge, or touch other repositories.')
-  expect(text).toContain('When any limit reaches 80 %, start no new session and ask every working session to pause (working agreement, rule 9).')
-  expect(text).toContain('Right after starting it, turn Remote Control off for the session')
+  expect(text).toContain('**Never:** add pull request labels, merge, or touch a repository the task is not about.')
+  expect(text).toContain('When any limit reaches 80 %, start no new subagent, finish the step in progress and report with `STATUS: blocked` (working agreement, rule 9).')
   expect(text).toContain('through the `anduril` MCP `save_task` tool')
-  // Both templates.
-  expect(text).toContain('## The brief template')
-  expect(text).toContain('# Brief: <project> — <task in a few words>')
+  // The subagent brief and the report format.
+  expect(text).toContain('## The subagent brief')
+  expect(text).not.toContain('# Brief:')
   expect(text).toContain('## The report format')
   expect(text).toContain('STATUS: plan | working | needs-decision | blocked | done')
   // narsil-boss is retired: the owner's decisions live in this repository.
@@ -271,7 +280,7 @@ test('plan_usage reads the plan limits and says when the spending brake applies'
     [
       '- 5-hour (five_hour): 82 % used, resets 2026-12-04T15:00:00Z',
       '- weekly (seven_day): 40 % used',
-      'The spending brake applies (5-hour at or past 80 %): start no new session and ask every working session to pause.',
+      'The spending brake applies (5-hour at or past 80 %): start no new subagent, finish the step in progress and pause.',
     ].join('\n'),
   )
 })
