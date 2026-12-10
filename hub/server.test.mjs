@@ -252,6 +252,24 @@ test("a malformed Warnings field is dropped and the session kept", async t => {
   assert.deepEqual(session.limits, [{ kind: 'seven_day', percentUsed: 12 }])
 })
 
+test("a session's open pull requests keep a web address each, and an empty list says none is open", async t => {
+  const { port } = await startHub(t)
+  const prs = [
+    { number: 59, title: 'feat: one', url: 'https://github.com/o/r/pull/59', isDraft: false },
+    { number: 60, title: 'x'.repeat(300), url: 'https://github.com/o/r/pull/60', isDraft: true },
+    { number: 61, title: 'script', url: 'javascript:alert(1)', isDraft: false },
+    { number: 0, title: 'zero', url: 'https://github.com/o/r/pull/0', isDraft: false },
+  ]
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', prs } })
+  assert.deepEqual((await call(port, 'GET', '/sessions')).json[0].prs, [prs[0], { ...prs[1], title: 'x'.repeat(200) }])
+
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', prs: [] } })
+  assert.deepEqual((await call(port, 'GET', '/sessions')).json[0].prs, [])
+
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', prs: 'many' } })
+  assert.equal((await call(port, 'GET', '/sessions')).json[0].prs, undefined)
+})
+
 test("a session report keeps Narsil's mood; one she does not have is dropped", async t => {
   const { port } = await startHub(t)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', mood: 'searching' } })

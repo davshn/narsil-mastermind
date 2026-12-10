@@ -1,6 +1,6 @@
 // The panels around the map: Ideas and Brief, from the record of the shown session's folder (ported from
 // narsil-idea's browser dashboard); Plan, the shown conversation's task list as it keeps it, with who runs each
-// step; and Warnings, what needs you across sessions, what Claude flagged in its task and the repository's known
+// step, or with no steps the repository's open pull requests, each opened in the browser by a click; and Warnings, what needs you across sessions, what Claude flagged in its task and the repository's known
 // vulnerabilities. Every text goes in as text. A panel is redrawn only when what it shows changed, and then glows
 // for a moment, so a change is easy to spot and a scroll is not lost.
 
@@ -12,6 +12,7 @@ const EMPTY = {
   plan: 'Sin tareas en esta conversación todavía.',
   warnings: 'Sin avisos.',
 }
+const NO_PRS = 'Sin PRs abiertos en este repositorio.'
 const NO_PROJECT = 'Sin proyecto en esta carpeta: /idea <nombre> empieza uno.'
 const ORDER = { chosen: 0, open: 1, discarded: 2 }
 const MARK = { chosen: '✓', open: '○', discarded: '✗' }
@@ -67,6 +68,25 @@ function list(tag, className, items) {
   return node
 }
 
+// The open pull requests, each a button whose title is its address: unknown draws nothing, none says so.
+function pullRequests(prs, branchPr) {
+  if (!Array.isArray(prs)) return []
+  if (prs.length === 0) return [empty(NO_PRS)]
+  const node = el('ul', 'prs')
+  for (const pr of prs) {
+    const button = el('button', 'pr')
+    button.setAttribute('type', 'button')
+    button.setAttribute('title', pr.url)
+    button.append(el('span', 'number', `#${pr.number}`), el('span', 'text', pr.title))
+    if (pr.number === branchPr) button.append(el('span', 'badge', 'esta rama'))
+    if (pr.isDraft) button.append(el('span', 'badge draft', 'borrador'))
+    const item = el('li')
+    item.append(button)
+    node.append(item)
+  }
+  return [el('h3', '', `PRs abiertos · ${prs.length}`), node]
+}
+
 // One drawing per panel, from what show() was given.
 const DRAW = {
   ideas({ project }) {
@@ -96,8 +116,8 @@ const DRAW = {
     }
     return [head, terms]
   },
-  plan({ steps }) {
-    if (steps.length === 0) return [empty(EMPTY.plan)]
+  plan({ steps, prs, branchPr }) {
+    if (steps.length === 0) return [empty(EMPTY.plan), ...pullRequests(prs, branchPr)]
     const node = el('ol', 'steps')
     for (const step of steps) {
       const item = el('li', `step ${step.status}`)
@@ -124,24 +144,24 @@ const DRAW = {
 const PART = {
   ideas: ({ project }) => project?.ideas,
   brief: ({ project }) => project && [project.name, project.brief],
-  plan: ({ steps }) => steps,
+  plan: ({ steps, prs, branchPr }) => (steps.length > 0 ? steps : [prs ?? null, branchPr ?? null]),
   warnings: ({ alerts, notes, audit }) => [alerts, notes, audit?.state === 'done' ? audit.findings : audit?.state === 'error' ? audit.message : null],
 }
 
 /**
  * The panels, each `slots[name] = { content, panel }`: the element whose children it replaces and the panel that
- * glows. `show(project, { isNewSession, alerts, steps, notes, audit })` draws a record (null: the folder has none),
- * the shown conversation's steps and Claude's warnings, the orchestration's warnings, and the repository's audit
+ * glows. `show(project, { isNewSession, alerts, steps, prs, branchPr, notes, audit })` draws a record (null: the folder
+ * has none), the shown conversation's steps (or its repository's open pull requests, the branch's own marked) and Claude's warnings, the orchestration's warnings, and the repository's audit
  * (`{ state: 'done', findings }`, `{ state: 'error', message }`, or anything else to keep the last one drawn).
  */
 export function createPanels(slots, { setTimer = setTimeout } = {}) {
   const drawn = new Map()
   let audit
 
-  function show(project, { isNewSession = false, alerts = [], steps = [], notes = [], audit: next } = {}) {
+  function show(project, { isNewSession = false, alerts = [], steps = [], prs, branchPr, notes = [], audit: next } = {}) {
     if (isNewSession) audit = undefined
     if (next?.state === 'done' || next?.state === 'error') audit = next
-    const view = { project, alerts, steps, notes, audit }
+    const view = { project, alerts, steps, prs, branchPr, notes, audit }
     for (const name of PANELS) {
       const slot = slots[name]
       if (!slot) continue

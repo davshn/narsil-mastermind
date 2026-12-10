@@ -102,6 +102,42 @@ test("Plan shows the conversation's steps, their status and who runs each, with 
   assert.equal(running.className, 'step in_progress')
 })
 
+const PRS = [
+  { number: 59, title: 'feat: orchestrator', url: 'https://github.com/o/r/pull/59', isDraft: false },
+  { number: 60, title: 'wip: map', url: 'https://github.com/o/r/pull/60', isDraft: true },
+]
+
+test("Plan with no steps lists the repository's open pull requests, each to open by its address", () => {
+  const { panels, text, slots, timers } = page()
+  panels.show(null, { prs: PRS, branchPr: 59 })
+  assert.equal(
+    text('plan'),
+    'Sin tareas en esta conversación todavía.|PRs abiertos · 2|#59|feat: orchestrator|esta rama|#60|wip: map|borrador',
+  )
+  const first = find(slots.plan.content, 'button')
+  assert.equal(first.className, 'pr')
+  assert.equal(first.attributes.title, 'https://github.com/o/r/pull/59')
+
+  // A new pull request redraws the panel and makes it glow; the same list again does not.
+  panels.show(null, { prs: [...PRS, { number: 61, title: 'fix', url: 'https://github.com/o/r/pull/61', isDraft: false }] })
+  assert.equal(timers.length, 1)
+  const draws = slots.plan.content.draws
+  panels.show(null, { prs: [...PRS, { number: 61, title: 'fix', url: 'https://github.com/o/r/pull/61', isDraft: false }] })
+  assert.equal(slots.plan.content.draws, draws)
+})
+
+test('Plan says when no pull request is open, and steps win over pull requests', () => {
+  const { panels, text } = page()
+  panels.show(null, { prs: [] })
+  assert.equal(text('plan'), 'Sin tareas en esta conversación todavía.|Sin PRs abiertos en este repositorio.')
+  panels.show(null, { steps: STEPS, prs: PRS })
+  assert.equal(text('plan').startsWith('1 de 3 hechas|'), true)
+  assert.equal(text('plan').includes('#59'), false)
+  // Unknown (no repository, gh missing): only the empty line, as before.
+  panels.show(null, {})
+  assert.equal(text('plan'), 'Sin tareas en esta conversación todavía.')
+})
+
 test('who runs a step reads as the window says it', () => {
   assert.equal(runnerName({ runner: 'main' }), 'Principal')
   assert.equal(runnerName({ runner: 'session' }), 'Sesión aparte')

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { archiveOrder, newSessionIn, openFrom, sendsDraftFrom } from '../renderer/open.js'
+import { archiveOrder, newSessionIn, openFrom, prFrom, sendsDraftFrom } from '../renderer/open.js'
 
 const repo = name => ({ name, path: `E:\\Proyectos\\${name}` })
 const REPOS = [repo('anduril'), repo('narsil-pet'), repo('narsil-check'), repo('narsil-mastermind'), repo('portfolio-v3')]
@@ -51,4 +51,16 @@ test('the session followed is a new one in that folder, or a worktree of it', ()
 test('«confirmo» or «envíala» dictated, alone or after Narsil, sends the draft; anything longer is a message', () => {
   for (const text of ['Confirmo.', 'Narsil, confirmo', 'Narcil confirmo', 'Envíala', 'sí, envíala', 'Mándala.']) assert.equal(sendsDraftFrom(text), true, text)
   for (const text of ['confirmo que funciona', 'envía el archivo', 'abre una conversación en anduril', '', undefined]) assert.equal(sendsDraftFrom(text), false, String(text))
+})
+
+test('prFrom reads the number of the pull request a dictation asks to open', () => {
+  const asks = {
+    'Abre el PR 59.': 59,
+    'Narsil, abre el PR #59': 59,
+    'ábreme el pull request número 7': 7,
+    'Muestra el pe erre 120': 120,
+    'Abre la PR 3': 3,
+  }
+  for (const [text, number] of Object.entries(asks)) assert.equal(prFrom(text), number, text)
+  for (const text of ['abre el PR', 'abre el archivo 59', 'el PR 59 tiene un error', 'abre una conversación en anduril', '', undefined]) assert.equal(prFrom(text), undefined, String(text))
 })

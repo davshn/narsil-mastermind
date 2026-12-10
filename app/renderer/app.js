@@ -9,7 +9,7 @@ import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { archiveOrder, newSessionIn, openFrom, sendsDraftFrom } from './open.js'
+import { archiveOrder, newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -490,6 +490,8 @@ async function tick() {
   // Plan: the conversation's own task list; Warnings: what Claude flagged and the repository's vulnerabilities.
   const work = {
     steps: current?.steps ?? [],
+    prs: current?.prs,
+    branchPr: current?.ci?.pr,
     notes: current?.notes ?? [],
     audit: current === undefined ? null : await api.audit(current.sessionId),
   }
@@ -742,6 +744,13 @@ log.addEventListener('click', async event => {
   if (!(await api.openLink(link.title))) note.textContent = 'Ese enlace no es una dirección web: no lo abrí.'
 })
 
+// A pull request listed in Plan opens in the default browser.
+$('plan').addEventListener('click', async event => {
+  const button = event.target.closest?.('button.pr[title]')
+  if (!button) return
+  if (!(await api.openLink(button.title))) note.textContent = 'Ese PR no tiene una dirección web: no lo abrí.'
+})
+
 form.addEventListener('submit', async event => {
   event.preventDefault()
   const text = input.value.trim()
@@ -894,6 +903,20 @@ const SURE_WORD = new Set(['High', 'Medium'])
 function sayOpen(text) {
   note.textContent = text
   void speaker.first(text)
+}
+
+/** Whether the dictation asked to open one of the shown repository's open pull requests; then it is done here. */
+function opensPr(text) {
+  const number = prFrom(text)
+  if (number === undefined) return false
+  const name = current ? sessionName(current, knownSessions) : 'esta conversación'
+  const pr = current?.prs?.find(open => open.number === number)
+  if (!pr) {
+    sayOpen(`No veo el PR ${number} abierto en ${name}.`)
+    return true
+  }
+  void api.openLink(pr.url).then(isOpen => sayOpen(isOpen ? `Abrí el PR ${number} en el navegador.` : `No pude abrir el PR ${number}.`))
+  return true
 }
 
 /** Whether the dictation asked to open a conversation; then it is done here. */
@@ -1085,7 +1108,7 @@ if (api.voice) {
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opensPr(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text

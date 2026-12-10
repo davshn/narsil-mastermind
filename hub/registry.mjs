@@ -74,6 +74,15 @@ const stepOf = value => {
   const by = text(value.by, 100)
   return { text: stepText, status, runner, ...(by ? { by } : {}) }
 }
+// The repository's open pull requests, each with a web address the window opens in the browser; [] when none is open.
+const PRS_MAX = 10
+const prOf = value => {
+  if (!value || typeof value !== 'object') return undefined
+  const number = Number.isInteger(value.number) ? between(1, 1e9)(value.number) : undefined
+  const url = typeof value.url === 'string' && value.url.length <= 500 && /^https:\/\/\S+$/.test(value.url) ? value.url : undefined
+  if (number === undefined || url === undefined) return undefined
+  return { number, title: typeof value.title === 'string' ? value.title.slice(0, 200) : '', url, isDraft: value.isDraft === true }
+}
 const SESSION_FIELDS = {
   role: oneOf(['orchestrator']),
   model: matching(MODEL_NAME),
@@ -97,6 +106,7 @@ const SESSION_FIELDS = {
     const behind = value.behind === null ? null : count(1_000_000)(value.behind)
     return name && base && behind !== undefined ? { name, base, behind } : undefined
   },
+  prs: value => (Array.isArray(value) ? value.slice(0, PRS_MAX).map(prOf).filter(Boolean) : undefined),
   steps: value => {
     const kept = Array.isArray(value) ? value.map(stepOf).filter(Boolean).slice(0, STEPS_MAX) : []
     return kept.length > 0 ? kept : undefined

@@ -2,8 +2,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import { attachmentsDir, isAttachment } from './attachments'
 import { chatFromMessages, fitting } from './chat'
 import { bossSections, isOrchestrator, noteBrief, planLimits, registerBoss, reportStatus, startBoss } from './boss/register'
-import { readBranch, readCi } from './boss/repo'
-import type { Branch, Ci } from './boss/repo'
+import { readBranch, readCi, readPrs } from './boss/repo'
+import type { Branch, Ci, OpenPr } from './boss/repo'
 import { CODE_CHECK_MS, HUB_PORT, ensureHub, hubFetch, isHubUp, restartStaleHub } from './hub'
 import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
@@ -77,6 +77,7 @@ const APP_APPROVALS: Record<string, (e: Record<string, unknown>) => string> = {
 let approval: string | undefined
 let ci: Ci | undefined
 let branch: Branch | undefined
+let prs: OpenPr[] | undefined
 let repoReadAt = -Infinity
 // When this session last compared the hub's code with the files on disk.
 let codeCheckedAt = -Infinity
@@ -124,12 +125,13 @@ async function readRepo($: EngineInterface): Promise<void> {
     if (now - repoReadAt < REPO_EVERY_MS) return
     repoReadAt = now
     if (!(await $.session.repo())) {
-      ci = branch = undefined
+      ci = branch = prs = undefined
       return
     }
     const run = (argv: readonly string[]) => $.process.run(argv, { cwd, timeoutMs: 20_000 })
     ci = await readCi(run).catch(() => undefined)
     branch = await readBranch(run).catch(() => undefined)
+    prs = await readPrs(run).catch(() => undefined)
   } finally {
     isReadingRepo = false
   }
@@ -150,6 +152,7 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(approval ? { approval } : {}),
     ...(ci ? { ci } : {}),
     ...(branch ? { branch } : {}),
+    ...(prs ? { prs } : {}),
     ...workFields(),
   }
 }
@@ -348,7 +351,7 @@ export const register: Register = on => {
     isTurnRunning = false
     openAsks = 0
     isSubmitting = false
-    lastReport = ci = branch = approval = cache = requestAt = undefined
+    lastReport = ci = branch = prs = approval = cache = requestAt = undefined
     hasSeeded = false
     clearNext()
     repoReadAt = codeCheckedAt = -Infinity

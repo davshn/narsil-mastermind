@@ -146,6 +146,17 @@ body {
 }
 .content .step .runner.subagent { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, transparent); }
 .content .step .runner.session { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+/* Plan with no steps: the repository's open pull requests, each opened in the browser. */
+.content ul.prs { list-style: none; padding-left: 0; margin: 0; }
+.content .pr {
+  display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 3px 4px; border: 0; border-radius: 6px;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.content .pr:hover, .content .pr:focus-visible { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.content .pr .number { color: var(--accent); flex: none; }
+.content .pr .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.content .pr .badge { margin-left: auto; flex: none; }
+.content .pr .badge + .badge { margin-left: 4px; }
 /* A long record scrolls inside its panel instead of pushing the map and the other panels away. */
 #brief { flex: 0 1 auto; max-height: 45%; }
 #ideas, #plan, #warnings { flex: 1 1 0; }
