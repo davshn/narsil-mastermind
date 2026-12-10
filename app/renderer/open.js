@@ -26,6 +26,14 @@ export function repoNamed(name, repos) {
   return undefined
 }
 
+// What sends the draft just opened when it is dictated: «Narsil, confirmo», «envíala».
+const SENDS_DRAFT = /^(?:si )?(?:confirmo|enviala|envialo|mandala|mandalo)$/
+
+/** Whether a dictation asks to send the draft just opened. */
+export function sendsDraftFrom(text) {
+  return SENDS_DRAFT.test(plain(String(text ?? '')).replace(/^nar ?[sc]{1,2}i[sl]{0,2} /, ''))
+}
+
 /**
  * What a dictation asks: { repo, task? } to open a conversation in a repository, { unknown } when its name fits none
  * or several, undefined when it is a message.

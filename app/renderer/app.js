@@ -9,7 +9,7 @@ import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { archiveOrder, newSessionIn, openFrom } from './open.js'
+import { archiveOrder, newSessionIn, openFrom, sendsDraftFrom } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -886,6 +886,11 @@ const readRepos = async () => {
 void readRepos()
 // { path, name, known, until }: the folder a new session is awaited in, and the sessions there were before.
 let openingIn
+// How long after the draft opens a «Confirmo» still sends it.
+const DRAFT_SEND_MS = 120_000
+// { name, until }: the draft with something written in it that a «Confirmo» sends.
+let draft
+const SURE_WORD = new Set(['High', 'Medium'])
 function sayOpen(text) {
   note.textContent = text
   void speaker.first(text)
@@ -911,11 +916,37 @@ const actorFor = (unlike = undefined) =>
 /** Opens a draft of a new conversation in the repository in the Claude app, then follows it once it reports. */
 function openConversation(repo, task) {
   const name = spokenName(repo.name)
+  draft = undefined
   void api.newConversation(repo.path, task).then(isOpen => {
     if (!isOpen) return sayOpen(`No se pudo abrir la app de Claude en ${name}.`)
     openingIn = { path: repo.path, name, known: new Set(knownSessions.map(session => session.sessionId)), until: Date.now() + OPEN_AWAIT_MS }
-    sayOpen(`Abrí una conversación en ${name} en la app de Claude: envíala para empezar.`)
+    if (!task) return sayOpen(`Abrí una conversación en ${name} en la app de Claude: escribe para qué es y envíala.`)
+    draft = { name, until: Date.now() + DRAFT_SEND_MS }
+    sayOpen(`Abrí una conversación en ${name} en la app de Claude. ¿La envío? Di «Confirmo», o envíala tú.`)
   })
+}
+
+/** A «Confirmo» for the draft just opened; true when it was taken for it. */
+function sendsDraft(event) {
+  return event.isolated === true && SURE_WORD.has(event.confidence) && sendDraft()
+}
+
+/** «Narsil, confirmo» dictated while a draft waits; true when it sent it instead of going to the conversation. */
+function sendsDraftDictated(text) {
+  return sendsDraftFrom(text) && sendDraft()
+}
+
+/** Sends the draft just opened, if one still waits; true when it does. */
+function sendDraft() {
+  if (!draft || Date.now() > draft.until) return false
+  const { name } = draft
+  draft = undefined
+  void api.sendDraft().then(outcome => {
+    if (outcome === 'sent') return sayOpen(`Envié la conversación en ${name}.`)
+    if (outcome === 'not-front') return sayOpen(`No pude traer la app de Claude al frente: envía tú la conversación en ${name}.`)
+    sayOpen(`No pude enviar la conversación en ${name}: envíala en la app de Claude.`)
+  })
+  return true
 }
 
 // Conversaciones' +: the repository and, optionally, what the conversation is for.
@@ -1002,7 +1033,7 @@ function followOpening(sessions) {
     chosen = found.sessionId
     awaited = undefined
     sayOpen(`Ya estás en ${openingIn.name}.`)
-    openingIn = undefined
+    openingIn = draft = undefined
   } else if (Date.now() > openingIn.until) {
     sayOpen(`La conversación en ${openingIn.name} no empezó: su borrador sigue en la app de Claude.`)
     openingIn = undefined
@@ -1039,14 +1070,14 @@ if (api.voice) {
     }
     // You speak: the window stops reading.
     if (event.type === 'state' && (event.dictation === 'connecting' || event.dictation === 'listening')) speaker.stop()
-    if (event.type === 'confirm' && !approver.confirm(event) && event.isolated === true && knownSessions.some(session => session.approval)) {
+    if (event.type === 'confirm' && !approver.confirm(event) && !sendsDraft(event) && event.isolated === true && knownSessions.some(session => session.approval)) {
       tell('Esa aprobación es de la app de Claude: apruébala con un clic en Claude.')
       return void api.showClaude?.()
     }
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text
