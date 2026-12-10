@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { request } from 'node:http'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -85,7 +86,19 @@ test('GET /health answers that the hub is up, without a token', async t => {
   const { port } = await startHub(t)
   const res = await call(port, 'GET', '/health', { token: null })
   assert.equal(res.status, 200)
-  assert.deepEqual(res.json, { name: 'narsil-mastermind-hub', ok: true })
+  assert.deepEqual(Object.keys(res.json), ['name', 'ok', 'version', 'root'])
+  assert.equal(res.json.name, 'narsil-mastermind-hub')
+  assert.equal(res.json.ok, true)
+})
+
+test('/health says which code the hub runs: its folder, and a hash of its files as their text with LF ends', async t => {
+  const { port } = await startHub(t)
+  const res = await call(port, 'GET', '/health', { token: null })
+  const hubDir = dirname(serverPath)
+  const text = name => readFileSync(join(hubDir, name), 'utf8').replace(/\r\n/g, '\n')
+  const version = createHash('sha256').update(`${text('server.mjs')}\n\0\n${text('registry.mjs')}`).digest('hex').slice(0, 16)
+  assert.equal(res.json.version, version)
+  assert.equal(res.json.root, dirname(hubDir))
 })
 
 test('a request under another host name is turned away', async t => {

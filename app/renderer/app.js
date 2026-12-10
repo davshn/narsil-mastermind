@@ -9,7 +9,7 @@ import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { archiveOrder, newSessionIn, openFrom, openOrder } from './open.js'
+import { archiveOrder, newSessionIn, openFrom } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -31,6 +31,7 @@ import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
 const POLL_MS = 1000
+const ASK_POLL_MS = 250
 /** The map is redrawn at most this often, as in narsil-check: each redraw replaces the whole SVG. */
 const REDRAW_MS = 400
 /** Even with nothing new, a redraw now and then drops what has faded out. */
@@ -153,6 +154,7 @@ function tell(text) {
 }
 // Whether an ask holds the voice: it waits for «Confirmo» or a dictated answer.
 let isAskHeld = false
+let isMicMuted = false
 // Which of Fish Audio's models read the last piece: 'free' or 'paid'.
 let readingTier = 'free'
 const speaker = createSpeaker({
@@ -193,6 +195,7 @@ const approver = createApprover({
   onStep: (askId, step, detail) => cards.note(askId, approvalNote(step, detail)),
   // A question read whole opens the microphone for its answer, as a reply does: no «Narsil» needed.
   listen: () => void api.voice?.dictate({ reply: true }),
+  canHear: () => !isMicMuted,
 })
 
 speakerButton.addEventListener('click', () => {
@@ -446,12 +449,6 @@ async function tick() {
   followBriefing(sessions)
   for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
   names = new Map(sessions.map(s => [s.sessionId, sessionName(s, sessions)]))
-  const asks = await api.asks()
-  if (asks !== null) {
-    cards.show(asks)
-    approver.asks(asks)
-  }
-
   const events = await api.events(boards.since)
   if (events !== null) boards.take(events)
 
@@ -519,7 +516,27 @@ async function loop() {
   } catch {
     showHub(false)
   }
+  if (!isAsking) {
+    isAsking = true
+    void askLoop()
+  }
   setTimeout(loop, POLL_MS)
+}
+
+// The asks are fetched on their own and often, so a permission is read as soon as it arrives; they start once the
+// first round has named the sessions.
+let isAsking = false
+async function askLoop() {
+  try {
+    const asks = await api.asks()
+    if (asks !== null) {
+      cards.show(asks)
+      approver.asks(asks)
+    }
+  } catch {
+    // The main round says when the hub is down.
+  }
+  setTimeout(askLoop, ASK_POLL_MS)
 }
 
 // Shows a session, picked in Conversaciones or by voice, and reads its last answer.
@@ -838,6 +855,7 @@ document.addEventListener('paste', event => {
 // The voice: "Narsil" or the microphone opens a dictation; its text goes to the session shown, as the chat
 // box's does. A dictation that cannot be sent waits in the box, never lost.
 function showVoice(state) {
+  isMicMuted = state.ear === 'muted'
   for (const [button, look] of [
     [mic, micFor(state)],
     [micMute, muteFor(state)],
@@ -858,9 +876,9 @@ const switcher = createSwitcher({
   show: showSession,
 })
 
-// «Abre una conversación en anduril (para …)»: the orchestrator, else the session shown, is told to start an
-// independent session in that repository and show it in Claude; the window shows it once it reports in that folder.
-const OPEN_AWAIT_MS = 120_000
+// «Abre una conversación en anduril (para …)»: the Claude app opens a draft of a new conversation in that repository,
+// with what it is for written in it; you send it, and the window shows it once it reports in that folder.
+const OPEN_AWAIT_MS = 300_000
 let repos = []
 const readRepos = async () => {
   repos = (await api.repos?.()) ?? repos
@@ -890,15 +908,13 @@ function opens(text) {
 const actorFor = (unlike = undefined) =>
   [knownSessions.find(session => session.role === 'orchestrator'), current, ...knownSessions].find(session => session && session.sessionId !== unlike)
 
-/** Asks a conversation to start an independent one in the repository, then follows it once it reports. */
+/** Opens a draft of a new conversation in the repository in the Claude app, then follows it once it reports. */
 function openConversation(repo, task) {
-  const by = actorFor()
-  if (!by) return sayOpen('No hay ninguna conversación abierta que pueda crearla.')
   const name = spokenName(repo.name)
-  void api.prompt(by.sessionId, openOrder(repo, task)).then(isQueued => {
-    if (!isQueued) return sayOpen('No se pudo pedir: el hub no lo aceptó.')
+  void api.newConversation(repo.path, task).then(isOpen => {
+    if (!isOpen) return sayOpen(`No se pudo abrir la app de Claude en ${name}.`)
     openingIn = { path: repo.path, name, known: new Set(knownSessions.map(session => session.sessionId)), until: Date.now() + OPEN_AWAIT_MS }
-    sayOpen(`Abriendo una conversación en ${name}.`)
+    sayOpen(`Abrí una conversación en ${name} en la app de Claude: envíala para empezar.`)
   })
 }
 
@@ -988,7 +1004,7 @@ function followOpening(sessions) {
     sayOpen(`Ya estás en ${openingIn.name}.`)
     openingIn = undefined
   } else if (Date.now() > openingIn.until) {
-    sayOpen(`La conversación en ${openingIn.name} no apareció: mírala en la app de Claude.`)
+    sayOpen(`La conversación en ${openingIn.name} no empezó: su borrador sigue en la app de Claude.`)
     openingIn = undefined
   }
 }

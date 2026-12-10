@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { archiveOrder, newSessionIn, openFrom, openOrder } from '../renderer/open.js'
+import { archiveOrder, newSessionIn, openFrom } from '../renderer/open.js'
 
 const repo = name => ({ name, path: `E:\\Proyectos\\${name}` })
 const REPOS = [repo('anduril'), repo('narsil-pet'), repo('narsil-check'), repo('narsil-mastermind'), repo('portfolio-v3')]
@@ -33,14 +33,6 @@ test('anything else is a message', () => {
   assert.equal(openFrom('abre el archivo de configuración', REPOS), undefined)
   assert.equal(openFrom('ve a la conversación pet', REPOS), undefined)
   assert.equal(openFrom('¿puedes abrir una conversación?', REPOS), undefined)
-})
-
-test('the order tells Claude to start an independent session there, show it, and do nothing else', () => {
-  const order = openOrder(REPOS[0], 'arreglar el login')
-  for (const part of ['E:\\Proyectos\\anduril', 'start_session', '"user_asked"', '"fresh"', 'use_worktree', 'open_session_in', '"focus"', 'detach_session', 'arreglar el login']) {
-    assert.ok(order.includes(part), part)
-  }
-  assert.ok(openOrder(REPOS[0]).includes('Espera instrucciones del dueño.'))
 })
 
 test('the order to archive a session names it by id and asks for nothing else', () => {

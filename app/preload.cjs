@@ -48,6 +48,8 @@ contextBridge.exposeInMainWorld('mastermind', {
   },
   // The repositories a conversation can be opened in: [{ name, path }].
   repos: () => ipcRenderer.invoke('repos:list'),
+  // A new conversation in a repository of repos(), as a draft of the Claude app with what it is for; resolves whether it opened.
+  newConversation: (folder, prompt) => ipcRenderer.invoke('claude:new', String(folder ?? ''), String(prompt ?? '')),
   // Calls back with { type: 'away', leftAt } when you leave the computer and { type: 'back' } when you return.
   onPresence: callback => {
     const listener = (_, event) => callback(event)
