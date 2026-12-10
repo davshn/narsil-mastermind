@@ -26,7 +26,7 @@ const session = atom({ plugin: 'narsil-mastermind', key: 'boss' } as const, { is
 const MODE_TOOL = {
   name: 'orchestrator_mode',
   description:
-    'Narsil Mastermind: Turn the orchestrator mode on or off in this session. Call it when the person asks in their own words to make this conversation the orchestrator (for example "abre la orquestadora", "orquesta desde aquí", "modo orquestador") or to leave that mode. action "open" turns it on: this session then follows the orchestrator rules, starts project sessions with their brief and reads their reports; action "close" turns it off.',
+    'Narsil Mastermind: Turn the orchestrator mode on or off in this session. Call it when the person asks in their own words to make this conversation the orchestrator (for example "abre la orquestadora", "orquesta desde aquí", "modo orquestador") or to leave that mode. action "open" turns it on: this session then follows the orchestrator rules: it does the work itself and starts subagents only when needed, never other conversations; action "close" turns it off.',
   inputSchema: { type: 'object', properties: { action: { type: 'string', enum: ['open', 'close'] } }, required: ['action'] },
 }
 
