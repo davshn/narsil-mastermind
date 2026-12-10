@@ -84,6 +84,15 @@ test("choose sends a session's model and effort, each a Claude model or a level,
   assert.equal(hub.calls.length, 2)
 })
 
+test('forget removes a session from the hub, only by a well-formed id', async () => {
+  const hub = fakeHub()
+  const bridge = createBridge(hub)
+  assert.equal(await bridge.forget('local_a1'), true)
+  assert.equal(await bridge.forget('../asks'), null)
+  assert.equal(await bridge.forget(undefined), null)
+  assert.deepEqual(hub.calls, [['DELETE', '/sessions/local_a1']])
+})
+
 test('a hub that is down answers null, which the page shows as such', async () => {
   const bridge = createBridge({ request: async () => ({ ok: false, status: 0, json: undefined }) })
   assert.equal(await bridge.sessions(), null)

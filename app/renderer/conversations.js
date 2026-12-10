@@ -1,6 +1,6 @@
 // The window's Conversaciones: every session the hub knows, as narsil-pet lists them. Its state (TRABAJANDO,
 // TE NECESITA, TERMINADA, PARADA, ERROR), its name, how full its context window is and how long its prompt cache
-// lasts. The session shown goes first; the rest by need. No DOM: app.js draws the rows.
+// lasts. Each row keeps its place, the order the sessions first came in. No DOM: app.js draws the rows.
 import { sessionName } from './view.js'
 
 export const STATES = {
@@ -10,7 +10,8 @@ export const STATES = {
   done: 'TERMINADA',
   idle: 'PARADA',
 }
-const RANK = { error: 0, waiting: 1, working: 2, done: 3, idle: 4 }
+// The places kept, more than the conversations of a long day.
+const ORDER_KEPT = 200
 // narsil-pet's context colors: amber from 60 %, red from 85 %.
 const HIGH_AT = 60
 const FULL_AT = 85
@@ -58,24 +59,31 @@ export function cacheShort(text) {
   return text === 'Caché fría' ? '🧊 fría' : text.replace(/^Caché: /, '🧊 ')
 }
 
-/** The rows, the session shown first and then by need, each keeping the hub's order among its equals. */
-export function conversationRows(sessions, shownId, now) {
-  const rows = sessions.map((session, at) => {
-    const state = stateOf(session)
-    const context = contextOf(session.context)
-    const cache = cacheText(session.cache, now)
-    return {
-      sessionId: session.sessionId,
-      name: sessionName(session, sessions),
-      isShown: session.sessionId === shownId,
-      isOrchestrator: session.role === 'orchestrator',
-      state,
-      label: STATES[state],
-      ...(context ? { context } : {}),
-      ...(cache ? { cache } : {}),
-      at,
-    }
-  })
-  rows.sort((a, b) => Number(b.isShown) - Number(a.isShown) || RANK[a.state] - RANK[b.state] || a.at - b.at)
-  return rows.map(({ at, ...row }) => row)
+/** The order the rows keep: the places already given, then each new session at the end, in the hub's order. */
+export function keptOrder(order, sessions) {
+  const placed = new Set(order)
+  const added = sessions.map(session => session.sessionId).filter(id => !placed.has(id))
+  return [...order, ...added].slice(-ORDER_KEPT)
+}
+
+/** The rows, each in its kept place, so a change of state or of the session shown moves none. */
+export function conversationRows(sessions, shownId, now, order = []) {
+  const placeOf = new Map(keptOrder(order, sessions).map((id, at) => [id, at]))
+  return sessions
+    .map(session => {
+      const state = stateOf(session)
+      const context = contextOf(session.context)
+      const cache = cacheText(session.cache, now)
+      return {
+        sessionId: session.sessionId,
+        name: sessionName(session, sessions),
+        isShown: session.sessionId === shownId,
+        isOrchestrator: session.role === 'orchestrator',
+        state,
+        label: STATES[state],
+        ...(context ? { context } : {}),
+        ...(cache ? { cache } : {}),
+      }
+    })
+    .sort((a, b) => placeOf.get(a.sessionId) - placeOf.get(b.sessionId))
 }

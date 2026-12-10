@@ -175,6 +175,22 @@ test('a second report of the same session replaces the first', async t => {
   assert.deepEqual(res.json.map(s => [s.sessionId, s.status]), [['local_a1', 'done']])
 })
 
+test('a session the window removes is forgotten with what was chosen and queued for it, until it reports again', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_b2', cwd: 'E:/y', status: 'idle' } })
+  await call(port, 'POST', '/sessions/local_a1/choice', { body: { model: 'opus' } })
+  await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'hola' } })
+  assert.equal((await call(port, 'DELETE', '/sessions/local_a1')).status, 204)
+  assert.deepEqual((await call(port, 'GET', '/sessions')).json.map(s => s.sessionId), ['local_b2'])
+  assert.equal((await call(port, 'DELETE', '/sessions/local_a1')).status, 404)
+  assert.equal((await call(port, 'DELETE', '/sessions/nope')).status, 400)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  const back = (await call(port, 'GET', '/sessions')).json.find(s => s.sessionId === 'local_a1')
+  assert.equal(back.choice, undefined)
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json, [])
+})
+
 test('a session report keeps what Warnings reads: role, plan limits, report status, checks and branch', async t => {
   const { port } = await startHub(t)
   const body = {

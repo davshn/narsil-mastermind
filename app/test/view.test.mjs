@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { chatChanged, nextShown, sessionLabel, sessionName } from '../renderer/view.js'
+import { chatChanged, nextShown, sessionDoing, sessionName } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -42,12 +42,12 @@ test('a session asked for (idea, orchestrator) is shown once the hub knows it, w
 })
 
 test('a session is named by its title, else its folder, with what it is doing', () => {
-  assert.equal(sessionLabel(s('abc', 'waiting', { title: 'Paso 4', cwd: 'E:\\Proyectos\\x' })), 'Paso 4 · te espera')
-  assert.equal(sessionLabel(s('abc', 'working', { cwd: 'E:\\Proyectos\\narsil-mastermind\\' })), 'narsil-mastermind · trabajando')
-  assert.equal(sessionLabel(s('0123456789', 'idle')), '01234567 · en reposo')
-  assert.equal(sessionLabel(s('abc', 'error', { cwd: '/home/me/app' })), 'app · con error')
-  assert.equal(sessionLabel(s('abc', 'working', { cwd: 'E:\\Proyectos\\boss', role: 'orchestrator' })), 'boss · orquestadora · trabajando')
-  assert.equal(sessionLabel(s('abc', 'done', { cwd: '/home/me/app' })), 'app · terminó')
+  const said = session => `${sessionName(session)} · ${sessionDoing(session)}`
+  assert.equal(said(s('abc', 'waiting', { title: 'Paso 4', cwd: 'E:\\Proyectos\\x' })), 'Paso 4 · te espera')
+  assert.equal(said(s('abc', 'working', { cwd: 'E:\\Proyectos\\narsil-mastermind\\' })), 'narsil-mastermind · trabajando')
+  assert.equal(said(s('0123456789', 'idle')), '01234567 · en reposo')
+  assert.equal(said(s('abc', 'error', { cwd: '/home/me/app' })), 'app · con error')
+  assert.equal(said(s('abc', 'done', { cwd: '/home/me/app' })), 'app · terminó')
 })
 
 test('a session in a worktree is named by its repository, not by the worktree folder', () => {
@@ -57,7 +57,6 @@ test('a session in a worktree is named by its repository, not by the worktree fo
   assert.equal(sessionName(sibling), 'narsil-mastermind')
   assert.equal(sessionName(s('c', 'idle', { cwd: 'E:/Proyectos/anduril-bot', title: 'anduril-bot' })), 'anduril-bot')
   assert.equal(sessionName(s('d', 'idle', { cwd: 'E:/Proyectos/-worktrees', title: '-worktrees' })), '-worktrees')
-  assert.equal(sessionLabel(app), 'narsil-mastermind · trabajando')
 })
 
 test('sessions of one repository are told apart by their worktree; one alone keeps the bare name', () => {
@@ -71,7 +70,6 @@ test('sessions of one repository are told apart by their worktree; one alone kee
   assert.equal(sessionName(sibling, all), 'narsil-mastermind · voice-attachments')
   assert.equal(sessionName(other, all), 'anduril-bot')
   assert.equal(sessionName(app, [app, other]), 'narsil-mastermind')
-  assert.equal(sessionLabel(sibling, all), 'narsil-mastermind · voice-attachments · en reposo')
 })
 
 test('the chat redraws only when its entries change', () => {

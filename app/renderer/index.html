@@ -10,10 +10,6 @@
 <body>
   <header class="top">
     <h1>Narsil Mastermind</h1>
-    <label class="picker">
-      <span>Sesión</span>
-      <select id="session" aria-label="Sesión que muestra la ventana"></select>
-    </label>
     <span id="level" class="level" hidden title="Nivel de Narsil"></span>
     <div id="limits" class="limits" aria-label="Límites del plan"></div>
     <span id="hub" class="hub" role="status"></span>
@@ -72,7 +68,20 @@
 
     <section class="column right">
       <article class="panel grow" id="conversations">
-        <div class="frame"><div class="body"><h2>Conversaciones</h2><div class="content"><ul class="conversations"></ul></div></div></div>
+        <div class="frame"><div class="body">
+          <h2 class="with-action">Conversaciones <button id="new-conversation" class="conversation-add" type="button" title="Nueva conversación" aria-label="Nueva conversación" aria-expanded="false">+</button></h2>
+          <div class="content">
+            <form id="new-conversation-form" class="new-conversation" hidden>
+              <select id="new-conversation-repo" aria-label="Repositorio de la conversación nueva" required></select>
+              <input id="new-conversation-task" type="text" placeholder="Para qué (opcional)" aria-label="Para qué es la conversación" maxlength="500">
+              <div class="new-conversation-actions">
+                <button type="button" id="new-conversation-cancel">Cancelar</button>
+                <button type="submit">Abrir</button>
+              </div>
+            </form>
+            <ul class="conversations"></ul>
+          </div>
+        </div></div>
       </article>
       <article class="panel grow" id="plan">
         <div class="frame"><div class="body"><h2>Plan</h2><div class="content"><p class="empty">Sin tareas en esta conversación todavía.</p></div></div></div>

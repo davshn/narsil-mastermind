@@ -4,12 +4,12 @@
 import { approvalNote, createApprover, spellWake, spokenName } from './approve.js'
 import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { createCards } from './cards.js'
-import { cacheShort, conversationRows } from './conversations.js'
+import { cacheShort, conversationRows, keptOrder } from './conversations.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { newSessionIn, openFrom, openOrder } from './open.js'
+import { archiveOrder, newSessionIn, openFrom, openOrder } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -21,7 +21,7 @@ import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
-import { chatChanged, nextShown, sessionLabel, sessionName } from './view.js'
+import { chatChanged, nextShown, placeOf, sessionName } from './view.js'
 import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -37,7 +37,6 @@ const REDRAW_MS = 400
 const REFRESH_MS = 10_000
 
 const $ = id => document.getElementById(id)
-const picker = $('session')
 const hub = $('hub')
 const limits = $('limits')
 const level = $('level')
@@ -347,13 +346,6 @@ function placeNarsil() {
   })
 }
 
-function showSessions(sessions) {
-  const options = sessions.map(s => new Option(sessionLabel(s, sessions), s.sessionId))
-  const same = picker.options.length === options.length && options.every((o, i) => picker.options[i].value === o.value && picker.options[i].text === o.text)
-  if (!same) picker.replaceChildren(...options)
-  if (chosen !== undefined) picker.value = chosen
-}
-
 function showChat(entries) {
   if (drawnChat !== undefined && !chatChanged(drawnChat, entries)) return
   drawnChat = entries
@@ -446,7 +438,6 @@ async function tick() {
   const next = nextShown({ sessions, chosen, awaited, now: Date.now() })
   chosen = next.chosen
   awaited = next.awaited
-  showSessions(sessions)
   showConversations(sessions, next.shown?.sessionId)
   showLimits(sessions)
   showLevel(sessions)
@@ -530,22 +521,36 @@ async function loop() {
   setTimeout(loop, POLL_MS)
 }
 
-// Shows a session, picked in the selector, in Conversaciones or by voice, and reads its last answer.
+// Shows a session, picked in Conversaciones or by voice, and reads its last answer.
 function showSession(id) {
   chosen = id
   readOnShow = id
   awaited = undefined
-  picker.value = id
   void tick()
 }
 
-picker.addEventListener('change', () => showSession(picker.value))
-
-// Every conversation with its state, context and cache, the one shown first: a click shows it, its arrow opens it in Claude.
+// Every conversation with its state, context and cache, each in its kept place: a click shows it, its arrow opens it
+// in Claude, its ✕ removes it.
 const conversationList = document.querySelector('#conversations .conversations')
+const ORDER_KEY = 'mastermind.conversationOrder'
+let conversationOrder = readOrder()
+function readOrder() {
+  try {
+    const order = JSON.parse(localStorage.getItem(ORDER_KEY) ?? '[]')
+    return Array.isArray(order) ? order.filter(id => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+const saveOrder = () => localStorage.setItem(ORDER_KEY, JSON.stringify(conversationOrder))
 let drawnConversations
 function showConversations(sessions, shownId) {
-  const rows = conversationRows(sessions, shownId, Date.now())
+  const order = keptOrder(conversationOrder, sessions)
+  if (order.length !== conversationOrder.length || order.some((id, at) => id !== conversationOrder[at])) {
+    conversationOrder = order
+    saveOrder()
+  }
+  const rows = conversationRows(sessions, shownId, Date.now(), conversationOrder)
   const key = JSON.stringify(rows)
   if (key === drawnConversations) return
   drawnConversations = key
@@ -606,7 +611,14 @@ function showConversations(sessions, shownId) {
     open.title = 'Abrir en Claude'
     open.setAttribute('aria-label', `Abrir ${row.name} en Claude`)
     open.addEventListener('click', () => void api.openInClaude?.(row.sessionId))
-    li.append(main, open)
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.className = 'conversation-open conversation-remove'
+    remove.textContent = '✕'
+    remove.title = 'Quitar y archivar en Claude'
+    remove.setAttribute('aria-label', `Quitar ${row.name} y archivarla en Claude`)
+    remove.addEventListener('click', () => void removeConversation(row))
+    li.append(main, open, remove)
     return li
   })
   if (items.length === 0) {
@@ -857,18 +869,66 @@ function opens(text) {
     void readRepos()
     return true
   }
-  const by = knownSessions.find(session => session.role === 'orchestrator') ?? current
-  if (!by) {
-    sayOpen('No hay ninguna conversación abierta que pueda crearla.')
-    return true
-  }
-  const name = spokenName(asked.repo.name)
-  void api.prompt(by.sessionId, openOrder(asked.repo, asked.task)).then(isQueued => {
+  openConversation(asked.repo, asked.task)
+  return true
+}
+
+// The conversation told to act for the window: the orchestrator, else the session shown, never the one acted on.
+const actorFor = (unlike = undefined) =>
+  [knownSessions.find(session => session.role === 'orchestrator'), current, ...knownSessions].find(session => session && session.sessionId !== unlike)
+
+/** Asks a conversation to start an independent one in the repository, then follows it once it reports. */
+function openConversation(repo, task) {
+  const by = actorFor()
+  if (!by) return sayOpen('No hay ninguna conversación abierta que pueda crearla.')
+  const name = spokenName(repo.name)
+  void api.prompt(by.sessionId, openOrder(repo, task)).then(isQueued => {
     if (!isQueued) return sayOpen('No se pudo pedir: el hub no lo aceptó.')
-    openingIn = { path: asked.repo.path, name, known: new Set(knownSessions.map(session => session.sessionId)), until: Date.now() + OPEN_AWAIT_MS }
+    openingIn = { path: repo.path, name, known: new Set(knownSessions.map(session => session.sessionId)), until: Date.now() + OPEN_AWAIT_MS }
     sayOpen(`Abriendo una conversación en ${name}.`)
   })
-  return true
+}
+
+// Conversaciones' +: the repository and, optionally, what the conversation is for.
+const newButton = $('new-conversation')
+const newForm = $('new-conversation-form')
+const newRepo = $('new-conversation-repo')
+const newTask = $('new-conversation-task')
+function closeNewForm() {
+  newForm.hidden = true
+  newButton.setAttribute('aria-expanded', 'false')
+}
+newButton.addEventListener('click', async () => {
+  if (!newForm.hidden) return closeNewForm()
+  await readRepos()
+  const here = placeOf(current?.cwd).repository
+  newRepo.replaceChildren(...repos.map(repo => new Option(repo.name, repo.path, false, repo.name === here)))
+  newTask.value = ''
+  newForm.hidden = false
+  newButton.setAttribute('aria-expanded', 'true')
+  newRepo.focus()
+})
+$('new-conversation-cancel').addEventListener('click', closeNewForm)
+newForm.addEventListener('submit', event => {
+  event.preventDefault()
+  const repo = repos.find(known => known.path === newRepo.value)
+  if (!repo) return
+  closeNewForm()
+  openConversation(repo, newTask.value.trim() || undefined)
+})
+
+/** Removes a conversation from the list and has another conversation archive it in the Claude app. */
+async function removeConversation(row) {
+  if (!window.confirm(`¿Quitar ${row.name} de la lista y archivarla en Claude?`)) return
+  const by = actorFor(row.sessionId)
+  if (by) await api.prompt(by.sessionId, archiveOrder({ sessionId: row.sessionId, name: row.name }))
+  await api.forget(row.sessionId)
+  conversationOrder = conversationOrder.filter(id => id !== row.sessionId)
+  saveOrder()
+  if (chosen === row.sessionId) chosen = undefined
+  const name = spokenName(row.name)
+  sayOpen(by ? `Quité ${name}; la estoy archivando en Claude.` : `Quité ${name} de la lista; no hay otra conversación que la archive en Claude.`)
+  void tick()
 }
 
 /** Whether the dictation asked to schedule a cloud task («programa una tarea en backend para …»); then it is done here. */

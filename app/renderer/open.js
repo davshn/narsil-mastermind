@@ -55,6 +55,15 @@ export function openOrder(repo, task) {
   ].join('\n')
 }
 
+/** What another conversation is told when the window removes a session: archive it in the Claude app, nothing else. */
+export function archiveOrder({ sessionId, name }) {
+  return [
+    `Archiva la sesión \`${sessionId}\` (${name}), quitada desde la ventana de Narsil Mastermind:`,
+    `\`archive_session\` con session_id "${sessionId}" y reason "Quitada desde Narsil Mastermind".`,
+    'No hagas nada más y responde en una línea.',
+  ].join('\n')
+}
+
 const folderOf = cwd => String(cwd ?? '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 
 /** The session to follow: one the window did not know before, working in that folder or in a worktree of it. */

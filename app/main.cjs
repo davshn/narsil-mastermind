@@ -7,7 +7,7 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
+const { app, BrowserWindow, Menu, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -222,5 +222,9 @@ followDaylight(nativeTheme, {
 })
 // Its own taskbar entry, so Windows shows the window's icon and not Electron's.
 app.setAppUserModelId('narsil-mastermind')
-app.whenReady().then(openWindow)
+// No File, Edit, View bar: on Windows the text fields keep copy and paste without it.
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(null)
+  openWindow()
+})
 app.on('window-all-closed', () => app.quit())

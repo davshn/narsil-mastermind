@@ -55,12 +55,6 @@ export function sessionDoing(session) {
   return DOING[session.status] ?? session.status
 }
 
-/** Its name, whether it is the orchestrator, then what it is doing. */
-export function sessionLabel(session, sessions = []) {
-  const role = session.role === 'orchestrator' ? ' · orquestadora' : ''
-  return `${sessionName(session, sessions)}${role} · ${sessionDoing(session)}`
-}
-
 /** Whether a newly read chat differs from the one drawn. */
 export function chatChanged(drawn, read) {
   if (drawn.length !== read.length) return true
