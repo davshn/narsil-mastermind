@@ -190,7 +190,9 @@ export function createRegistry(now = () => Date.now()) {
       const value = check(data[key])
       if (value !== undefined) session[key] = value
     }
+    const isNew = !sessions.has(data.sessionId)
     sessions.set(data.sessionId, session)
+    return { isNew }
   }
 
   function listSessions() {
@@ -275,6 +277,23 @@ export function createRegistry(now = () => Date.now()) {
     if (!value?.trim()) throw new Refusal(400, 'a chat entry has text')
     const chat = [...(chats.get(sessionId) ?? []), { from: data.from, text: value, at: now() }]
     chats.set(sessionId, chat.slice(-CHAT_LIMIT))
+  }
+
+  // The chat a session rebuilt from its own conversation, taken only while the hub holds none for it, so a seed never
+  // joins what the window already shows. Its entries keep their order, one millisecond apart.
+  function seedChat(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (!Array.isArray(data?.entries)) throw new Refusal(400, 'a seed has entries')
+    if (chats.get(sessionId)?.length) return { seeded: false }
+    const kept = data.entries
+      .filter(entry => (entry?.from === 'you' || entry?.from === 'claude') && text(entry.text, CHAT_TEXT_LIMIT)?.trim())
+      .slice(-CHAT_LIMIT)
+    const start = now() - kept.length
+    chats.set(
+      sessionId,
+      kept.map((entry, i) => ({ from: entry.from, text: text(entry.text, CHAT_TEXT_LIMIT), at: start + i })),
+    )
+    return { seeded: true }
   }
 
   function readChat(sessionId) {
@@ -397,6 +416,7 @@ export function createRegistry(now = () => Date.now()) {
     choose,
     readChoice,
     addChat,
+    seedChat,
     readChat,
     beatWindow,
     isWindowOpen,

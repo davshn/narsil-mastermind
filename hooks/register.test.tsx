@@ -13,8 +13,8 @@ const mastermind = (args: string) => ({ command: 'mastermind', args }) as never
 function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
   // prompts: the session's dictated prompts queued in the hub.
-  // choice: the model and effort chosen for the session in the window.
-  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], choice: {} as unknown }
+  // choice: the model and effort chosen for the session in the window. isNew: the next report is the hub's first.
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], choice: {} as unknown, isNew: false }
   const posts: Post[] = []
   const calls: string[] = []
   const runs: { argv: readonly string[]; env: Record<string, string> }[] = []
@@ -51,6 +51,10 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
     calls.push(`${method} ${path}`)
     if (method === 'POST') posts.push({ path, token, body: typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : {} })
     const json = (status: number, value: unknown) => ({ value: { status, ok: true, headers: {}, text: JSON.stringify(value) } })
+    if (method === 'POST' && path === '/sessions' && hub.isNew) {
+      hub.isNew = false
+      return { value: { status: 201, ok: true, headers: {}, text: '' } }
+    }
     if (method === 'GET' && path === '/window') return json(200, { open: hub.isWindowOpen })
     if (method === 'POST' && path === '/asks') return json(201, { id: 'ask-1' })
     if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
@@ -932,4 +936,26 @@ test('a turn that ends with background work runs on and earns no XP; stopped is 
   await clock.settle()
 
   expect(moods(mod.posts)).toEqual(['greeting', 'thinking', 'running', 'thinking', 'idle', 'thinking', 'failed'])
+})
+
+test('a hub new to the session gets its chat rebuilt from the conversation, once; a hub that knew it gets none', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const reads: unknown[] = []
+  on('session.messages', (_, e) => {
+    reads.push(e)
+    return { value: [
+      { role: 'user', text: 'Fix the login', toolUses: [] },
+      { role: 'assistant', text: 'Fixed.', toolUses: [] },
+    ] } as never
+  })
+  mod.hub.isNew = true
+  await start($)
+  await clock.settle()
+  await clock.advance(5000)
+  await clock.settle()
+
+  const seeds = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat/seed')
+  expect(seeds.map(p => p.body)).toEqual([{ entries: [{ from: 'you', text: 'Fix the login' }, { from: 'claude', text: 'Fixed.' }] }])
+  expect(reads).toEqual([{ last: 600 }])
 })

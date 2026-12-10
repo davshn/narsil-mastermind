@@ -152,8 +152,8 @@ test('a session reports itself and the list puts what needs you first', async t 
   const { port } = await startHub(t)
   const working = { sessionId: 'local_a1', cwd: 'E:/Proyectos/one', title: 'One', status: 'working' }
   const waiting = { sessionId: 'local_b2', cwd: 'E:/Proyectos/two', title: 'Two', status: 'waiting' }
-  assert.equal((await call(port, 'POST', '/sessions', { body: working })).status, 204)
-  assert.equal((await call(port, 'POST', '/sessions', { body: waiting })).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions', { body: working })).status, 201)
+  assert.equal((await call(port, 'POST', '/sessions', { body: waiting })).status, 201)
 
   const res = await call(port, 'GET', '/sessions')
   assert.equal(res.status, 200)
@@ -170,7 +170,7 @@ test('a session reports itself and the list puts what needs you first', async t 
 test('a second report of the same session replaces the first', async t => {
   const { port } = await startHub(t)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working' } })
-  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done' } })
+  assert.equal((await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done' } })).status, 204)
   const res = await call(port, 'GET', '/sessions')
   assert.deepEqual(res.json.map(s => [s.sessionId, s.status]), [['local_a1', 'done']])
 })
@@ -207,7 +207,7 @@ test('a session report keeps what Warnings reads: role, plan limits, report stat
     ci: { pr: 12, failing: ['build', 'test'], pending: 1 },
     branch: { name: 'feat/x', base: 'main', behind: 3 },
   }
-  assert.equal((await call(port, 'POST', '/sessions', { body })).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions', { body })).status, 201)
 
   const [session] = (await call(port, 'GET', '/sessions')).json
   const { at, ...kept } = session
@@ -233,7 +233,7 @@ test("a malformed Warnings field is dropped and the session kept", async t => {
     ci: { pr: 'twelve', failing: [], pending: 0 },
     branch: { name: 'x', base: 'main', behind: -1 },
   }
-  assert.equal((await call(port, 'POST', '/sessions', { body })).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions', { body })).status, 201)
   const [session] = (await call(port, 'GET', '/sessions')).json
   assert.deepEqual(Object.keys(session).sort(), ['at', 'cwd', 'limits', 'sessionId', 'status', 'title'])
   assert.deepEqual(session.limits, [{ kind: 'seven_day', percentUsed: 12 }])
@@ -655,6 +655,32 @@ test('the chat keeps a session\'s prompts and answers, oldest first, the newest 
   assert.deepEqual(chat[0], { from: 'you', text: 'message 3', at: chat[0].at })
   assert.equal(chat.at(-1).text, 'message 52')
   assert.equal(chat.at(-1).from, 'claude')
+})
+
+test('a seed fills an empty chat from the conversation, keeps its order and the newest 50, and never joins a chat already there', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  const entries = Array.from({ length: 52 }, (_, i) => ({ from: i % 2 ? 'claude' : 'you', text: `old ${i + 1}` }))
+  const seeded = await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries } })
+  assert.equal(seeded.status, 200)
+  assert.deepEqual(seeded.json, { seeded: true })
+  const chat = (await call(port, 'GET', '/sessions/local_a1/chat')).json
+  assert.equal(chat.length, 50)
+  assert.deepEqual([chat[0].text, chat.at(-1).text], ['old 3', 'old 52'])
+  assert.ok(chat.every((entry, i) => i === 0 || entry.at > chat[i - 1].at))
+  const again = await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries: [{ from: 'you', text: 'twice' }] } })
+  assert.deepEqual(again.json, { seeded: false })
+  assert.equal((await call(port, 'GET', '/sessions/local_a1/chat')).json.length, 50)
+})
+
+test('a seed drops entries without text or a speaker, and is refused for a session the hub does not know', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  const entries = [{ from: 'you', text: 'hola' }, { from: 'robot', text: 'x' }, { from: 'claude', text: ' ' }, 'nope', { from: 'claude', text: 'listo' }]
+  await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/chat')).json.map(e => [e.from, e.text]), [['you', 'hola'], ['claude', 'listo']])
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries: 'x' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/chat/seed', { body: { entries: [] } })).status, 404)
 })
 
 test('a chat entry needs text, a speaker and a session the hub knows', async t => {

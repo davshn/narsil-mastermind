@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { attachmentsDir, isAttachment } from './attachments'
+import { chatFromMessages, fitting } from './chat'
 import { bossSections, isOrchestrator, noteBrief, planLimits, registerBoss, reportStatus, startBoss } from './boss/register'
 import { readBranch, readCi } from './boss/repo'
 import type { Branch, Ci } from './boss/repo'
@@ -35,6 +36,8 @@ type Decision = { decision: { behavior: 'allow' } | { behavior: 'deny'; message:
 
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
+// The newest messages read to rebuild the chat: enough for its 50 entries, tool calls between them included.
+const SEED_MESSAGES = 600
 // A permission or a question has no time limit while the window is open: the mod asks the hub in rounds this long
 // (under its 30 s cap) and, between them, checks the window is still open and the turn still running.
 const ASK_ROUND_MS = 25_000
@@ -160,10 +163,29 @@ async function report($: EngineInterface): Promise<void> {
   if (!sessionId) return
   const title = cwd.split(/[\\/]/).filter(Boolean).pop() ?? ''
   const body = { sessionId, cwd, title, status: status(), mood, ...(xp > 0 ? { xp: progressOf(xp) } : {}), ...(await warningsFields($)) }
-  const sent = await hubFetch($, '/sessions', { method: 'POST', body })
-  if (sent.ok) return
+  let sent = await hubFetch($, '/sessions', { method: 'POST', body })
   // The hub went away (idle, closed, a restart): start it and say it again.
-  if (await ensureHub($)) await hubFetch($, '/sessions', { method: 'POST', body })
+  if (!sent.ok && (await ensureHub($))) sent = await hubFetch($, '/sessions', { method: 'POST', body })
+  // A hub that did not know the session holds no chat for it: it is rebuilt from the conversation.
+  if (sent.status === HUB_NEW_SESSION) void seedChat($).catch(() => undefined)
+}
+
+// The status the hub answers a report with when the session is new to it.
+const HUB_NEW_SESSION = 201
+let isSeeding = false
+
+// The window's chat from the conversation itself, sent once to a hub that holds none for the session.
+async function seedChat($: EngineInterface): Promise<void> {
+  if (!sessionId || isSeeding) return
+  isSeeding = true
+  try {
+    const messages = await $.session.messages({ last: SEED_MESSAGES })
+    if ('deny' in messages) return
+    const entries = fitting(chatFromMessages(messages, { isTurnRunning }))
+    if (entries.length > 0) await hubFetch($, `/sessions/${sessionId}/chat/seed`, { method: 'POST', body: { entries } })
+  } finally {
+    isSeeding = false
+  }
 }
 
 function parse(text: string): Record<string, unknown> | undefined {
