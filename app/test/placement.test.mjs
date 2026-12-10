@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 import placement from '../placement.cjs'
 
-const { parseCenter, displayFor, placeWindow, findClaudeCenter, bringClaudeForward } = placement
+const { parseCenter, displayFor, placeWindow, findClaudeCenter, bringClaudeForward, pressEnterInClaude } = placement
 
 // Two screens side by side, the right one at 150 %: physical pixels are 1.5 DIPs there.
 const LEFT = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
@@ -85,5 +85,19 @@ test('bringing Claude forward runs its script hidden, and says whether it ran', 
   assert.equal(await bringClaudeForward({ execFile: execFile(false) }), false)
   assert.equal(runs[0].file, 'powershell.exe')
   assert.match(runs[0].script, /claude-front.ps1$/)
+  assert.equal(runs[0].hidden, true)
+})
+
+test("pressing Enter in Claude runs its script hidden: sent, not in front (nothing pressed), or failed", async () => {
+  const runs = []
+  const execFile = code => (file, args, options, done) => {
+    runs.push({ file, script: args.at(-1), hidden: options.windowsHide })
+    done(code === 0 ? null : Object.assign(new Error('exit'), { code }))
+  }
+  assert.equal(await pressEnterInClaude({ execFile: execFile(0) }), 'sent')
+  assert.equal(await pressEnterInClaude({ execFile: execFile(2) }), 'not-front')
+  assert.equal(await pressEnterInClaude({ execFile: execFile(1) }), false)
+  assert.equal(runs[0].file, 'powershell.exe')
+  assert.match(runs[0].script, /claude-send.ps1$/)
   assert.equal(runs[0].hidden, true)
 })

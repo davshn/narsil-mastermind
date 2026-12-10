@@ -23,7 +23,7 @@ const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
-const { bringClaudeForward, placeWindow } = require('./placement.cjs')
+const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
 const { createProjectReader } = require('./project.cjs')
@@ -147,6 +147,8 @@ ipcMain.handle('repos:list', event => (isPage(event) ? listRepos(PROJECTS_DIR) :
 ipcMain.handle('claude:new', (event, folder, prompt) =>
   isPage(event) ? openNewConversation({ folder, prompt }, { repos: listRepos(PROJECTS_DIR), openExternal: url => shell.openExternal(url) }) : false,
 )
+// The draft the Claude app shows, sent: Enter is pressed in its window only once that window is in front.
+ipcMain.handle('claude:send-draft', event => (isPage(event) ? pressEnterInClaude() : false))
 
 // The open sessions' projects and the repositories, for the words a dictation expects (voice/vocabulary.cjs).
 let projects = []

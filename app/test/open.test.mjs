@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { archiveOrder, newSessionIn, openFrom } from '../renderer/open.js'
+import { archiveOrder, newSessionIn, openFrom, sendsDraftFrom } from '../renderer/open.js'
 
 const repo = name => ({ name, path: `E:\\Proyectos\\${name}` })
 const REPOS = [repo('anduril'), repo('narsil-pet'), repo('narsil-check'), repo('narsil-mastermind'), repo('portfolio-v3')]
@@ -46,4 +46,9 @@ test('the session followed is a new one in that folder, or a worktree of it', ()
   assert.equal(newSessionIn([s('old', 'E:\\Proyectos\\anduril'), s('x', 'E:\\Proyectos\\anduril-two')], awaiting), undefined)
   assert.equal(newSessionIn([s('old', 'E:\\Proyectos\\anduril'), s('new', 'e:/proyectos/Anduril')], awaiting)?.sessionId, 'new')
   assert.equal(newSessionIn([s('wt', 'E:\\Proyectos\\anduril\\.claude\\worktrees\\login')], awaiting)?.sessionId, 'wt')
+})
+
+test('«confirmo» or «envíala» dictated, alone or after Narsil, sends the draft; anything longer is a message', () => {
+  for (const text of ['Confirmo.', 'Narsil, confirmo', 'Narcil confirmo', 'Envíala', 'sí, envíala', 'Mándala.']) assert.equal(sendsDraftFrom(text), true, text)
+  for (const text of ['confirmo que funciona', 'envía el archivo', 'abre una conversación en anduril', '', undefined]) assert.equal(sendsDraftFrom(text), false, String(text))
 })

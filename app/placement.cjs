@@ -8,6 +8,7 @@ const path = require('node:path')
 
 const SCRIPT = path.join(__dirname, 'claude-screen.ps1')
 const FRONT_SCRIPT = path.join(__dirname, 'claude-front.ps1')
+const SEND_SCRIPT = path.join(__dirname, 'claude-send.ps1')
 // How long the window waits for the locator before it opens under the mouse.
 const WAIT_MS = 4000
 // Where Windows puts a minimized window.
@@ -64,4 +65,16 @@ function bringClaudeForward({ execFile = childProcess.execFile, script = FRONT_S
   })
 }
 
-module.exports = { parseCenter, findClaudeCenter, displayFor, placeWindow, bringClaudeForward }
+/** Presses Enter in Claude's window, only once it is in front: 'sent', 'not-front' when another window kept the front, else false. */
+function pressEnterInClaude({ execFile = childProcess.execFile, script = SEND_SCRIPT, timeoutMs = WAIT_MS } = {}) {
+  return new Promise(resolve => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
+      { windowsHide: true, timeout: timeoutMs },
+      error => resolve(!error ? 'sent' : error.code === 2 ? 'not-front' : false),
+    )
+  })
+}
+
+module.exports = { parseCenter, findClaudeCenter, displayFor, placeWindow, bringClaudeForward, pressEnterInClaude }
