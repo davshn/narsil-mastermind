@@ -52,8 +52,19 @@ export type WorkSession = {
   notes: string[]
 }
 
+/**
+ * An idea Claude proposed, waiting for the owner in the window's Ideas: project names another repository's folder than
+ * the conversation's, and error says why Anduril refused an approval.
+ */
+export type Proposal = { id: string; name: string; description: string; project?: string; error?: string }
+
+/** The ideas waiting for the owner. */
+export type ProposalsSession = {
+  proposals: Proposal[]
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'narsil-mastermind': { idea: Shaped<IdeaSession>; boss: Shaped<BossSession>; work: Shaped<WorkSession> }
+    'narsil-mastermind': { idea: Shaped<IdeaSession>; boss: Shaped<BossSession>; work: Shaped<WorkSession>; proposals: Shaped<ProposalsSession> }
   }
 }

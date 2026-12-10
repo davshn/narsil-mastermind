@@ -45,7 +45,7 @@ const agreementRules = (channel: Channel) => {
   const where = isLead ? 'in its own worktree (`E:\\Proyectos\\<folder>-worktrees\\<task>`)' : isDirect ? 'in your own worktree when the session has one' : 'in your own worktree'
   const others = isLead ? 'touch a repository the task is not about' : 'touch other repositories'
   const ideas = isDirect
-    ? "7. **Ideas and corrections** you notice outside the task go to Anduril's **Pendientes** with the `anduril` MCP `save_task` tool (`project`: the folder's name in `E:\\Proyectos`; `name`: a short imperative; `description`: the context and where it applies), and in your report under `IDEAS`. Do not act on them."
+    ? "7. **Ideas and corrections** you notice outside the task go to the owner with the Narsil Mastermind `propose_idea` tool (`name`: a short imperative; `description`: the context and where it applies; `project`: the folder's name in `E:\\Proyectos`, only for another repository than this conversation's), and in your report under `IDEAS`. The owner approves each in the window's Ideas, which saves it to Anduril's **Pendientes**, or discards it. Never save them to Anduril yourself. Do not act on them."
     : '7. **Ideas and corrections** you notice outside the task go in your report under `IDEAS`. Do not act on them.'
   const pause = isDirect
     ? '9. **Pause and resume.** When the owner asks you to pause, finish the step in progress, report with `STATUS: blocked`, put where you stopped in `DETAILS` and what is left in `NEXT`, then stop. When the owner asks you to resume, reread your last report, then continue from `NEXT`.'
@@ -142,7 +142,7 @@ State lives where it already exists, never in a copy here:
 
 - **Work in progress:** this conversation, and the worktrees in each repository (\`git worktree list\`).
 - **Pull requests:** GitHub.
-- **Backlog, ideas and follow-ups:** Anduril's **Pendientes**.
+- **Backlog, ideas and follow-ups:** Anduril's **Pendientes**, once the owner approves them in the window's Ideas.
 
 ## Role
 
@@ -194,15 +194,15 @@ ${agreementRules('lead')}
 - When the owner corrects the work in a way that should hold for every future task, propose adding it to the working agreement. With the owner's OK, edit it, commit and push, so every conversation gets it.
 - Before telling the owner something is done, check the diff or the pull request, not only a report.
 
-## Ideas and corrections go to Anduril
+## Ideas and corrections go to the owner, then to Anduril
 
-Ideas that come up while working, corrections the orchestrator or a subagent notices, and follow-ups for later go to Anduril's **Pendientes** through the \`anduril\` MCP \`save_task\` tool:
+Ideas that come up while working, corrections the orchestrator or a subagent notices, and follow-ups for later go to the owner through the Narsil Mastermind \`propose_idea\` tool:
 
-- \`project\` is the project's folder name in \`E:\\Proyectos\`;
 - \`name\` is a short imperative;
-- \`description\` says the context and where it applies.
+- \`description\` says the context and where it applies;
+- \`project\` is the project's folder name in \`E:\\Proyectos\`, only when it is not this conversation's.
 
-Decisions do not go there: they are settled in the conversation. If Anduril is closed, ask the owner to open it and save the idea then.
+The owner approves each in the window's Ideas, which saves it to Anduril's **Pendientes**, or discards it. Never save them with Anduril's \`save_task\` yourself. Decisions do not go there: they are settled in the conversation.
 
 ${SUBAGENT_BRIEF}
 ${reportFormat('direct')}`

@@ -79,6 +79,8 @@ let awaited
 // How long a session asked for (idea, orchestrator) is waited for.
 const AWAIT_MS = 30_000
 let current
+// The ideas you approved or discarded in Ideas, hidden while the session's mod takes the decision.
+const decided = new Set()
 // The hub's sessions at the last poll, for a dictation that names one.
 let knownSessions = []
 let isHubDown = false
@@ -491,6 +493,9 @@ async function tick() {
   const work = {
     steps: current?.steps ?? [],
     prs: current?.prs,
+    // An idea you decided leaves at once; one Anduril refused comes back under a new id.
+    proposals: (current?.proposals ?? []).filter(idea => !decided.has(idea.id)),
+    anduril: current?.anduril,
     branchPr: current?.ci?.pr,
     notes: current?.notes ?? [],
     audit: current === undefined ? null : await api.audit(current.sessionId),
@@ -742,6 +747,22 @@ log.addEventListener('click', async event => {
   if (!link) return
   event.preventDefault()
   if (!(await api.openLink(link.title))) note.textContent = 'Ese enlace no es una dirección web: no lo abrí.'
+})
+
+// An idea proposed in Ideas: ✓ sends it to Anduril through the session's mod, ✗ drops it.
+$('ideas').addEventListener('click', async event => {
+  const button = event.target.closest?.('button.approve[data-id], button.discard[data-id]')
+  if (!button || !current) return
+  const id = button.dataset.id
+  const isApproved = button.classList.contains('approve')
+  decided.add(id)
+  button.closest('li')?.remove()
+  const isQueued = await api.decide(current.sessionId, id, isApproved)
+  if (isQueued) note.textContent = isApproved ? 'Idea aprobada: se guarda en Anduril.' : 'Idea descartada.'
+  else {
+    decided.delete(id)
+    note.textContent = 'No se pudo enviar la decisión: el hub no la aceptó.'
+  }
 })
 
 // A pull request listed in Plan opens in the default browser.

@@ -84,6 +84,39 @@ test('a folder without a project shows how to start one and empty panels', () =>
   assert.equal(text('warnings'), 'Sin avisos.')
 })
 
+const PROPOSALS = [
+  { id: 'i1-1', name: 'Cache the audit', description: 'npm audit runs on every switch.' },
+  { id: 'i1-2', name: 'Retry the upload', description: '', project: 'anduril-bot', error: 'Anduril is closed' },
+]
+
+test('Ideas lists the proposed ideas with a button to approve and one to discard each, then the tasks in Anduril', () => {
+  const { panels, text, slots } = page()
+  panels.show(null, { proposals: PROPOSALS, anduril: { tasks: [{ name: 'Fix the header', description: 'On mobile.', status: 'todo' }] } })
+  assert.equal(
+    text('ideas'),
+    'Por aprobar · 2|Cache the audit|npm audit runs on every switch.|✓|✗|Retry the upload|Para anduril-bot|No se guardó: Anduril is closed|✓|✗|En Anduril · 1|Fix the header|On mobile.',
+  )
+  const approve = find(slots.ideas.content, 'button')
+  assert.equal(approve.className, 'approve')
+  assert.equal(approve.attributes['data-id'], 'i1-1')
+  assert.equal(approve.attributes.title, 'Aprobar: se guarda en Anduril')
+})
+
+test("Ideas keeps the project's own ideas, and says when Anduril has no tasks or cannot be read", () => {
+  const { panels, text } = page()
+  panels.show(project(), { anduril: { tasks: [] } })
+  assert.equal(text('ideas'), '1 elegida · 1 abierta · 1 descartada|✓|Towers|Anduril|○|Magnets|✗|Glass|En Anduril · 0|Sin tareas de este proyecto en Anduril.')
+  panels.show(null, { anduril: { isDown: true } })
+  assert.equal(text('ideas'), 'En Anduril|No pude leer Anduril: ¿está abierto?')
+})
+
+test('a new proposal makes Ideas glow, even in a folder without a project', () => {
+  const { panels, timers } = page()
+  panels.show(null, {})
+  panels.show(null, { proposals: PROPOSALS })
+  assert.equal(timers.length, 1)
+})
+
 const STEPS = [
   { text: 'Actualizar main', status: 'completed', runner: 'main' },
   { text: 'Portar el escáner', status: 'in_progress', runner: 'subagent', by: 'Port narsil-check audit' },

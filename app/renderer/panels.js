@@ -1,5 +1,6 @@
-// The panels around the map: Ideas and Brief, from the record of the shown session's folder (ported from
-// narsil-idea's browser dashboard); Plan, the shown conversation's task list as it keeps it, with who runs each
+// The panels around the map: Ideas, the ideas the shown conversation proposed for you to approve or discard, the
+// project's own ideas from its record (ported from narsil-idea's browser dashboard) and its tasks in Anduril; Brief,
+// from the record; Plan, the shown conversation's task list as it keeps it, with who runs each
 // step, or with no steps the repository's open pull requests, each opened in the browser by a click; and Warnings, what needs you across sessions, what Claude flagged in its task and the repository's known
 // vulnerabilities. Every text goes in as text. A panel is redrawn only when what it shows changed, and then glows
 // for a moment, so a change is easy to spot and a scroll is not lost.
@@ -12,6 +13,8 @@ const EMPTY = {
   plan: 'Sin tareas en esta conversación todavía.',
   warnings: 'Sin avisos.',
 }
+const NO_TASKS = 'Sin tareas de este proyecto en Anduril.'
+const ANDURIL_DOWN = 'No pude leer Anduril: ¿está abierto?'
 const NO_PRS = 'Sin PRs abiertos en este repositorio.'
 const NO_PROJECT = 'Sin proyecto en esta carpeta: /idea <nombre> empieza uno.'
 const ORDER = { chosen: 0, open: 1, discarded: 2 }
@@ -87,18 +90,65 @@ function pullRequests(prs, branchPr) {
   return [el('h3', '', `PRs abiertos · ${prs.length}`), node]
 }
 
+// The ideas waiting for you, each with a button to approve it (it goes to Anduril) and one to discard it.
+function proposed(proposals) {
+  if (!Array.isArray(proposals) || proposals.length === 0) return []
+  const node = el('ul', 'proposals')
+  for (const idea of proposals) {
+    const item = el('li', 'proposal')
+    const words = el('div', 'words')
+    words.append(el('span', 'name', idea.name))
+    if (idea.project) words.append(el('span', 'project', `Para ${idea.project}`))
+    if (idea.description) words.append(el('span', 'description', idea.description))
+    if (idea.error) words.append(el('span', 'error', `No se guardó: ${idea.error}`))
+    item.append(words, decision('approve', '✓', 'Aprobar: se guarda en Anduril', idea.id), decision('discard', '✗', 'Descartar', idea.id))
+    node.append(item)
+  }
+  return [el('h3', '', `Por aprobar · ${proposals.length}`), node]
+}
+
+function decision(className, mark, title, id) {
+  const button = el('button', className, mark)
+  button.setAttribute('type', 'button')
+  button.setAttribute('title', title)
+  button.setAttribute('aria-label', title)
+  button.setAttribute('data-id', id)
+  return button
+}
+
+// The project's own ideas, from the record idea mode keeps.
+function recorded(project) {
+  if (!project?.ideas.length) return []
+  const node = el('ul', 'ideas')
+  for (const idea of [...project.ideas].sort((a, b) => ORDER[a.status] - ORDER[b.status])) {
+    const item = el('li', `idea ${idea.status}`)
+    item.append(el('span', 'mark', MARK[idea.status]), el('span', 'text', idea.text))
+    if (idea.isSent) item.append(el('span', 'badge', 'Anduril'))
+    node.append(item)
+  }
+  return [el('p', 'counts', ideaCounts(project.ideas)), node]
+}
+
+// The project's open tasks in Anduril: unknown draws nothing.
+function inAnduril(anduril) {
+  if (anduril?.isDown) return [el('h3', '', 'En Anduril'), empty(ANDURIL_DOWN)]
+  if (!Array.isArray(anduril?.tasks)) return []
+  if (anduril.tasks.length === 0) return [el('h3', '', 'En Anduril · 0'), empty(NO_TASKS)]
+  const node = el('ul', 'tasks')
+  for (const task of anduril.tasks) {
+    const item = el('li', 'task')
+    item.append(el('span', 'name', task.name))
+    if (task.description) item.append(el('span', 'description', task.description))
+    node.append(item)
+  }
+  return [el('h3', '', `En Anduril · ${anduril.tasks.length}`), node]
+}
+
 // One drawing per panel, from what show() was given.
 const DRAW = {
-  ideas({ project }) {
-    if (!project?.ideas.length) return [empty(EMPTY.ideas)]
-    const node = el('ul', 'ideas')
-    for (const idea of [...project.ideas].sort((a, b) => ORDER[a.status] - ORDER[b.status])) {
-      const item = el('li', `idea ${idea.status}`)
-      item.append(el('span', 'mark', MARK[idea.status]), el('span', 'text', idea.text))
-      if (idea.isSent) item.append(el('span', 'badge', 'Anduril'))
-      node.append(item)
-    }
-    return [el('p', 'counts', ideaCounts(project.ideas)), node]
+  ideas({ project, proposals, anduril }) {
+    const nodes = [...proposed(proposals), ...recorded(project), ...inAnduril(anduril)]
+    return nodes.length > 0 ? nodes : [empty(EMPTY.ideas)]
   },
   brief({ project }) {
     if (!project) return [empty(NO_PROJECT)]
@@ -142,7 +192,7 @@ const DRAW = {
 // What each panel shows, as a key: the panel is redrawn only when it changed. The audit counts by its findings
 // (a scan under way keeps the last one drawn).
 const PART = {
-  ideas: ({ project }) => project?.ideas,
+  ideas: ({ project, proposals, anduril }) => [project?.ideas ?? null, proposals ?? null, anduril ?? null],
   brief: ({ project }) => project && [project.name, project.brief],
   plan: ({ steps, prs, branchPr }) => (steps.length > 0 ? steps : [prs ?? null, branchPr ?? null]),
   warnings: ({ alerts, notes, audit }) => [alerts, notes, audit?.state === 'done' ? audit.findings : audit?.state === 'error' ? audit.message : null],
@@ -150,7 +200,7 @@ const PART = {
 
 /**
  * The panels, each `slots[name] = { content, panel }`: the element whose children it replaces and the panel that
- * glows. `show(project, { isNewSession, alerts, steps, prs, branchPr, notes, audit })` draws a record (null: the folder
+ * glows. `show(project, { isNewSession, alerts, steps, prs, branchPr, proposals, anduril, notes, audit })` draws a record (null: the folder
  * has none), the shown conversation's steps (or its repository's open pull requests, the branch's own marked) and Claude's warnings, the orchestration's warnings, and the repository's audit
  * (`{ state: 'done', findings }`, `{ state: 'error', message }`, or anything else to keep the last one drawn).
  */
@@ -158,10 +208,10 @@ export function createPanels(slots, { setTimer = setTimeout } = {}) {
   const drawn = new Map()
   let audit
 
-  function show(project, { isNewSession = false, alerts = [], steps = [], prs, branchPr, notes = [], audit: next } = {}) {
+  function show(project, { isNewSession = false, alerts = [], steps = [], prs, branchPr, proposals, anduril, notes = [], audit: next } = {}) {
     if (isNewSession) audit = undefined
     if (next?.state === 'done' || next?.state === 'error') audit = next
-    const view = { project, alerts, steps, prs, branchPr, notes, audit }
+    const view = { project, alerts, steps, prs, branchPr, proposals, anduril, notes, audit }
     for (const name of PANELS) {
       const slot = slots[name]
       if (!slot) continue
@@ -170,8 +220,8 @@ export function createPanels(slots, { setTimer = setTimeout } = {}) {
       const isFirst = !drawn.has(name)
       drawn.set(name, key)
       slot.content.replaceChildren(...DRAW[name](view))
-      // Plan and Warnings are the conversation's own, so they glow even where the folder has no project.
-      if (isFirst || isNewSession || (!project && (name === 'ideas' || name === 'brief'))) continue
+      // Ideas, Plan and Warnings hold the conversation's own, so they glow even where the folder has no project.
+      if (isFirst || isNewSession || (!project && name === 'brief')) continue
       slot.panel.classList.add('is-fresh')
       setTimer(() => slot.panel.classList.remove('is-fresh'), FRESH_MS)
     }
