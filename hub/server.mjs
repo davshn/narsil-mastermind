@@ -90,6 +90,12 @@ async function route(req, res, url) {
     registry.reportSession(await readJson(req))
     return undefined
   }
+  const sessionPath = pathname.match(/^\/sessions\/([^/]+)$/)
+  if (method === 'DELETE' && sessionPath) {
+    if (!SESSION_ID.test(sessionPath[1])) throw new Refusal(400, 'bad session id')
+    registry.forgetSession(sessionPath[1])
+    return undefined
+  }
   const eventPath = pathname.match(/^\/sessions\/([^/]+)\/events$/)
   if (method === 'POST' && eventPath) {
     // A session id has nothing to decode: anything else is not one.

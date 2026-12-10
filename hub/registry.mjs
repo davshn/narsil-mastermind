@@ -252,6 +252,13 @@ export function createRegistry(now = () => Date.now()) {
     prompts.set(sessionId, [...(prompts.get(sessionId) ?? []), { text: value }])
   }
 
+  /** Forgets a session the window removed, with what was chosen and queued for it; a new report brings it back. */
+  function forgetSession(sessionId) {
+    if (!sessions.delete(sessionId)) throw new Refusal(404, 'unknown session')
+    choices.delete(sessionId)
+    prompts.delete(sessionId)
+  }
+
   function takePrompts(sessionId) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
     const queued = prompts.get(sessionId) ?? []
@@ -382,6 +389,7 @@ export function createRegistry(now = () => Date.now()) {
   return {
     reportSession,
     listSessions,
+    forgetSession,
     addEvent,
     eventsSince,
     queuePrompt,

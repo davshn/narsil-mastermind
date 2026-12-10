@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { cacheShort, cacheText, contextOf, conversationRows, stateOf, tokensLabel } from '../renderer/conversations.js'
+import { cacheShort, cacheText, contextOf, conversationRows, keptOrder, stateOf, tokensLabel } from '../renderer/conversations.js'
 
 const session = (sessionId, status, extra = {}) => ({ sessionId, cwd: `E:\\Proyectos\\${sessionId}`, title: sessionId, status, ...extra })
 
@@ -37,7 +37,23 @@ test('the cache counts the whole minutes it has left, then says it went cold', (
   assert.equal(cacheShort('Caché fría'), '🧊 fría')
 })
 
-test('the session shown goes first, then by need, keeping the hub order among equals', () => {
+test('each row keeps its place: a change of state or of the session shown moves none, a new one goes last', () => {
+  const order = keptOrder([], [session('a', 'working'), session('b', 'idle')])
+  const later = [session('c', 'error'), session('b', 'waiting'), session('a', 'done')]
+  const rows = conversationRows(later, 'b', 0, order)
+  assert.deepEqual(
+    rows.map(row => [row.sessionId, row.isShown]),
+    [
+      ['a', false],
+      ['b', true],
+      ['c', false],
+    ],
+  )
+  assert.deepEqual(keptOrder(order, later), ['a', 'b', 'c'])
+  assert.deepEqual(keptOrder(['a', 'b', 'c'], [session('c', 'idle')]), ['a', 'b', 'c'])
+})
+
+test('a row carries its state, context and cache, in the hub order while it has no place yet', () => {
   const sessions = [
     session('pet', 'done'),
     session('anduril', 'working', { context: { percent: 70, tokens: 140_000, window: 200_000 } }),
@@ -50,15 +66,15 @@ test('the session shown goes first, then by need, keeping the hub order among eq
   assert.deepEqual(
     rows.map(row => [row.name, row.label, row.isShown]),
     [
+      ['pet', 'TERMINADA', false],
+      ['anduril', 'TRABAJANDO', false],
       ['mastermind', 'PARADA', true],
       ['check', 'ERROR', false],
       ['landing', 'TE NECESITA', false],
-      ['anduril', 'TRABAJANDO', false],
       ['watch', 'TRABAJANDO', false],
-      ['pet', 'TERMINADA', false],
     ],
   )
-  assert.deepEqual(rows[0], {
+  assert.deepEqual(rows[2], {
     sessionId: 'mastermind',
     name: 'mastermind',
     isShown: true,
@@ -67,7 +83,7 @@ test('the session shown goes first, then by need, keeping the hub order among eq
     label: 'PARADA',
     cache: 'Caché: 17 min',
   })
-  assert.deepEqual(rows[3].context, { percent: 70, level: 'high', note: '140k / 200k' })
+  assert.deepEqual(rows[1].context, { percent: 70, level: 'high', note: '140k / 200k' })
 })
 
 test('a row is named by its repository, with its worktree when another row shares the repository', () => {
@@ -82,6 +98,6 @@ test('a row is named by its repository, with its worktree when another row share
   )
   assert.deepEqual(
     rows.map(row => row.name),
-    ['narsil-mastermind', 'narsil-mastermind · mystifying-carson-ec6c9d', 'anduril-bot'],
+    ['narsil-mastermind · mystifying-carson-ec6c9d', 'narsil-mastermind', 'anduril-bot'],
   )
 })

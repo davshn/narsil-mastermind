@@ -1,9 +1,9 @@
-// What the page may ask of the hub, and nothing more: nine calls, each checking
+// What the page may ask of the hub, and nothing more: ten calls, each checking
 // what the page sends before a request is made. The page runs sandboxed and
 // is treated as untrusted input; the token stays in the main process.
 // Each call answers the hub's JSON (or true for a send; for project, the
 // record of the session's folder; for audit, its vulnerability audit), or null when the hub is down or the input
-// is refused.
+// is refused. forget removes a session from the list.
 'use strict'
 
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
@@ -89,6 +89,7 @@ function createBridge(hub, projects = { read: async () => null }, audits = { rea
       if (!SESSION_ID.test(String(sessionId)) || !value || value.length > PROMPT_MAX) return Promise.resolve(null)
       return send(`/sessions/${sessionId}/prompts`, { text: value })
     },
+    forget: async sessionId => (SESSION_ID.test(String(sessionId)) && (await hub.request('DELETE', `/sessions/${sessionId}`)).ok ? true : null),
     // The model and effort the session's mod sends with each step of its main conversation; answers the choice held.
     choose: (sessionId, choice) => {
       const checked = checkedChoice(choice)

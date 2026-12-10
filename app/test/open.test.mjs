@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { newSessionIn, openFrom, openOrder } from '../renderer/open.js'
+import { archiveOrder, newSessionIn, openFrom, openOrder } from '../renderer/open.js'
 
 const repo = name => ({ name, path: `E:\\Proyectos\\${name}` })
 const REPOS = [repo('anduril'), repo('narsil-pet'), repo('narsil-check'), repo('narsil-mastermind'), repo('portfolio-v3')]
@@ -41,6 +41,11 @@ test('the order tells Claude to start an independent session there, show it, and
     assert.ok(order.includes(part), part)
   }
   assert.ok(openOrder(REPOS[0]).includes('Espera instrucciones del dueño.'))
+})
+
+test('the order to archive a session names it by id and asks for nothing else', () => {
+  const order = archiveOrder({ sessionId: 'local_abc-1', name: 'anduril' })
+  for (const part of ['archive_session', 'local_abc-1', 'anduril', 'No hagas nada más']) assert.ok(order.includes(part), part)
 })
 
 test('the session followed is a new one in that folder, or a worktree of it', () => {

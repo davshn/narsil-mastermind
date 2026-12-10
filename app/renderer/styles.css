@@ -64,11 +64,6 @@ body {
 
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 22px 0; }
 .top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .04em; color: var(--accent); }
-.picker { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-.picker select {
-  min-width: 260px; max-width: 420px; padding: 4px 8px; border-radius: 6px;
-  background: var(--panel-2); color: var(--ink); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); font: inherit;
-}
 .hub { margin-left: auto; font-size: 12px; color: var(--muted); }
 /* The plan's limits: each a chip filled as far as it is used, amber at the spending brake. */
 .limits { margin-left: auto; display: flex; gap: 10px; }
@@ -192,6 +187,26 @@ body {
   background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .conversation-open:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.conversation-remove { color: var(--muted); border-color: color-mix(in srgb, var(--ink) 20%, transparent); }
+.conversation-remove:hover { color: #f0435a; background: color-mix(in srgb, #f0435a 14%, transparent); }
+.panel h2.with-action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.conversation-add {
+  width: 26px; height: 26px; border-radius: 8px; font: inherit; font-size: 17px; line-height: 1; cursor: pointer; color: var(--accent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.conversation-add:hover, .conversation-add[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.new-conversation { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.new-conversation[hidden] { display: none; }
+.new-conversation select, .new-conversation input {
+  padding: 5px 8px; border-radius: 6px; font: inherit; font-size: 13px;
+  background: var(--panel-2); color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.new-conversation-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.new-conversation-actions button {
+  padding: 4px 12px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.new-conversation-actions button[type="submit"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .warn .content ul { color: var(--amber); }
 .warn .content h3 { margin: 10px 0 4px; font-size: 13px; color: var(--amber); }
 .warn .content h3:first-child { margin-top: 0; }
