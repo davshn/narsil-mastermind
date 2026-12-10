@@ -83,6 +83,25 @@ const prOf = value => {
   if (number === undefined || url === undefined) return undefined
   return { number, title: typeof value.title === 'string' ? value.title.slice(0, 200) : '', url, isDraft: value.isDraft === true }
 }
+// Ideas Claude proposed for the owner, by the id the window decides them by, and the project's open tasks in Anduril
+// (or that Anduril could not be read).
+const IDEA_ID = /^[A-Za-z0-9-]{1,40}$/
+const PROPOSALS_MAX = 20
+const TASKS_MAX = 30
+const proposalOf = value => {
+  if (!value || typeof value !== 'object' || !IDEA_ID.test(value.id ?? '')) return undefined
+  const name = text(value.name, 120)?.trim()
+  if (!name) return undefined
+  const error = text(value.error, 200)?.trim()
+  const project = typeof value.project === 'string' && /^[A-Za-z0-9._ -]{1,80}$/.test(value.project) ? value.project : undefined
+  return { id: value.id, name, description: text(value.description, 1000) ?? '', ...(project ? { project } : {}), ...(error ? { error } : {}) }
+}
+const taskOf = value => {
+  if (!value || typeof value !== 'object') return undefined
+  const name = text(value.name, 120)?.trim()
+  if (!name) return undefined
+  return { name, description: text(value.description, 1000) ?? '', status: text(value.status, 20) ?? 'todo' }
+}
 const SESSION_FIELDS = {
   role: oneOf(['orchestrator']),
   model: matching(MODEL_NAME),
@@ -105,6 +124,15 @@ const SESSION_FIELDS = {
     const base = text(value.base, 200)
     const behind = value.behind === null ? null : count(1_000_000)(value.behind)
     return name && base && behind !== undefined ? { name, base, behind } : undefined
+  },
+  proposals: value => {
+    const kept = Array.isArray(value) ? value.slice(0, PROPOSALS_MAX).map(proposalOf).filter(Boolean) : []
+    return kept.length > 0 ? kept : undefined
+  },
+  anduril: value => {
+    if (!value || typeof value !== 'object') return undefined
+    if (value.isDown === true) return { isDown: true }
+    return Array.isArray(value.tasks) ? { tasks: value.tasks.slice(0, TASKS_MAX).map(taskOf).filter(Boolean) } : undefined
   },
   prs: value => (Array.isArray(value) ? value.slice(0, PRS_MAX).map(prOf).filter(Boolean) : undefined),
   steps: value => {
@@ -269,6 +297,24 @@ export function createRegistry(now = () => Date.now()) {
     if (!sessions.delete(sessionId)) throw new Refusal(404, 'unknown session')
     choices.delete(sessionId)
     prompts.delete(sessionId)
+    decisions.delete(sessionId)
+  }
+
+  // The window's decisions on proposed ideas, until the session's mod takes them.
+  const decisions = new Map()
+  const DECISIONS_MAX = 50
+
+  function queueDecision(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (!IDEA_ID.test(data?.id ?? '') || typeof data.approve !== 'boolean') throw new Refusal(400, 'a decision is an idea id and approve true or false')
+    decisions.set(sessionId, [...(decisions.get(sessionId) ?? []), { id: data.id, approve: data.approve }].slice(-DECISIONS_MAX))
+  }
+
+  function takeDecisions(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    const queued = decisions.get(sessionId) ?? []
+    decisions.delete(sessionId)
+    return queued
   }
 
   function takePrompts(sessionId) {
@@ -422,6 +468,8 @@ export function createRegistry(now = () => Date.now()) {
     eventsSince,
     queuePrompt,
     takePrompts,
+    queueDecision,
+    takeDecisions,
     choose,
     readChoice,
     addChat,

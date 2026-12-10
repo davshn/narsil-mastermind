@@ -14,6 +14,7 @@ import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
 import type { XpReason } from './xp'
 import { endMood, isAskingTool, isQuietTool, toolMood } from './mood'
 import type { Mood } from './mood'
+import { PROPOSE_TOOL_NAME, applyDecisions, hasProposals, projectName, proposalFields, proposeIdea, readTasks, startProposals } from './proposals/register'
 import { WARNINGS_TOOL_NAME, clearNext, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
 import {
   feedCompactEnd,
@@ -116,7 +117,7 @@ function status(): Status {
   return outcome
 }
 
-// The repository's pull request and branch, read off the beat at most every REPO_EVERY_MS.
+// The repository's pull request and branch, and the project's tasks in Anduril, read off the beat at most every REPO_EVERY_MS.
 async function readRepo($: EngineInterface): Promise<void> {
   if (isReadingRepo) return
   isReadingRepo = true
@@ -124,6 +125,7 @@ async function readRepo($: EngineInterface): Promise<void> {
     const now = await $.clock.now()
     if (now - repoReadAt < REPO_EVERY_MS) return
     repoReadAt = now
+    await readTasks($, await project($)).catch(() => undefined)
     if (!(await $.session.repo())) {
       ci = branch = prs = undefined
       return
@@ -154,6 +156,7 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(branch ? { branch } : {}),
     ...(prs ? { prs } : {}),
     ...workFields(),
+    ...proposalFields(),
   }
 }
 
@@ -314,12 +317,24 @@ async function readChoice($: EngineInterface): Promise<void> {
   }
 }
 
+// The project the folder's ideas go to in Anduril: its repository's, read again only when the folder changes.
+let projectFor: { cwd: string; name: string } | undefined
+async function project($: EngineInterface): Promise<string> {
+  if (projectFor?.cwd === cwd) return projectFor.name
+  const repo = await $.session.repo().catch(() => null)
+  const name = projectName(repo?.root ?? cwd)
+  projectFor = { cwd, name }
+  return name
+}
+
 async function beat($: EngineInterface): Promise<void> {
   // Read here, not in report(): a turn's report goes out at once with the folder last read.
   await followCwd($)
   await readChoice($).catch(() => undefined)
   await report($).catch(() => undefined)
   await submitDictated($).catch(() => undefined)
+  // The owner's approvals from the window's Ideas: what changed goes out at once.
+  if (hasProposals() && (await applyDecisions($, sessionId, await project($)))) await report($).catch(() => undefined)
   // Off the beat's own work: what it reads goes with the next report.
   void readRepo($).catch(() => undefined)
 }
@@ -351,6 +366,7 @@ export const register: Register = on => {
     isTurnRunning = false
     openAsks = 0
     isSubmitting = false
+    projectFor = undefined
     lastReport = ci = branch = prs = approval = cache = requestAt = undefined
     hasSeeded = false
     clearNext()
@@ -375,6 +391,8 @@ export const register: Register = on => {
     await startBoss($).catch(() => undefined)
     // set_warnings, for the window's Warnings.
     await startWork($).catch(() => undefined)
+    // propose_idea, for the window's Ideas.
+    await startProposals($).catch(() => undefined)
     return next(e)
   })
 
@@ -581,6 +599,12 @@ export const register: Register = on => {
   // Claude's own warnings, for the window's Warnings: stored, then reported at once.
   on('tool.run', { tool: WARNINGS_TOOL_NAME as never }, async ($, e) => {
     const said = await setWarnings($, e as unknown as Record<string, unknown>)
+    void report($).catch(() => undefined)
+    return said
+  })
+  // Ideas proposed for the owner, for the window's Ideas: held, then reported at once.
+  on('tool.run', { tool: PROPOSE_TOOL_NAME as never }, async ($, e) => {
+    const said = await proposeIdea($, e as unknown as Record<string, unknown>)
     void report($).catch(() => undefined)
     return said
   })

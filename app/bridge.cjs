@@ -7,6 +7,7 @@
 'use strict'
 
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
+const IDEA_ID = /^[A-Za-z0-9-]{1,40}$/
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const PROMPT_MAX = 20_000
 // The longest picture name project.cjs gives the page, which the page sends back as `known`.
@@ -88,6 +89,11 @@ function createBridge(hub, projects = { read: async () => null }, audits = { rea
       const value = typeof text === 'string' ? text.trim() : ''
       if (!SESSION_ID.test(String(sessionId)) || !value || value.length > PROMPT_MAX) return Promise.resolve(null)
       return send(`/sessions/${sessionId}/prompts`, { text: value })
+    },
+    // The owner's approval (true) or discard (false) of an idea the session proposed, for its mod to take.
+    decide: (sessionId, ideaId, approve) => {
+      if (!SESSION_ID.test(String(sessionId)) || !IDEA_ID.test(String(ideaId)) || typeof approve !== 'boolean') return Promise.resolve(null)
+      return send(`/sessions/${sessionId}/decisions`, { id: ideaId, approve })
     },
     forget: async sessionId => (SESSION_ID.test(String(sessionId)) && (await hub.request('DELETE', `/sessions/${sessionId}`)).ok ? true : null),
     // The model and effort the session's mod sends with each step of its main conversation; answers the choice held.

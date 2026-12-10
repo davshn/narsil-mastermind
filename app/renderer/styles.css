@@ -146,6 +146,21 @@ body {
 }
 .content .step .runner.subagent { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, transparent); }
 .content .step .runner.session { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+/* Ideas: the ideas waiting for you, each with ✓ and ✗, and the project's tasks in Anduril. */
+.content ul.proposals, .content ul.tasks { list-style: none; padding-left: 0; margin: 0 0 8px; }
+.content .proposal { display: flex; gap: 6px; align-items: flex-start; padding: 3px 0; }
+.content .proposal .words, .content .task { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.content .task { padding: 2px 0; }
+.content .proposal .name, .content .task .name { color: var(--ink); }
+.content .proposal .description, .content .task .description { color: var(--muted); font-size: 12px; }
+.content .proposal .error { color: var(--accent-2); font-size: 12px; }
+.content .proposal .project { color: var(--accent); font-size: 12px; }
+.content .proposal button {
+  flex: none; width: 26px; height: 26px; border-radius: 6px; cursor: pointer; font: inherit; line-height: 1;
+  background: none; color: var(--muted); border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.content .proposal .approve:hover, .content .proposal .approve:focus-visible { color: var(--accent); border-color: var(--accent); }
+.content .proposal .discard:hover, .content .proposal .discard:focus-visible { color: var(--accent-2); border-color: var(--accent-2); }
 /* Plan with no steps: the repository's open pull requests, each opened in the browser. */
 .content ul.prs { list-style: none; padding-left: 0; margin: 0; }
 .content .pr {

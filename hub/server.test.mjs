@@ -557,6 +557,42 @@ test('dictated prompts wait in their session queue until the mod takes them', as
   assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json, [])
 })
 
+test("a session's proposed ideas and the project's tasks in Anduril show in the list, malformed ones dropped", async t => {
+  const { port } = await startHub(t)
+  const proposals = [
+    { id: 'i1-1', name: 'Cache the audit', description: 'In app/main.cjs.' },
+    { id: 'i1-2', name: 'Retry', description: '', project: 'anduril-bot', error: 'Anduril is closed' },
+    { id: '<b>', name: 'Bad id', description: '' },
+    { id: 'i1-3', name: '', description: 'No name' },
+  ]
+  const anduril = { tasks: [{ name: 'Fix the header', description: 'On mobile.', status: 'todo' }, { name: '', description: '', status: 'todo' }] }
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', proposals, anduril } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.deepEqual(session.proposals, proposals.slice(0, 2))
+  assert.deepEqual(session.anduril, { tasks: [anduril.tasks[0]] })
+
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', anduril: { isDown: true } } })
+  assert.deepEqual((await call(port, 'GET', '/sessions')).json[0].anduril, { isDown: true })
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', anduril: { tasks: 'many' } } })
+  assert.equal((await call(port, 'GET', '/sessions')).json[0].anduril, undefined)
+})
+
+test("the window's decisions on proposed ideas wait in the hub until the mod takes them", async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/decisions', { body: { id: 'i1-1', approve: true } })).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/decisions', { body: { id: 'i1-2', approve: false } })).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/decisions', { body: { id: 'i1-3', approve: 'yes' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/decisions', { body: { id: '<b>', approve: true } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/decisions', { body: { id: 'i1-1', approve: true } })).status, 404)
+
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/decisions')).json, [
+    { id: 'i1-1', approve: true },
+    { id: 'i1-2', approve: false },
+  ])
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/decisions')).json, [])
+})
+
 test('a prompt needs text and a session the hub knows', async t => {
   const { port } = await startHub(t)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })

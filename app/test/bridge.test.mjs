@@ -42,6 +42,20 @@ test('each call goes to its hub request', async () => {
   ])
 })
 
+test('decide sends the approval or discard of a proposed idea, and refuses anything else', async () => {
+  const hub = fakeHub()
+  const bridge = createBridge(hub)
+  await bridge.decide('local_a1', 'i1-1', true)
+  await bridge.decide('local_a1', 'i1-2', false)
+  for (const refused of [bridge.decide('bad id', 'i1-1', true), bridge.decide('local_a1', '../quit', true), bridge.decide('local_a1', 'i1-1', 'yes')]) {
+    assert.equal(await refused, null)
+  }
+  assert.deepEqual(hub.calls, [
+    ['POST', '/sessions/local_a1/decisions', { id: 'i1-1', approve: true }],
+    ['POST', '/sessions/local_a1/decisions', { id: 'i1-2', approve: false }],
+  ])
+})
+
 test('what the page sends is checked before it reaches the hub', async () => {
   const hub = fakeHub()
   const bridge = createBridge(hub)
