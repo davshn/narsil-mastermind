@@ -11,7 +11,7 @@ const QUESTION = { question: '¿Sigo con el paso 9?', header: 'Paso', multiSelec
 const question = (id = 'q1', more = {}) => ({ id, sessionId: 's1', kind: 'question', questions: [QUESTION], openedAt: 0, ...more })
 
 // The approver with a voice the test ends by hand, a hub that takes every reply unless told not to, and a clock.
-function setup({ isTaken = true, name = 'mastermind' } = {}) {
+function setup({ isTaken = true, name = 'mastermind', canHear = () => true } = {}) {
   let clock = 0
   const holds = []
   // Each time the approver opened the microphone for an answer.
@@ -35,6 +35,7 @@ function setup({ isTaken = true, name = 'mastermind' } = {}) {
     now: () => clock,
     onStep: (id, step, detail) => steps.push([id, step, detail]),
     listen: () => listens.push(clock),
+    canHear,
   })
   const at = ms => (clock = ms)
   const heard = (confidence = 'High') => approver.confirm({ type: 'confirm', confidence, isolated: true })
@@ -406,4 +407,38 @@ test('Narsil is spelled out in anything the window reads, so its own voice does 
 
 test('a session told apart by its worktree is read with a comma, not the dot the window shows', () => {
   assert.equal(permissionSpeech('narsil-mastermind · voice-attachments', permission('p', { summary: '' })).text, 'mastermind, voice-attachments pide permiso para Bash. ¿Lo apruebas?')
+})
+
+test('options are read and named by number up to ten', () => {
+  const options = Array.from({ length: 10 }, (_, i) => ({ label: `Opción ${String.fromCharCode(65 + i)}` }))
+  const ten = { question: '¿Cuál?', header: 'Una', multiSelect: false, options }
+  assert.match(questionSpeech('m', ten), /Siete: Opción G\. Ocho: Opción H\. Nueve: Opción I\. Diez: Opción J\./)
+  for (const [said, label] of [['la siete', 'Opción G'], ['octava', 'Opción H'], ['la nueve', 'Opción I'], ['décima', 'Opción J'], ['10', 'Opción J']]) {
+    assert.deepEqual(answerFrom(ten, said), { chosen: [label], other: '' }, said)
+  }
+  assert.deepEqual(answerFrom(QUESTION, 'la siete'), { chosen: [], other: 'la siete' })
+})
+
+test('a label is named only by its whole words, not inside another word or label', () => {
+  const close = { question: '¿Qué hago?', header: 'Paso', multiSelect: false, options: [{ label: 'Push' }, { label: 'Pushear todo' }, { label: 'No' }] }
+  assert.deepEqual(answerFrom(close, 'pushear todo'), { chosen: ['Pushear todo'], other: '' })
+  assert.deepEqual(answerFrom(close, 'push'), { chosen: ['Push'], other: '' })
+  assert.deepEqual(answerFrom(close, 'nota aparte'), { chosen: [], other: 'nota aparte' })
+})
+
+test('with the microphone muted, an ask is read with where to answer it, and left to its card', async () => {
+  const context = setup({ canHear: () => false })
+  context.approver.asks([permission(), question('q1', { openedAt: 1 })])
+  assert.equal(context.spoken[0].text, 'mastermind pide permiso para Bash: npm test. El micrófono está silenciado: apruébalo en su tarjeta.')
+  await ends(context)
+  assert.deepEqual(context.steps.at(-1), ['p1', 'card', 'deaf'])
+  context.at(3_000)
+  assert.equal(context.heard(), false)
+  context.approver.asks([question('q1', { openedAt: 1 })])
+  assert.equal(context.spoken[1].text, 'mastermind pregunta: ¿Sigo con el paso 9? El micrófono está silenciado: respóndelo en su tarjeta.')
+  await ends(context)
+  assert.deepEqual(context.steps.at(-1), ['q1', 'card', 'deaf'])
+  assert.deepEqual(context.listens, [])
+  assert.deepEqual(context.replies, [])
+  assert.equal(approvalNote('card', 'deaf'), 'El micrófono está silenciado: respóndelo aquí.')
 })

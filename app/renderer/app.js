@@ -31,6 +31,7 @@ import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
 const POLL_MS = 1000
+const ASK_POLL_MS = 250
 /** The map is redrawn at most this often, as in narsil-check: each redraw replaces the whole SVG. */
 const REDRAW_MS = 400
 /** Even with nothing new, a redraw now and then drops what has faded out. */
@@ -153,6 +154,7 @@ function tell(text) {
 }
 // Whether an ask holds the voice: it waits for «Confirmo» or a dictated answer.
 let isAskHeld = false
+let isMicMuted = false
 // Which of Fish Audio's models read the last piece: 'free' or 'paid'.
 let readingTier = 'free'
 const speaker = createSpeaker({
@@ -193,6 +195,7 @@ const approver = createApprover({
   onStep: (askId, step, detail) => cards.note(askId, approvalNote(step, detail)),
   // A question read whole opens the microphone for its answer, as a reply does: no «Narsil» needed.
   listen: () => void api.voice?.dictate({ reply: true }),
+  canHear: () => !isMicMuted,
 })
 
 speakerButton.addEventListener('click', () => {
@@ -446,12 +449,6 @@ async function tick() {
   followBriefing(sessions)
   for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
   names = new Map(sessions.map(s => [s.sessionId, sessionName(s, sessions)]))
-  const asks = await api.asks()
-  if (asks !== null) {
-    cards.show(asks)
-    approver.asks(asks)
-  }
-
   const events = await api.events(boards.since)
   if (events !== null) boards.take(events)
 
@@ -519,7 +516,27 @@ async function loop() {
   } catch {
     showHub(false)
   }
+  if (!isAsking) {
+    isAsking = true
+    void askLoop()
+  }
   setTimeout(loop, POLL_MS)
+}
+
+// The asks are fetched on their own and often, so a permission is read as soon as it arrives; they start once the
+// first round has named the sessions.
+let isAsking = false
+async function askLoop() {
+  try {
+    const asks = await api.asks()
+    if (asks !== null) {
+      cards.show(asks)
+      approver.asks(asks)
+    }
+  } catch {
+    // The main round says when the hub is down.
+  }
+  setTimeout(askLoop, ASK_POLL_MS)
 }
 
 // Shows a session, picked in Conversaciones or by voice, and reads its last answer.
@@ -830,6 +847,7 @@ document.addEventListener('paste', event => {
 // The voice: "Narsil" or the microphone opens a dictation; its text goes to the session shown, as the chat
 // box's does. A dictation that cannot be sent waits in the box, never lost.
 function showVoice(state) {
+  isMicMuted = state.ear === 'muted'
   for (const [button, look] of [
     [mic, micFor(state)],
     [micMute, muteFor(state)],
