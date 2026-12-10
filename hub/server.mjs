@@ -87,7 +87,8 @@ async function route(req, res, url) {
   const method = req.method
   if (method === 'GET' && pathname === '/sessions') return registry.listSessions()
   if (method === 'POST' && pathname === '/sessions') {
-    registry.reportSession(await readJson(req))
+    // 201 for a session the hub did not know: it may rebuild its chat (POST /sessions/<id>/chat/seed).
+    if (registry.reportSession(await readJson(req)).isNew) res.statusCode = 201
     return undefined
   }
   const sessionPath = pathname.match(/^\/sessions\/([^/]+)$/)
@@ -115,6 +116,11 @@ async function route(req, res, url) {
     if (!SESSION_ID.test(choicePath[1])) throw new Refusal(400, 'bad session id')
     if (method === 'GET') return registry.readChoice(choicePath[1])
     return registry.choose(choicePath[1], await readJson(req))
+  }
+  const seedPath = pathname.match(/^\/sessions\/([^/]+)\/chat\/seed$/)
+  if (method === 'POST' && seedPath) {
+    if (!SESSION_ID.test(seedPath[1])) throw new Refusal(400, 'bad session id')
+    return registry.seedChat(seedPath[1], await readJson(req))
   }
   const chatPath = pathname.match(/^\/sessions\/([^/]+)\/chat$/)
   if (chatPath && (method === 'POST' || method === 'GET')) {
