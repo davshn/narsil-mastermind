@@ -304,6 +304,8 @@ body {
 .speaker[aria-pressed="true"] .waves { display: none; }
 .speaker[aria-pressed="true"] .slash { display: inline; }
 /* Reading aloud: the speaker glows. */
+.mic-mute:disabled { opacity: .55; cursor: not-allowed; }
+.mic-mute[aria-pressed="true"] { color: #f0435a; border-color: color-mix(in srgb, #f0435a 60%, transparent); background: color-mix(in srgb, #f0435a 12%, transparent); }
 .speaker.speaking { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
 /* The clip, beside the box: files for the next message. */
 .attach {

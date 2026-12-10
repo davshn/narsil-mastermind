@@ -7,7 +7,7 @@
 // silence after you spoke ends it. The page chimes as the microphone opens, so
 // the first chimeMs of audio are left out. The page gets, through publish:
 //   { type: 'state', ear, language?, reason?, dictation }
-//       ear: 'off' | 'starting' | 'ready' | 'unavailable'
+//       ear: 'off' | 'starting' | 'ready' | 'unavailable' | 'muted'
 //       dictation: 'idle' | 'connecting' | 'listening' | 'finishing'
 //   { type: 'text', text }      the words so far
 //   { type: 'done', text }      the dictation's text, for the page to send
@@ -204,6 +204,15 @@ function createVoice({
       if (dictation) cancel(dictation)
       earState = { ear: 'off' }
     },
+    // The microphone muted: the ear stops, so nothing hears you, and a dictation is dropped; unmuted, it starts again.
+    mute(isOn) {
+      if (isOn === (earState.ear === 'muted')) return
+      if (!isOn) return this.start()
+      ear.stop()
+      if (dictation) cancel(dictation)
+      earState = { ear: 'muted' }
+      showState()
+    },
     // The microphone button: starts a dictation, or ends the one going on. { reply: true }, after an
     // answer is read: starts one only when none goes on.
     dictate({ reply = false } = {}) {
@@ -212,8 +221,9 @@ function createVoice({
       begin()
     },
     state,
-    // One of the ear's events.
+    // One of the ear's events; a muted ear's last ones count for nothing.
     hear(event) {
+      if (earState.ear === 'muted') return
       switch (event.type) {
         case 'ready':
           earState = { ear: 'ready', language: event.language }

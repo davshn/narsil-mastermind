@@ -22,7 +22,7 @@ import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
 import { chatChanged, nextShown, placeOf, sessionName } from './view.js'
-import { chimeFor, micFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
+import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
 import { playChime } from './chime.js'
@@ -52,6 +52,7 @@ const attachedList = $('attached')
 const attachButton = $('attach')
 const chatPanel = $('chat')
 const mic = $('mic')
+const micMute = $('mic-mute')
 const speakerButton = $('speaker')
 
 let names = new Map()
@@ -829,11 +830,15 @@ document.addEventListener('paste', event => {
 // The voice: "Narsil" or the microphone opens a dictation; its text goes to the session shown, as the chat
 // box's does. A dictation that cannot be sent waits in the box, never lost.
 function showVoice(state) {
-  const look = micFor(state)
-  mic.disabled = look.disabled
-  mic.setAttribute('aria-pressed', String(look.pressed))
-  mic.title = look.title
-  mic.setAttribute('aria-label', look.title)
+  for (const [button, look] of [
+    [mic, micFor(state)],
+    [micMute, muteFor(state)],
+  ]) {
+    button.disabled = look.disabled
+    button.setAttribute('aria-pressed', String(look.pressed))
+    button.title = look.title
+    button.setAttribute('aria-label', look.title)
+  }
 }
 
 // Changing the session shown by voice. What it says shows under the chat too, so a muted voice still tells you.
@@ -1028,6 +1033,13 @@ if (api.voice) {
     showVoice(state)
   })
   mic.addEventListener('click', () => void api.voice.dictate())
+  // The mute closes the microphone itself: no «Narsil», no «Confirmo», no dictation until it is pressed again.
+  micMute.addEventListener('click', async () => {
+    const state = await api.voice.mute(micMute.getAttribute('aria-pressed') !== 'true')
+    if (!state) return
+    showVoice(state)
+    note.textContent = state.ear === 'muted' ? 'Micrófono silenciado: no escucho nada hasta que lo actives.' : 'Micrófono activado.'
+  })
 }
 
 setInterval(() => drawBoard(), REDRAW_MS)

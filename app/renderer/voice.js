@@ -21,11 +21,19 @@ const ERRORS = {
 /** The microphone button for a voice state: usable while the ear listens, pressed while dictating. */
 export function micFor(state) {
   if (state.ear === 'off') return { disabled: true, pressed: false, title: 'Voz apagada' }
+  if (state.ear === 'muted') return { disabled: true, pressed: false, title: 'Micrófono silenciado' }
   if (state.ear === 'starting' && state.dictation === 'idle') return { disabled: true, pressed: false, title: 'Arrancando el oído…' }
   if (state.ear === 'unavailable' && state.dictation === 'idle') return { disabled: true, pressed: false, title: UNAVAILABLE[state.reason] ?? 'La voz no está disponible' }
   if (state.dictation === 'connecting' || state.dictation === 'listening') return { disabled: false, pressed: true, title: 'Terminar el dictado' }
   if (state.dictation === 'finishing') return { disabled: true, pressed: true, title: 'Transcribiendo…' }
   return { disabled: false, pressed: false, title: 'Dictar (o di «Narsil»)' }
+}
+
+/** The microphone's mute button: pressed while muted; of no use while there is no ear to mute. */
+export function muteFor(state) {
+  if (state.ear === 'muted') return { disabled: false, pressed: true, title: 'Activar el micrófono' }
+  if (state.ear === 'off' || state.ear === 'unavailable') return { disabled: true, pressed: false, title: micFor(state).title }
+  return { disabled: false, pressed: false, title: 'Silenciar el micrófono' }
 }
 
 /** The note for a voice event, or undefined when it leaves the note as it is. */

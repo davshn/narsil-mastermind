@@ -456,3 +456,38 @@ test('Narsil heard 3 s after its burst ended, or after 3.2 s of voice, opens not
   voice.hear({ type: 'heard', word: 'wake', confidence: 'High' })
   assert.equal(opens.length, 0)
 })
+
+test('muting stops the ear and drops a dictation; nothing heard meanwhile counts, until unmuted', async () => {
+  const context = setup()
+  const { voice, ear, opens, published, last, narsil } = context
+  await dictating(context)
+  voice.mute(true)
+  assert.equal(ear.stopped, 1)
+  assert.equal(opens[0].closed, true)
+  assert.deepEqual(last('state'), { type: 'state', ear: 'muted', dictation: 'idle' })
+  voice.hear({ type: 'down' })
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  narsil()
+  voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
+  voice.dictate({ reply: true })
+  assert.equal(opens.length, 1)
+  assert.equal(published.filter(event => event.type === 'confirm').length, 0)
+  assert.deepEqual(voice.state(), { type: 'state', ear: 'muted', dictation: 'idle' })
+  voice.mute(true)
+  assert.equal(ear.stopped, 1)
+
+  voice.mute(false)
+  assert.equal(ear.started, 2)
+  assert.deepEqual(last('state'), { type: 'state', ear: 'starting', dictation: 'idle' })
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  assert.equal(voice.state().ear, 'ready')
+  voice.mute(false)
+  assert.equal(ear.started, 2)
+})
+
+test('a window that opens muted never starts the ear', () => {
+  const { voice, ear, last } = setup()
+  voice.mute(true)
+  assert.equal(ear.started, 0)
+  assert.deepEqual(last('state'), { type: 'state', ear: 'muted', dictation: 'idle' })
+})
