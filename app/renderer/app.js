@@ -717,6 +717,14 @@ async function sendToShown(text) {
   return isQueued
 }
 
+// A link in Claude's answers opens in the default browser; the main process opens only web addresses.
+log.addEventListener('click', async event => {
+  const link = event.target.closest?.('li.claude a[title]')
+  if (!link) return
+  event.preventDefault()
+  if (!(await api.openLink(link.title))) note.textContent = 'Ese enlace no es una dirección web: no lo abrí.'
+})
+
 form.addEventListener('submit', async event => {
   event.preventDefault()
   const text = input.value.trim()
