@@ -56,6 +56,8 @@ contextBridge.exposeInMainWorld('mastermind', {
     state: () => ipcRenderer.invoke('voice:state'),
     // { reply: true }: the microphone opened by itself for a reply, only when no dictation goes on.
     dictate: options => ipcRenderer.invoke('voice:dictate', { reply: options?.reply === true }),
+    // Mutes the microphone (true) or turns it back on (false), kept across restarts; answers the voice's state.
+    mute: isOn => ipcRenderer.invoke('voice:mute', isOn === true),
     // Fish Audio's voice for a piece of text: { audio, tier? } (base64 MP3) or { error, message?, tier? };
     // tier 'paid' when the paid model read it.
     say: text => ipcRenderer.invoke('voice:say', text),

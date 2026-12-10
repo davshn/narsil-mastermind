@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { micFor, voiceNote } from '../renderer/voice.js'
+import { micFor, muteFor, voiceNote } from '../renderer/voice.js'
 
 const state = (ear, dictation = 'idle', extra = {}) => ({ type: 'state', ear, dictation, ...extra })
 
@@ -98,4 +98,13 @@ test('the note says when the paid model starts reading, and when the free one is
   // A failure without a tier says nothing about which model reads.
   assert.equal(tierNote('paid', { error: 'connect' }), undefined)
   assert.equal(tierNote('free', { error: 'no-key' }), undefined)
+})
+
+test('a muted microphone shows on both buttons: the microphone off, the mute pressed to turn it back on', () => {
+  assert.deepEqual(micFor(state('muted')), { disabled: true, pressed: false, title: 'Micrófono silenciado' })
+  assert.deepEqual(muteFor(state('muted')), { disabled: false, pressed: true, title: 'Activar el micrófono' })
+  assert.deepEqual(muteFor(state('ready', 'listening')), { disabled: false, pressed: false, title: 'Silenciar el micrófono' })
+  assert.deepEqual(muteFor(state('starting')), { disabled: false, pressed: false, title: 'Silenciar el micrófono' })
+  assert.deepEqual(muteFor(state('off')), { disabled: true, pressed: false, title: 'Voz apagada' })
+  assert.deepEqual(muteFor(state('unavailable', 'idle', { reason: 'platform' })), { disabled: true, pressed: false, title: 'La voz necesita Windows' })
 })

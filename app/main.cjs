@@ -27,6 +27,7 @@ const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
 const { createProjectReader } = require('./project.cjs')
 const { createVoice } = require('./voice/controller.cjs')
+const { readMuted, saveMuted } = require('./voice/muted.cjs')
 const { endpointFrom, languageCodesFor, openDictation, readGeminiKey } = require('./voice/gemini.cjs')
 const { createListener } = require('./voice/listener.cjs')
 const { dictationVocabulary, projectNames } = require('./voice/vocabulary.cjs')
@@ -62,6 +63,13 @@ ipcMain.handle('voice:state', event => (isPage(event) ? (voice?.state() ?? VOICE
 ipcMain.handle('voice:dictate', (event, options) => {
   if (isPage(event)) voice?.dictate({ reply: options?.reply === true })
   return null
+})
+// The microphone's mute button: kept across restarts (voice/muted.cjs); answers the voice's state.
+ipcMain.handle('voice:mute', (event, isOn) => {
+  if (!isPage(event) || typeof isOn !== 'boolean') return null
+  saveMuted(app.getPath('userData'), isOn)
+  voice?.mute(isOn)
+  return voice?.state() ?? VOICE_OFF
 })
 
 // The window's voice out: the page asks for each piece it reads, and gets the
@@ -156,7 +164,8 @@ function startVoice(window) {
     },
   })
   void refreshProjects()
-  voice.start()
+  if (readMuted(app.getPath('userData'))) voice.mute(true)
+  else voice.start()
   window.on('closed', () => {
     voice.stop()
     voice = undefined
