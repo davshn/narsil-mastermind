@@ -279,12 +279,11 @@ export function createRegistry(now = () => Date.now()) {
     chats.set(sessionId, chat.slice(-CHAT_LIMIT))
   }
 
-  // The chat a session rebuilt from its own conversation, taken only while the hub holds none for it, so a seed never
-  // joins what the window already shows. Its entries keep their order, one millisecond apart.
+  // The chat a session rebuilt from its own conversation, which holds everything the hub was sent: it replaces what
+  // the hub held, so nothing shows twice. Its entries keep their order, one millisecond apart, before any sent later.
   function seedChat(sessionId, data) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
     if (!Array.isArray(data?.entries)) throw new Refusal(400, 'a seed has entries')
-    if (chats.get(sessionId)?.length) return { seeded: false }
     const kept = data.entries
       .filter(entry => (entry?.from === 'you' || entry?.from === 'claude') && text(entry.text, CHAT_TEXT_LIMIT)?.trim())
       .slice(-CHAT_LIMIT)

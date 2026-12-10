@@ -657,7 +657,7 @@ test('the chat keeps a session\'s prompts and answers, oldest first, the newest 
   assert.equal(chat.at(-1).from, 'claude')
 })
 
-test('a seed fills an empty chat from the conversation, keeps its order and the newest 50, and never joins a chat already there', async t => {
+test('a seed sets the chat from the conversation, keeps its order and the newest 50, and replaces what the hub held', async t => {
   const { port } = await startHub(t)
   await session(port)
   const entries = Array.from({ length: 52 }, (_, i) => ({ from: i % 2 ? 'claude' : 'you', text: `old ${i + 1}` }))
@@ -668,9 +668,15 @@ test('a seed fills an empty chat from the conversation, keeps its order and the 
   assert.equal(chat.length, 50)
   assert.deepEqual([chat[0].text, chat.at(-1).text], ['old 3', 'old 52'])
   assert.ok(chat.every((entry, i) => i === 0 || entry.at > chat[i - 1].at))
-  const again = await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries: [{ from: 'you', text: 'twice' }] } })
-  assert.deepEqual(again.json, { seeded: false })
-  assert.equal((await call(port, 'GET', '/sessions/local_a1/chat')).json.length, 50)
+  await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'you', text: 'live' } })
+  const again = await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries: [{ from: 'you', text: 'live' }, { from: 'claude', text: 'answer' }] } })
+  assert.deepEqual(again.json, { seeded: true })
+  const replaced = (await call(port, 'GET', '/sessions/local_a1/chat')).json
+  assert.deepEqual(replaced.map(entry => entry.text), ['live', 'answer'])
+  await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'you', text: 'next' } })
+  const after = (await call(port, 'GET', '/sessions/local_a1/chat')).json
+  assert.equal(after.at(-1).text, 'next')
+  assert.ok(after.at(-1).at > after.at(-2).at)
 })
 
 test('a seed drops entries without text or a speaker, and is refused for a session the hub does not know', async t => {
