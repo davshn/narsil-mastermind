@@ -20,4 +20,29 @@ async function openInClaude(sessionId, { openExternal }) {
   )
 }
 
-module.exports = { claudeLinkFor, openInClaude }
+// What a new conversation is for, written in its draft; longer is cut.
+const PROMPT_MAX = 2000
+
+/**
+ * The app's own link to a new conversation in a folder: it opens as a draft with what it is for already written, and
+ * you send it. Remote Control does not stop it, as it stops one conversation starting another.
+ */
+function newConversationLink(folder, prompt) {
+  const params = new URLSearchParams({ folder })
+  const text = typeof prompt === 'string' ? prompt.trim().slice(0, PROMPT_MAX) : ''
+  if (text) params.set('q', text)
+  params.set('source', 'desktop_action')
+  return `claude://code/new?${params.toString().replace(/\+/g, '%20')}`
+}
+
+/** Opens a new conversation in one of the repositories the window knows: true once the link was handed to Windows. */
+async function openNewConversation({ folder, prompt }, { repos, openExternal }) {
+  const repo = repos.find(known => typeof folder === 'string' && known.path === folder)
+  if (!repo) return false
+  return openExternal(newConversationLink(repo.path, prompt)).then(
+    () => true,
+    () => false,
+  )
+}
+
+module.exports = { claudeLinkFor, newConversationLink, openInClaude, openNewConversation }

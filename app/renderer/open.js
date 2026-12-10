@@ -1,6 +1,6 @@
 // Opening a new conversation by voice: «abre una conversación en anduril», or «… en anduril para arreglar el
-// login», names a repository of the projects folder. The window asks a conversation of Claude to start an
-// independent session there, and follows the session that appears in that folder. No DOM: app.js applies it.
+// login», names a repository of the projects folder. The Claude app opens a draft of a new conversation
+// there, and the window follows the session that appears in that folder. No DOM: app.js applies it.
 import { plain } from './approve.js'
 import { compact, fits, spelled } from './switch.js'
 
@@ -41,18 +41,6 @@ export function openFrom(text, repos) {
   if (!repo) return { unknown: name }
   const task = /\sen\s.+?\spara\s+(.+)$/i.exec(String(text))?.[1]?.trim()
   return task ? { repo, task } : { repo }
-}
-
-/** What the conversation that opens it is told: start an independent session there, show it, and nothing else. */
-export function openOrder(repo, task) {
-  const first = task ?? 'Espera instrucciones del dueño.'
-  return [
-    `Abre una conversación nueva e independiente en \`${repo.path}\`, pedida por voz desde la ventana de Narsil Mastermind:`,
-    `1. \`start_session\` con initiation "user_asked", context "fresh", cwd \`${repo.path}\`, use_worktree false, title "${task ? first.slice(0, 55) : `Conversación nueva en ${repo.name}`}", prompt «${first}» y background «Conversación abierta por voz desde la ventana de Narsil Mastermind en el repositorio ${repo.name}; el dueño la dirige directamente desde ahí.».`,
-    '2. `open_session_in` con esa sesión y target "focus"; si no se puede, con target "split".',
-    '3. `detach_session` con esa sesión, para que no dependa de esta conversación.',
-    'No hagas nada más y responde en una línea.',
-  ].join('\n')
 }
 
 /** What another conversation is told when the window removes a session: archive it in the Claude app, nothing else. */
