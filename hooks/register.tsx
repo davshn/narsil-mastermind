@@ -59,6 +59,9 @@ let isTurnRunning = false
 // The main loop's running turn, which the window's Detener ends; and whether the last one was stopped, by it or with Esc.
 let mainTurn: string | undefined
 let isPaused = false
+// A conversation you talk to, and whether you wrote to it yet: the app may start its process long before you do.
+let isInteractive = false
+let hasPrompted = false
 // Permissions and questions this session is waiting on, by voice or click.
 let openAsks = 0
 // The session's own turns ended so far: an open-ended ask stops waiting when its turn ends (stopped with Esc).
@@ -383,6 +386,8 @@ export const register: Register = on => {
     isTurnRunning = false
     mainTurn = undefined
     isPaused = false
+    isInteractive = e.isInteractive
+    hasPrompted = false
     openAsks = 0
     isSubmitting = false
     projectFor = undefined
@@ -432,6 +437,15 @@ export const register: Register = on => {
     // A subagent's turn and a task's notification are no message of yours.
     if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) {
       chat($, 'you', e.text)
+      // Your first message opens the window when it is closed by then, without holding the turn.
+      if (!hasPrompted) {
+        hasPrompted = true
+        if (sessionId && isInteractive) {
+          $.clock.after(0, async () => {
+            if (!(await isWindowOpen($).catch(() => true))) await openWindow($).catch(() => false)
+          })
+        }
+      }
       // Whatever the last report waited on, this message moves the session on.
       lastReport = undefined
       clearNext()
