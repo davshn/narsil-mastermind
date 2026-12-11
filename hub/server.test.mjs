@@ -593,6 +593,48 @@ test("the window's decisions on proposed ideas wait in the hub until the mod tak
   assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/decisions')).json, [])
 })
 
+test("the window's stop waits in the hub until the mod takes it, once", async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', running: true } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/stop')).json, { stop: false })
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/stop')).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/stop')).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/stop')).status, 404)
+  assert.equal((await call(port, 'POST', '/sessions/nope/stop')).status, 400)
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/stop')).json, { stop: true })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/stop')).json, { stop: false })
+
+  await call(port, 'POST', '/sessions/local_a1/stop')
+  await call(port, 'DELETE', '/sessions/local_a1')
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', running: true } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/stop')).json, { stop: false })
+})
+
+test('a stop needs a turn running: refused without one, and dropped once the session reports its turn ended', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working' } })
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/stop')).status, 409)
+
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', running: true } })
+  assert.equal((await call(port, 'GET', '/sessions')).json[0].running, true)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/stop')).status, 204)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'done', running: 'yes' } })
+  assert.equal((await call(port, 'GET', '/sessions')).json[0].running, undefined)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', running: true } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/stop')).json, { stop: false })
+})
+
+test('a session report says whether its last turn was stopped; anything but true is dropped', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', paused: true } })
+  assert.equal((await call(port, 'GET', '/sessions')).json[0].paused, true)
+
+  for (const bad of [false, 'yes', 1]) {
+    await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle', paused: bad } })
+    assert.equal((await call(port, 'GET', '/sessions')).json[0].paused, undefined)
+  }
+})
+
 test('a prompt needs text and a session the hub knows', async t => {
   const { port } = await startHub(t)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })

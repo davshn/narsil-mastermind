@@ -56,6 +56,14 @@ test('decide sends the approval or discard of a proposed idea, and refuses anyth
   ])
 })
 
+test('stop asks the hub to stop a session, and refuses a malformed id', async () => {
+  const hub = fakeHub()
+  const bridge = createBridge(hub)
+  assert.equal(await bridge.stop('local_a1'), true)
+  assert.equal(await bridge.stop('../quit'), null)
+  assert.deepEqual(hub.calls, [['POST', '/sessions/local_a1/stop', {}]])
+})
+
 test('what the page sends is checked before it reaches the hub', async () => {
   const hub = fakeHub()
   const bridge = createBridge(hub)

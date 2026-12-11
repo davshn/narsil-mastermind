@@ -37,6 +37,8 @@ type Decision = { decision: { behavior: 'allow' } | { behavior: 'deny'; message:
 
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
+// How often a running turn asks the hub whether the window stopped it.
+const STOP_MS = 1000
 // The newest messages read to rebuild the chat: enough for its 50 entries, tool calls between them included.
 const SEED_MESSAGES = 600
 // A permission or a question has no time limit while the window is open: the mod asks the hub in rounds this long
@@ -54,6 +56,9 @@ let cwd = ''
 // What the last turn came to; shown while no turn runs.
 let outcome: Status = 'idle'
 let isTurnRunning = false
+// The main loop's running turn, which the window's Detener ends; and whether the last one was stopped, by it or with Esc.
+let mainTurn: string | undefined
+let isPaused = false
 // Permissions and questions this session is waiting on, by voice or click.
 let openAsks = 0
 // The session's own turns ended so far: an open-ended ask stops waiting when its turn ends (stopped with Esc).
@@ -151,6 +156,8 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(context ? { context } : {}),
     ...(cache ? { cache } : {}),
     ...(lastReport ? { report: lastReport } : {}),
+    ...(isPaused ? { paused: true } : {}),
+    ...(mainTurn !== undefined ? { running: true } : {}),
     ...(approval ? { approval } : {}),
     ...(ci ? { ci } : {}),
     ...(branch ? { branch } : {}),
@@ -303,6 +310,16 @@ async function submitDictated($: EngineInterface): Promise<void> {
   }
 }
 
+// The window's Detener: taken from the hub while a turn of the session runs, and ends that turn.
+async function takeStop($: EngineInterface): Promise<void> {
+  const turnId = mainTurn
+  if (!sessionId || turnId === undefined) return
+  const reply = await hubFetch($, `/sessions/${sessionId}/stop`)
+  const held: unknown = reply.ok ? JSON.parse(reply.text) : undefined
+  if (!held || typeof held !== 'object' || (held as { stop?: unknown }).stop !== true) return
+  if (mainTurn === turnId) await $.turn.abort({ turnId })
+}
+
 // The choice as the hub holds it; a malformed field is left out, and no answer keeps the last one read.
 async function readChoice($: EngineInterface): Promise<void> {
   if (!sessionId) return
@@ -364,6 +381,8 @@ export const register: Register = on => {
     cwd = e.cwd
     outcome = 'idle'
     isTurnRunning = false
+    mainTurn = undefined
+    isPaused = false
     openAsks = 0
     isSubmitting = false
     projectFor = undefined
@@ -387,6 +406,7 @@ export const register: Register = on => {
       if (sessionId && e.isInteractive && !(await isWindowOpen($))) await openWindow($).catch(() => false)
     })
     $.clock.every(BEAT_MS, () => beat($))
+    $.clock.every(STOP_MS, () => takeStop($).catch(() => undefined))
     // The project facilitator's commands and tools; a failure there leaves the rest of the session as it is.
     await startIdea($).catch(() => undefined)
     // The orchestrator's command and tools, guarded the same way.
@@ -402,6 +422,8 @@ export const register: Register = on => {
     feedTurnStart($, e)
     isTurnRunning = true
     if (e.agentId === undefined) {
+      mainTurn = e.turnId
+      isPaused = false
       // A working session's cache is being written again: none is shown until its turn ends.
       cache = undefined
       mood = 'thinking'
@@ -430,6 +452,8 @@ export const register: Register = on => {
       return next(e)
     }
     isTurnRunning = false
+    mainTurn = undefined
+    isPaused = e.reason === 'aborted'
     turnsEnded++
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     if (!e.isAborted) chat($, 'claude', e.answer)

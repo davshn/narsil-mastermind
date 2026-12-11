@@ -95,6 +95,8 @@ function createBridge(hub, projects = { read: async () => null }, audits = { rea
       if (!SESSION_ID.test(String(sessionId)) || !IDEA_ID.test(String(ideaId)) || typeof approve !== 'boolean') return Promise.resolve(null)
       return send(`/sessions/${sessionId}/decisions`, { id: ideaId, approve })
     },
+    // The window's Detener: the session's mod ends its running turn.
+    stop: sessionId => (SESSION_ID.test(String(sessionId)) ? send(`/sessions/${sessionId}/stop`, {}) : Promise.resolve(null)),
     forget: async sessionId => (SESSION_ID.test(String(sessionId)) && (await hub.request('DELETE', `/sessions/${sessionId}`)).ok ? true : null),
     // The model and effort the session's mod sends with each step of its main conversation; answers the choice held.
     choose: (sessionId, choice) => {

@@ -334,6 +334,17 @@ body {
 .mic-mute:disabled { opacity: .55; cursor: not-allowed; }
 .mic-mute[aria-pressed="true"] { color: #f0435a; border-color: color-mix(in srgb, #f0435a 60%, transparent); background: color-mix(in srgb, #f0435a 12%, transparent); }
 .speaker.speaking { box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+/* Detener while the session works, Reanudar once it was stopped. */
+.pause {
+  width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: transparent; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.pause[hidden] { display: none; }
+.pause svg { width: 20px; height: 20px; }
+.pause:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pause:disabled { opacity: .55; cursor: not-allowed; }
+.pause[data-action="stop"] { color: #f0435a; border-color: color-mix(in srgb, #f0435a 60%, transparent); }
+.pause[data-action="stop"] .play, .pause[data-action="resume"] .stop { display: none; }
 /* The clip, beside the box: files for the next message. */
 .attach {
   width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
