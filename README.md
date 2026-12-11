@@ -86,7 +86,7 @@ While the mode is on, Claude also has these tools, and a facilitator section in 
 
 Writes to the record take turns, so two at once never overwrite each other.
 
-**Closing sends tasks to Anduril.** They go to Anduril's to-do list as tasks of a project with the same name, in this order: the next steps, the plan's steps, then the open and chosen ideas. Discarded ideas are not sent. Each item goes once. Without Anduril, the tasks wait for the next close.
+**Closing sends tasks to Anduril.** They go to Anduril's to-do list as tasks of a project with the same name, in this order: the next steps, the plan's steps, then the open and chosen ideas. Discarded ideas are not sent. Each item goes once. Without Anduril, the tasks wait for the next close. A closed project leaves the window; `/idea` in its folder opens it again.
 
 **The window shows the record.** Opening a project opens the window when it is closed and Electron is installed beside the mod. Otherwise the mod says how to open it.
 

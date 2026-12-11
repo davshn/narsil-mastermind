@@ -300,7 +300,11 @@ async function openProject(io: Io, name: string): Promise<CommandRunResult> {
   if (!existing && !name) {
     return { text: 'Run /idea <project name> to start a project, /idea to resume it, /idea imagen for the concept image, /idea cerrar to leave.' }
   }
-  const project = existing ?? (await saveProject(io, emptyProject(name)))
+  const project = !existing
+    ? await saveProject(io, emptyProject(name))
+    : existing.closedAt
+      ? await saveProject(io, (({ closedAt: _, ...open }) => open)(existing))
+      : existing
   await io.setState(state => ({ ...state, isActive: true, project }))
   await registerTools(io)
   const shown = await showWindow(io)
@@ -357,6 +361,7 @@ async function closeProject(io: Io, force: boolean, send = true): Promise<Closin
   const missing = project ? missingToClose(project) : []
   if (project && missing.length > 0 && !force) return { isClosed: false, text: '', missing }
   const sent = !project ? '' : send ? await sendToAnduril(io, project) : 'Nothing was sent to Anduril, as asked; a later close sends it.'
+  if (project) await saveProject(io, { ...((await io.state()).project ?? project), closedAt: now() })
   await io.setState(state => ({ ...state, isActive: false }))
   await disposeTools()
   return { isClosed: true, text: ['Facilitator mode closed. The record stays in docs/project/.', sent].filter(Boolean).join('\n'), missing }

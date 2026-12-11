@@ -68,6 +68,12 @@ test('a folder with no record, or a record of another version, has no project', 
   assert.deepEqual(await reader.read(root), { project: null })
 })
 
+test('a closed project is no project to show', async t => {
+  const root = await folder(t)
+  await save(root, record({ closedAt: '2026-12-10T08:00:00.000Z' }))
+  assert.deepEqual(await createProjectReader().read(root), { project: null })
+})
+
 test('a record being written, or too large, is no news: the page keeps what it showed', async t => {
   const root = await folder(t)
   const reader = createProjectReader()

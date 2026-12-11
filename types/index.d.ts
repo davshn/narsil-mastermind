@@ -28,6 +28,8 @@ export type Project = {
   concept: ConceptImage | null
   /** What closing already sent to Anduril (an idea by its id, a step as next:<text> or plan:<text>), so it never sends it twice. */
   sentToAnduril?: string[]
+  /** When the project was last closed; the window shows no closed project, and opening it again clears this. */
+  closedAt?: string
 }
 
 export type IdeaSession = {
