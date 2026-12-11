@@ -32,7 +32,7 @@ const held = atom({ plugin: 'narsil-mastermind', key: 'proposals' } as const, { 
 const PROPOSE_TOOL = {
   name: 'propose_idea',
   description:
-    "Narsil Mastermind: Propose an idea, a correction or a follow-up you noticed outside the task at hand. It waits in the Ideas panel of the Narsil Mastermind window: the owner approves it there, which saves it to Anduril's Pendientes under this conversation's project, or discards it. name is a short imperative; description says the context and where it applies; project is the folder's name in E:\\Proyectos, only for an idea about another repository.",
+    "Narsil Mastermind: Propose an idea, a correction or a follow-up you noticed outside the task at hand. It waits in the Ideas panel of the Narsil Mastermind window: the owner approves it there, which saves it to Anduril's Pendientes under this conversation's project, or discards it. name is a short imperative and description says the context and where it applies, both in Spanish; project is the folder's name in E:\\Proyectos, only for an idea about another repository.",
   inputSchema: {
     type: 'object',
     properties: { name: { type: 'string' }, description: { type: 'string' }, project: { type: 'string' } },

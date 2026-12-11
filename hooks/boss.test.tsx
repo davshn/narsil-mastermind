@@ -122,6 +122,8 @@ test('/orquestar makes the session the orchestrator, with the rules, the subagen
   expect(text).toContain('**Never:** add pull request labels, merge, or touch a repository the task is not about.')
   expect(text).toContain('When any limit reaches 80 %, start no new subagent, finish the step in progress and report with `STATUS: blocked` (working agreement, rule 9).')
   expect(text).toContain('go to the owner through the Narsil Mastermind `propose_idea` tool')
+  expect(text).toContain('- \`name\` is a short imperative, in Spanish;')
+  expect(text).toContain('ideas and Anduril tasks are in Spanish.')
   expect(text).toContain("Never save them with Anduril's `save_task` yourself.")
   // The subagent brief and the report format.
   expect(text).toContain('## The subagent brief')
@@ -231,6 +233,8 @@ test('a conversation the owner opened gets the working agreement and the report 
   expect(agreement).toContain('changing something outside what the owner asked')
   expect(agreement).toContain('go to the owner with the Narsil Mastermind `propose_idea` tool')
   expect(agreement).toContain('Never save them to Anduril yourself.')
+  expect(agreement).toContain('both in Spanish;')
+  expect(agreement).toContain('Ideas and Anduril tasks are in Spanish.')
   expect(agreement).toContain('8. **When finished,** go back to `main`')
   expect(agreement).toContain('9. **Pause and resume.** When the owner asks you to pause')
   expect(agreement).toContain('STATUS: plan | working | needs-decision | blocked | done')
@@ -246,7 +250,7 @@ test("a project session's and the orchestrator's agreement read as they did", as
   const agreement = (await section($, 'working-agreement'))?.text ?? ''
   expect(agreement).toContain('Change nothing until the owner approves, through the orchestrator.')
   expect(agreement).toContain('changing something outside the brief.')
-  expect(agreement).toContain('7. **Ideas and corrections** you notice outside the task go in your report under `IDEAS`. Do not act on them.')
+  expect(agreement).toContain('7. **Ideas and corrections** you notice outside the task go in your report under `IDEAS`, in Spanish. Do not act on them.')
   expect(agreement).toContain('9. **Pause and resume.** When the orchestrator asks you to pause')
   expect(agreement).not.toContain('save_task')
 })
