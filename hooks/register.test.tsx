@@ -10,7 +10,7 @@ const mastermind = (args: string) => ({ command: 'mastermind', args }) as never
 
 // What the engine and the hub do for the mod in every test. The hub is up
 // unless options.isUp is false; starting it (the PowerShell run) brings it up.
-function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
+function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?: boolean } = {}) {
   // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
   // prompts: the session's dictated prompts queued in the hub.
   // choice: the model and effort chosen for the session in the window. isNew: the next report is the hub's first.
@@ -31,6 +31,8 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   const env: Record<string, string> = { CLAUDE_CODE_HOST_SESSION_ID: 'local_abc-123', OS: 'Windows_NT', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }
   on('env.get', (_, e) => ({ value: env[e.name] }))
+  // The Electron beside the mod, which opens the window: missing unless options.hasElectron.
+  on('fs.exists', (_, e) => ({ value: options.hasElectron === true && e.path.endsWith('electron.exe') }))
   on('store.get', (_, e) => ({ value: store[e.key] }))
   on('store.set', (_, e) => {
     store[e.key] = e.value
@@ -64,7 +66,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string } = {}) {
     if (method === 'GET' && path === '/sessions/local_abc-123/choice') return json(200, hub.choice)
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
-  return { hub, posts, runs, store, calls, dir }
+  return { hub, posts, runs, store, calls, dir, env }
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: true })
@@ -82,6 +84,41 @@ test('a new session reports itself to the hub as idle, with the stored token', a
     token: TOKEN,
     body: { sessionId: 'local_abc-123', cwd: 'E:/Proyectos/landing', title: 'landing', status: 'idle', mood: 'greeting' },
   })
+})
+
+const windowStarts = (runs: { env: Record<string, string> }[]) => runs.filter(run => run.env.MASTERMIND_ELECTRON !== undefined)
+
+test('a conversation of the app opens the window when it starts and the window is closed', async ($, on) => {
+  const mod = engine(on, { hasElectron: true })
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+
+  const started = windowStarts(mod.runs)
+  expect(started.length).toBe(1)
+  expect(started[0]?.env.MASTERMIND_ELECTRON?.replace(/\\/g, '/').endsWith('/app/node_modules/electron/dist/electron.exe')).toBe(true)
+  expect(started[0]?.env.MASTERMIND_APP?.replace(/\\/g, '/').endsWith('/app')).toBe(true)
+  // Only opened: the conversation shown in the window is not changed.
+  expect(mod.calls).not.toContain('POST /focus')
+})
+
+test('starting opens no window when it is open, outside the app, or in a session nobody talks to', async ($, on) => {
+  const mod = engine(on, { hasElectron: true })
+  const clock = mock.clock(on, { now: 1_000_000 })
+  mod.hub.isWindowOpen = true
+  await start($)
+  await clock.settle()
+  expect(windowStarts(mod.runs)).toEqual([])
+
+  mod.hub.isWindowOpen = false
+  await $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: false })
+  await clock.settle()
+  expect(windowStarts(mod.runs)).toEqual([])
+
+  delete mod.env.CLAUDE_CODE_HOST_SESSION_ID
+  await start($)
+  await clock.settle()
+  expect(windowStarts(mod.runs)).toEqual([])
 })
 
 test('with the hub down, the session starts it detached with a new token and then reports', async ($, on) => {

@@ -246,8 +246,11 @@ followDaylight(nativeTheme, {
 // Its own taskbar entry, so Windows shows the window's icon and not Electron's.
 app.setAppUserModelId('narsil-mastermind')
 // No File, Edit, View bar: on Windows the text fields keep copy and paste without it.
-app.whenReady().then(() => {
-  Menu.setApplicationMenu(null)
-  openWindow()
-})
+// One window: conversations that start together each open it, and every one after the first quits.
+if (!app.requestSingleInstanceLock()) app.quit()
+else
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null)
+    openWindow()
+  })
 app.on('window-all-closed', () => app.quit())
