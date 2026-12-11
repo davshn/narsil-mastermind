@@ -70,15 +70,17 @@ export type OutgoingTask = { key: string; kind: TaskKind; name: string; descript
 // What closing hands to Anduril, most actionable first: the next steps, the plan
 // in order, then the open and chosen ideas. Each has a key in sentToAnduril
 // (an idea by its id, a step by its text), so closing again sends only what is new.
+const IDEA_STATUS = { open: 'abierta', chosen: 'elegida', discarded: 'descartada' } as const
+
 export function tasksFor(project: Project): OutgoingTask[] {
-  const of = `of the project "${project.name}" (Narsil Mastermind).`
+  const of = `del proyecto "${project.name}" (Narsil Mastermind).`
   return [
-    ...project.nextSteps.map(step => ({ key: `next:${step}`, kind: 'next step' as const, name: step, description: `Next step ${of}` })),
+    ...project.nextSteps.map(step => ({ key: `next:${step}`, kind: 'next step' as const, name: step, description: `Siguiente paso ${of}` })),
     ...project.plan.map((step, index) => ({
       key: `plan:${step}`,
       kind: 'plan step' as const,
       name: step,
-      description: `Plan step ${index + 1} of ${project.plan.length} ${of}`,
+      description: `Paso ${index + 1} de ${project.plan.length} del plan ${of}`,
     })),
     ...project.ideas
       .filter(entry => entry.status !== 'discarded')
@@ -86,7 +88,7 @@ export function tasksFor(project: Project): OutgoingTask[] {
         key: entry.id,
         kind: 'idea' as const,
         name: entry.text,
-        description: `Idea (${entry.status}) from the project "${project.name}" (Narsil Mastermind).`,
+        description: `Idea (${IDEA_STATUS[entry.status]}) del proyecto "${project.name}" (Narsil Mastermind).`,
       })),
   ]
 }
@@ -96,7 +98,7 @@ export function facilitator(project: Project): string {
   const missing = missingToClose(project)
   return [
     'NARSIL MASTERMIND: PROJECT FACILITATOR MODE',
-    `The person is shaping the project "${project.name}" with you. Reply in the person's language.`,
+    `The person is shaping the project "${project.name}" with you. Reply in the person's language. Write the record in Spanish: its plan, next steps and ideas become Anduril tasks.`,
     '- Be proactive: propose concrete ideas, alternatives and tradeoffs without waiting to be asked.',
     '- Ask exactly one question at a time, then stop and wait for the answer.',
     '- Before saving, say in one or two lines what you will save; save once the person agrees.',

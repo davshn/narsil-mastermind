@@ -45,8 +45,8 @@ const agreementRules = (channel: Channel) => {
   const where = isLead ? 'in its own worktree (`E:\\Proyectos\\<folder>-worktrees\\<task>`)' : isDirect ? 'in your own worktree when the session has one' : 'in your own worktree'
   const others = isLead ? 'touch a repository the task is not about' : 'touch other repositories'
   const ideas = isDirect
-    ? "7. **Ideas and corrections** you notice outside the task go to the owner with the Narsil Mastermind `propose_idea` tool (`name`: a short imperative; `description`: the context and where it applies; `project`: the folder's name in `E:\\Proyectos`, only for another repository than this conversation's), and in your report under `IDEAS`. The owner approves each in the window's Ideas, which saves it to Anduril's **Pendientes**, or discards it. Never save them to Anduril yourself. Do not act on them."
-    : '7. **Ideas and corrections** you notice outside the task go in your report under `IDEAS`. Do not act on them.'
+    ? "7. **Ideas and corrections** you notice outside the task go to the owner with the Narsil Mastermind `propose_idea` tool (`name`: a short imperative; `description`: the context and where it applies; both in Spanish; `project`: the folder's name in `E:\\Proyectos`, only for another repository than this conversation's), and in your report under `IDEAS`. The owner approves each in the window's Ideas, which saves it to Anduril's **Pendientes**, or discards it. Never save them to Anduril yourself. Do not act on them."
+    : '7. **Ideas and corrections** you notice outside the task go in your report under `IDEAS`, in Spanish. Do not act on them.'
   const pause = isDirect
     ? '9. **Pause and resume.** When the owner asks you to pause, finish the step in progress, report with `STATUS: blocked`, put where you stopped in `DETAILS` and what is left in `NEXT`, then stop. When the owner asks you to resume, reread your last report, then continue from `NEXT`.'
     : '9. **Pause and resume.** When the orchestrator asks you to pause, finish the step in progress, report with `STATUS: blocked`, put where you stopped in `DETAILS` and what is left in `NEXT`, then stop. When it asks you to resume, reread the brief and your last report, then continue from `NEXT`.'
@@ -64,7 +64,7 @@ const agreementRules = (channel: Channel) => {
    - deleting anything that cannot be rebuilt;
    - changing something outside ${task}.
 5. **Never:** add pull request labels, merge, or ${others}. Labels and merging are always the owner's.
-6. **Artifacts** (code, comments, commits, pull requests, docs) are in English, with no non-functional comments.
+6. **Artifacts** (code, comments, commits, pull requests, docs) are in English, with no non-functional comments. Ideas and Anduril tasks are in Spanish.
 ${ideas}
 8. **When finished,** go back to \`main\` (\`git switch main && git pull --ff-only\`). In a worktree where \`main\` is checked out elsewhere, detach at the latest \`main\` (\`git fetch origin && git switch --detach origin/main\`).
 ${pause}`
@@ -78,7 +78,7 @@ const SUBAGENT_RULES = `1. Do only the piece of the plan above, in the worktree 
 3. Run the project's checks for what you changed and report each one with its result. Never report a check you did not run as passed.
 4. Never delete anything that cannot be rebuilt.
 5. Artifacts (code, comments, commits, docs) are in English, with no non-functional comments.
-6. Ideas and corrections outside your piece go in your report under \`IDEAS\`. Do not act on them.
+6. Ideas and corrections outside your piece go in your report under \`IDEAS\`, in Spanish. Do not act on them.
 7. If the piece looks wrong, conflicts with the code, or needs a decision, stop and return it with \`STATUS: needs-decision\` and the question. You cannot ask the owner yourself.`
 
 const SUBAGENT_BRIEF = `## The subagent brief
@@ -148,7 +148,7 @@ State lives where it already exists, never in a copy here:
 
 - Do every task in this conversation, in the repository it is about, or through subagents (below). Never start a session: no \`start_session\` and no other conversation, however long the task.
 - Spend the owner's attention on decisions only. Keep reports short; do not relay noise.
-- Reply to the owner in Spanish. Everything written to files, commits, pull requests and briefs is in English.
+- Reply to the owner in Spanish. Everything written to files, commits, pull requests and briefs is in English; ideas and Anduril tasks are in Spanish.
 - Before changing the orchestrator itself, give your opinion and plan, then wait for the owner's confirmation, as for any other task.
 
 ## Changing the orchestrator
@@ -198,8 +198,8 @@ ${agreementRules('lead')}
 
 Ideas that come up while working, corrections the orchestrator or a subagent notices, and follow-ups for later go to the owner through the Narsil Mastermind \`propose_idea\` tool:
 
-- \`name\` is a short imperative;
-- \`description\` says the context and where it applies;
+- \`name\` is a short imperative, in Spanish;
+- \`description\` says the context and where it applies, in Spanish;
 - \`project\` is the project's folder name in \`E:\\Proyectos\`, only when it is not this conversation's.
 
 The owner approves each in the window's Ideas, which saves it to Anduril's **Pendientes**, or discards it. Never save them with Anduril's \`save_task\` yourself. Decisions do not go there: they are settled in the conversation.

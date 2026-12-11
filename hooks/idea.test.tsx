@@ -278,11 +278,11 @@ test('the project does not close until it has a plan and next steps, then its id
     ['Magnetic bases', 'Desk Shelf'],
   ])
   expect(tasks.map(task => task.description)).toEqual([
-    'Next step of the project "Desk Shelf" (Narsil Mastermind).',
-    'Plan step 1 of 2 of the project "Desk Shelf" (Narsil Mastermind).',
-    'Plan step 2 of 2 of the project "Desk Shelf" (Narsil Mastermind).',
-    'Idea (open) from the project "Desk Shelf" (Narsil Mastermind).',
-    'Idea (open) from the project "Desk Shelf" (Narsil Mastermind).',
+    'Siguiente paso del proyecto "Desk Shelf" (Narsil Mastermind).',
+    'Paso 1 de 2 del plan del proyecto "Desk Shelf" (Narsil Mastermind).',
+    'Paso 2 de 2 del plan del proyecto "Desk Shelf" (Narsil Mastermind).',
+    'Idea (abierta) del proyecto "Desk Shelf" (Narsil Mastermind).',
+    'Idea (abierta) del proyecto "Desk Shelf" (Narsil Mastermind).',
   ])
 
   const again = await call('project_mode', { action: 'close' })
