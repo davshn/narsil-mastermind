@@ -88,6 +88,9 @@ const caller = ($: Parameters<TestBody>[0]) => async (tool: string, input: Recor
 test('/idea <name> saves the record, lists the tools, opens the window and starts facilitating', async ($, on) => {
   const mod = engine(on)
   const clock = await start($, on)
+  // Starting opened the window already; this hub still says it is closed, as before the new window reports.
+  mod.window.splice(0)
+  mod.runs.splice(0)
 
   const ran = await $.command.run(idea('Desk Shelf'))
   // The prompt goes 50 ms after the command returned.

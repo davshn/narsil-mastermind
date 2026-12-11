@@ -155,6 +155,8 @@ test('opening orchestrator mode asks the window to show this conversation, each 
 test('with the window closed, opening orchestrator mode starts it on this conversation', async ($, on) => {
   const closed = engine(on, { isWindowOpen: false })
   await start($, on)
+  // Starting opened the window already; this hub still says it is closed, as before the new window reports.
+  closed.window.splice(0)
 
   const ran = await $.command.run(orquestar(''))
 

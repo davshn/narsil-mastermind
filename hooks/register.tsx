@@ -9,7 +9,7 @@ import { ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import { cacheField, cacheMinutesFor, contextField } from './usage'
 import type { CacheField } from './usage'
-import { hostSessionId, isWindowOpen } from './window'
+import { hostSessionId, isWindowOpen, openWindow } from './window'
 import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
 import type { XpReason } from './xp'
 import { endMood, isAskingTool, isQuietTool, toolMood } from './mood'
@@ -380,9 +380,11 @@ export const register: Register = on => {
     background = 0
     // Off the start, so a hub that has to be started does not hold the session up.
     // The map starts over once the hub knows the session (before, its events would be refused).
+    // A conversation of the app you talk to opens the window when it is closed, without changing what it shows.
     $.clock.after(0, async () => {
       await report($).catch(() => undefined)
       if (sessionId) feedReset($, sessionId)
+      if (sessionId && e.isInteractive && !(await isWindowOpen($))) await openWindow($).catch(() => false)
     })
     $.clock.every(BEAT_MS, () => beat($))
     // The project facilitator's commands and tools; a failure there leaves the rest of the session as it is.
