@@ -132,6 +132,46 @@ test('starting opens no window when it is open, outside the app, or in a session
   expect(windowStarts(mod.runs)).toEqual([])
 })
 
+test('your first message to a conversation of the app opens the window when it is closed by then', async ($, on) => {
+  const mod = engine(on, { hasElectron: true })
+  const clock = mock.clock(on, { now: 1_000_000 })
+  mod.hub.isWindowOpen = true
+  await start($)
+  await clock.settle()
+  expect(windowStarts(mod.runs)).toEqual([])
+
+  mod.hub.isWindowOpen = false
+  await $.turn.start({ text: '<task-notification>Build finished</task-notification>', turnId: 't0' } as never)
+  await $.turn.start({ text: 'look', turnId: 'a1', agentId: 'agent-1' } as never)
+  await clock.settle()
+  expect(windowStarts(mod.runs)).toEqual([])
+
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await clock.settle()
+  expect(windowStarts(mod.runs).length).toBe(1)
+  expect(mod.calls).not.toContain('POST /focus')
+})
+
+test('only the first message looks at the window, and none outside the app or with the window open', async ($, on) => {
+  const mod = engine(on, { hasElectron: true })
+  const clock = mock.clock(on, { now: 1_000_000 })
+  mod.hub.isWindowOpen = true
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await clock.settle()
+  mod.hub.isWindowOpen = false
+  await $.turn.start({ text: 'again', turnId: 't2' } as never)
+  await clock.settle()
+  expect(windowStarts(mod.runs)).toEqual([])
+
+  await $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: false })
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't3' } as never)
+  await clock.settle()
+  expect(windowStarts(mod.runs)).toEqual([])
+})
+
 test('with the hub down, the session starts it detached with a new token and then reports', async ($, on) => {
   const mod = engine(on, { isUp: false, token: '' })
   const clock = mock.clock(on, { now: 1_000_000 })
