@@ -51,6 +51,10 @@
           <ul id="attached" class="attached" hidden aria-label="Archivos para el próximo mensaje"></ul>
           <form id="chat-form" class="chat-form" autocomplete="off">
             <input id="chat-input" type="text" placeholder="Mensaje…" aria-label="Mensaje para la sesión" maxlength="20000">
+            <button id="pause" class="pause" type="button" hidden>
+              <svg class="stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>
+              <svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+            </button>
             <button id="attach" class="attach" type="button" title="Adjuntar archivos (o arrástralos o pégalos en el chat)" aria-label="Adjuntar archivos">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>

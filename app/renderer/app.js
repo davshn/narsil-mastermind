@@ -21,7 +21,7 @@ import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
-import { chatChanged, nextShown, placeOf, sessionName } from './view.js'
+import { RESUME_TEXT, chatChanged, nextShown, pauseAction, placeOf, sessionName } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -49,6 +49,7 @@ const log = $('chat-log')
 const form = $('chat-form')
 const input = $('chat-input')
 const note = $('chat-note')
+const pauseButton = $('pause')
 const attachedList = $('attached')
 const attachButton = $('attach')
 const chatPanel = $('chat')
@@ -460,6 +461,7 @@ async function tick() {
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
   showNextStep(current)
+  showPause(current)
   if (chat !== null && current !== undefined) {
     const taken = heard.chat(current.sessionId, chat)
     if (taken) tell(taken)
@@ -713,6 +715,31 @@ tune.addEventListener('submit', async event => {
 api.onFocus(sessionId => {
   awaited = { sessionId, until: Date.now() + AWAIT_MS }
   void tick()
+})
+
+const PAUSE_LABELS = { stop: 'Detener la conversación', resume: 'Reanudar la conversación' }
+
+/** The chat's Detener or Reanudar for the session shown, or none. */
+function showPause(session) {
+  const action = pauseAction(session)
+  pauseButton.hidden = action === undefined
+  const shown = `${session?.sessionId} ${action}`
+  if (action === undefined || pauseButton.dataset.shown === shown) return
+  pauseButton.dataset.shown = shown
+  pauseButton.dataset.action = action
+  pauseButton.disabled = false
+  pauseButton.title = PAUSE_LABELS[action]
+  pauseButton.setAttribute('aria-label', PAUSE_LABELS[action])
+}
+
+pauseButton.addEventListener('click', async () => {
+  const session = current
+  const action = pauseAction(session)
+  if (action === undefined) return
+  pauseButton.disabled = true
+  const isTaken = action === 'stop' ? await api.stop(session.sessionId) : await sendToShown(RESUME_TEXT)
+  if (action === 'stop') note.textContent = isTaken ? `Deteniendo ${sessionName(session, knownSessions)}…` : 'No se pudo detener: el hub no lo aceptó.'
+  if (!isTaken) pauseButton.disabled = false
 })
 
 /** Queues a prompt for the session shown; whether the hub took it, with the note saying so. */

@@ -13,12 +13,14 @@ const mastermind = (args: string) => ({ command: 'mastermind', args }) as never
 function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?: boolean } = {}) {
   // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
   // prompts: the session's dictated prompts queued in the hub.
+  // stop: whether the window asked to stop the session, taken once. aborts: the turns the mod ended.
   // choice: the model and effort chosen for the session in the window. isNew: the next report is the hub's first.
   // health: what GET /health answers past its name; a hub of another plugin folder unless a test says otherwise.
-  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], choice: {} as unknown, isNew: false, health: { version: 'v', root: 'C:/elsewhere' } as Record<string, unknown>, pending: [] as unknown[] }
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], stop: false, choice: {} as unknown, isNew: false, health: { version: 'v', root: 'C:/elsewhere' } as Record<string, unknown>, pending: [] as unknown[] }
   const posts: Post[] = []
   const calls: string[] = []
   const runs: { argv: readonly string[]; env: Record<string, string> }[] = []
+  const aborts: string[] = []
   const store: Record<string, unknown> = options.token === undefined ? { hubToken: TOKEN } : options.token ? { hubToken: options.token } : {}
   // The folder the session runs in now: where it started, until a test moves it.
   const dir = { cwd: '' }
@@ -40,6 +42,10 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
   })
   on('turn.start', (_, e) => ({ turnId: e.turnId }) as never)
   on('turn.complete', () => ({ text: '' }) as never)
+  on('turn.abort', (_, e) => {
+    aborts.push(e.turnId)
+    return { value: undefined }
+  })
   on('process.run', (_, e) => {
     runs.push({ argv: e.argv, env: (e.init?.env ?? {}) as Record<string, string> })
     if (e.init?.env?.MASTERMIND_SERVER) hub.isUp = true
@@ -64,9 +70,14 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
     if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
     if (method === 'GET' && path === '/sessions/local_abc-123/prompts') return json(200, hub.prompts.splice(0))
     if (method === 'GET' && path === '/sessions/local_abc-123/choice') return json(200, hub.choice)
+    if (method === 'GET' && path === '/sessions/local_abc-123/stop') {
+      const stop = hub.stop
+      hub.stop = false
+      return json(200, { stop })
+    }
     return { value: { status: 204, ok: true, headers: {}, text: '' } }
   })
-  return { hub, posts, runs, store, calls, dir, env }
+  return { hub, posts, runs, store, calls, dir, env, aborts }
 }
 
 const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: true })
@@ -837,6 +848,55 @@ function submissions(on: On) {
   })
   return sent
 }
+
+test('a stop from the window ends the running turn within a second, and the session reports it stopped until its next turn', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await clock.settle()
+  const last = () => mod.posts.filter(p => p.path === '/sessions').at(-1)?.body
+  expect(last()?.running).toBe(true)
+  mod.hub.stop = true
+  await clock.advance(1000)
+
+  expect(mod.aborts).toEqual(['t1'])
+  expect(mod.hub.stop).toBe(false)
+
+  await $.turn.complete(complete('aborted'))
+  await clock.settle()
+  expect(last()?.paused).toBe(true)
+  expect(last()?.status).toBe('idle')
+  expect(last()?.running).toBe(undefined)
+
+  await clock.advance(5000)
+  expect(last()?.paused).toBe(true)
+
+  await $.turn.start({ text: 'Continúa donde lo dejaste.', turnId: 't2' } as never)
+  await clock.settle()
+  expect(last()?.paused).toBe(undefined)
+})
+
+test('a turn ended any other way is not stopped, and the stop is asked for only while a turn of the session runs', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await clock.advance(5000)
+  expect(mod.calls.filter(c => c.endsWith('/stop'))).toEqual([])
+
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  expect(mod.posts.filter(p => p.path === '/sessions').at(-1)?.body.paused).toBe(undefined)
+
+  await $.turn.start({ text: 'look', turnId: 'a1', agentId: 'agent-1' } as never)
+  mod.hub.stop = true
+  await clock.advance(3000)
+  expect(mod.calls.filter(c => c.endsWith('/stop'))).toEqual([])
+  expect(mod.aborts).toEqual([])
+})
 
 test('dictated prompts are submitted in order, as your own words, at the next beat', async ($, on) => {
   const mod = engine(on)

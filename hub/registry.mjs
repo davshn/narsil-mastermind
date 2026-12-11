@@ -111,6 +111,8 @@ const SESSION_FIELDS = {
     return kept.length > 0 ? kept : undefined
   },
   report: oneOf(REPORTS),
+  paused: value => (value === true ? true : undefined),
+  running: value => (value === true ? true : undefined),
   ci: value => {
     if (!value || typeof value !== 'object') return undefined
     const pr = Number.isInteger(value.pr) ? between(1, 1e9)(value.pr) : undefined
@@ -230,6 +232,8 @@ export function createRegistry(now = () => Date.now()) {
     }
     const isNew = !sessions.has(data.sessionId)
     sessions.set(data.sessionId, session)
+    // A stop the turn did not live to take would end the next one.
+    if (session.running !== true) stops.delete(data.sessionId)
     return { isNew }
   }
 
@@ -298,6 +302,21 @@ export function createRegistry(now = () => Date.now()) {
     choices.delete(sessionId)
     prompts.delete(sessionId)
     decisions.delete(sessionId)
+    stops.delete(sessionId)
+  }
+
+  // The sessions the window asked to stop, until their mod takes it.
+  const stops = new Set()
+
+  function queueStop(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (sessions.get(sessionId).running !== true) throw new Refusal(409, 'the session runs no turn')
+    stops.add(sessionId)
+  }
+
+  function takeStop(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    return { stop: stops.delete(sessionId) }
   }
 
   // The window's decisions on proposed ideas, until the session's mod takes them.
@@ -470,6 +489,8 @@ export function createRegistry(now = () => Date.now()) {
     takePrompts,
     queueDecision,
     takeDecisions,
+    queueStop,
+    takeStop,
     choose,
     readChoice,
     addChat,

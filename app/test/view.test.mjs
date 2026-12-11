@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { chatChanged, nextShown, sessionDoing, sessionName } from '../renderer/view.js'
+import { RESUME_TEXT, chatChanged, nextShown, pauseAction, sessionDoing, sessionName } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -48,6 +48,16 @@ test('a session is named by its title, else its folder, with what it is doing', 
   assert.equal(said(s('0123456789', 'idle')), '01234567 · en reposo')
   assert.equal(said(s('abc', 'error', { cwd: '/home/me/app' })), 'app · con error')
   assert.equal(said(s('abc', 'done', { cwd: '/home/me/app' })), 'app · terminó')
+  assert.equal(said(s('abc', 'idle', { cwd: '/home/me/app', paused: true })), 'app · detenida')
+})
+
+test('a session at work can be stopped, one stopped can be resumed, and the rest offer neither', () => {
+  assert.equal(pauseAction(s('a', 'working', { running: true })), 'stop')
+  assert.equal(pauseAction(s('a', 'waiting', { running: true })), 'stop')
+  assert.equal(pauseAction(s('a', 'working')), undefined)
+  assert.equal(pauseAction(s('a', 'idle', { paused: true })), 'resume')
+  for (const session of [s('a', 'idle'), s('a', 'done'), s('a', 'error'), undefined]) assert.equal(pauseAction(session), undefined)
+  assert.equal(RESUME_TEXT, 'Continúa donde lo dejaste.')
 })
 
 test('a session in a worktree is named by its repository, not by the worktree folder', () => {

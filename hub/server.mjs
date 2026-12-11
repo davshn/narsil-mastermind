@@ -128,6 +128,13 @@ async function route(req, res, url) {
     registry.queueDecision(decisionPath[1], await readJson(req))
     return undefined
   }
+  const stopPath = pathname.match(/^\/sessions\/([^/]+)\/stop$/)
+  if (stopPath && (method === 'POST' || method === 'GET')) {
+    if (!SESSION_ID.test(stopPath[1])) throw new Refusal(400, 'bad session id')
+    if (method === 'GET') return registry.takeStop(stopPath[1])
+    registry.queueStop(stopPath[1])
+    return undefined
+  }
   const choicePath = pathname.match(/^\/sessions\/([^/]+)\/choice$/)
   if (choicePath && (method === 'POST' || method === 'GET')) {
     if (!SESSION_ID.test(choicePath[1])) throw new Refusal(400, 'bad session id')

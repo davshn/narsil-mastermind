@@ -52,7 +52,18 @@ export function sessionName(session, sessions = []) {
 
 /** What it is doing, in words: «trabajando», «te espera»… */
 export function sessionDoing(session) {
+  if (session.status === 'idle' && session.paused === true) return 'detenida'
   return DOING[session.status] ?? session.status
+}
+
+/** What the session's message for Reanudar says. */
+export const RESUME_TEXT = 'Continúa donde lo dejaste.'
+
+/** The chat's Detener or Reanudar: 'stop' while a turn of it runs, 'resume' once its last turn was stopped. */
+export function pauseAction(session) {
+  if (session?.running === true) return 'stop'
+  if (session?.status === 'idle' && session.paused === true) return 'resume'
+  return undefined
 }
 
 /** Whether a newly read chat differs from the one drawn. */
