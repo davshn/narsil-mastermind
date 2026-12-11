@@ -21,7 +21,7 @@ import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
-import { RESUME_TEXT, chatChanged, nextShown, pauseAction, placeOf, sessionName } from './view.js'
+import { RESUME_TEXT, chatChanged, nextShown, pauseAction, placeOf, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -462,6 +462,7 @@ async function tick() {
   if (chat !== null) showChat(chat)
   showNextStep(current)
   showPause(current)
+  showSuggestion(current)
   if (chat !== null && current !== undefined) {
     const taken = heard.chat(current.sessionId, chat)
     if (taken) tell(taken)
@@ -742,6 +743,25 @@ pauseButton.addEventListener('click', async () => {
   if (!isTaken) pauseButton.disabled = false
 })
 
+const PLACEHOLDER = input.placeholder
+// The suggestion each session had up when a message went to it: not offered again.
+const passedSuggestions = new Map()
+
+/** The session's suggested prompt, dim in the empty box, for the right arrow or Tab to take. */
+function showSuggestion(session) {
+  const suggestion = suggestionFor(session, passedSuggestions)
+  input.placeholder = suggestion ?? PLACEHOLDER
+  input.title = suggestion ? 'Flecha derecha o Tab: usar la sugerencia' : ''
+}
+
+input.addEventListener('keydown', event => {
+  const suggestion = suggestionFor(current, passedSuggestions)
+  if (!takesSuggestion({ key: event.key, value: input.value, suggestion, shiftKey: event.shiftKey, isComposing: event.isComposing })) return
+  event.preventDefault()
+  input.value = suggestion
+  input.setSelectionRange(suggestion.length, suggestion.length)
+})
+
 /** Queues a prompt for the session shown; whether the hub took it, with the note saying so. */
 async function sendToShown(text) {
   if (current === undefined) {
@@ -757,6 +777,10 @@ async function sendToShown(text) {
   const sent = attached
   const count = sent.length
   const isQueued = await api.prompt(current.sessionId, withAttachments(text, sent))
+  if (isQueued && current.suggestion) {
+    passedSuggestions.set(current.sessionId, current.suggestion)
+    showSuggestion(current)
+  }
   const to = sessionName(current, knownSessions)
   const files = count === 0 ? '' : count === 1 ? ' con 1 adjunto' : ` con ${count} adjuntos`
   note.textContent = isQueued ? `Enviado a ${to}${files}.` : 'No se pudo enviar: el hub no lo aceptó.'

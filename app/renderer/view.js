@@ -56,6 +56,21 @@ export function sessionDoing(session) {
   return DOING[session.status] ?? session.status
 }
 
+/**
+ * The prompt the chat offers for the session: the one its Claude app suggests, unless a message went to it while that
+ * same suggestion was up (`passed`: session id → that suggestion), which its next turn soon clears.
+ */
+export function suggestionFor(session, passed) {
+  const suggestion = typeof session?.suggestion === 'string' ? session.suggestion : undefined
+  return suggestion && passed.get(session.sessionId) !== suggestion ? suggestion : undefined
+}
+
+/** Whether a key takes the suggestion into the box, as in the Claude app: the right arrow or Tab, the box empty. */
+export function takesSuggestion({ key, value, suggestion, shiftKey = false, isComposing = false }) {
+  if (!suggestion || value !== '' || isComposing) return false
+  return key === 'ArrowRight' || (key === 'Tab' && !shiftKey)
+}
+
 /** What the session's message for Reanudar says. */
 export const RESUME_TEXT = 'Continúa donde lo dejaste.'
 

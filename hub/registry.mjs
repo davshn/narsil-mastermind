@@ -145,6 +145,10 @@ const SESSION_FIELDS = {
     const said = typeof value === 'string' ? value.trim().slice(0, 200) : ''
     return said || undefined
   },
+  suggestion: value => {
+    const said = typeof value === 'string' ? value.trim().slice(0, 300) : ''
+    return said || undefined
+  },
   next: value => {
     if (!value || typeof value !== 'object') return undefined
     const ask = typeof value.ask === 'string' ? value.ask.trim().slice(0, 300) : ''

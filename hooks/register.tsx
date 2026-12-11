@@ -59,6 +59,8 @@ let isTurnRunning = false
 // The main loop's running turn, which the window's Detener ends; and whether the last one was stopped, by it or with Esc.
 let mainTurn: string | undefined
 let isPaused = false
+// The prompt the Claude app suggests after a turn, which the window's chat offers too; gone once a turn starts.
+let suggestion: string | undefined
 // A conversation you talk to, and whether you wrote to it yet: the app may start its process long before you do.
 let isInteractive = false
 let hasPrompted = false
@@ -160,6 +162,7 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(cache ? { cache } : {}),
     ...(lastReport ? { report: lastReport } : {}),
     ...(isPaused ? { paused: true } : {}),
+    ...(suggestion ? { suggestion } : {}),
     ...(mainTurn !== undefined ? { running: true } : {}),
     ...(approval ? { approval } : {}),
     ...(ci ? { ci } : {}),
@@ -386,6 +389,7 @@ export const register: Register = on => {
     isTurnRunning = false
     mainTurn = undefined
     isPaused = false
+    suggestion = undefined
     isInteractive = e.isInteractive
     hasPrompted = false
     openAsks = 0
@@ -429,6 +433,7 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       mainTurn = e.turnId
       isPaused = false
+      suggestion = undefined
       // A working session's cache is being written again: none is shown until its turn ends.
       cache = undefined
       mood = 'thinking'
@@ -484,6 +489,16 @@ export const register: Register = on => {
   })
 
   // The main loop stops: the background tasks still in flight decide, in turn.complete, whether its turn is over.
+  // The app's guess at your next prompt, as its prompt box shows it dim; the mod's own proposals are none.
+  on('prompt.suggest', async ($, e, next) => {
+    const origin = e.origin as typeof e.origin | undefined
+    if (origin?.kind !== 'plugin' || origin.name !== 'narsil-mastermind') {
+      suggestion = e.text.trim() || undefined
+      void report($).catch(() => undefined)
+    }
+    return next(e)
+  })
+
   on('classic.Stop', async ($, e, next) => {
     background = Array.isArray(e.background_tasks) ? e.background_tasks.length : 0
     return next(e)
