@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { RESUME_TEXT, chatChanged, nextShown, pauseAction, sessionDoing, sessionName } from '../renderer/view.js'
+import { RESUME_TEXT, chatChanged, nextShown, pauseAction, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -49,6 +49,26 @@ test('a session is named by its title, else its folder, with what it is doing', 
   assert.equal(said(s('abc', 'error', { cwd: '/home/me/app' })), 'app · con error')
   assert.equal(said(s('abc', 'done', { cwd: '/home/me/app' })), 'app · terminó')
   assert.equal(said(s('abc', 'idle', { cwd: '/home/me/app', paused: true })), 'app · detenida')
+})
+
+test("the chat offers the session's suggested prompt, until a message goes to it with that suggestion still up", () => {
+  const session = s('a', 'done', { suggestion: 'corre las pruebas' })
+  assert.equal(suggestionFor(session, new Map()), 'corre las pruebas')
+  assert.equal(suggestionFor(session, new Map([['a', 'corre las pruebas']])), undefined)
+  assert.equal(suggestionFor({ ...session, suggestion: 'abre el PR' }, new Map([['a', 'corre las pruebas']])), 'abre el PR')
+  assert.equal(suggestionFor(s('a', 'done'), new Map()), undefined)
+  assert.equal(suggestionFor(undefined, new Map()), undefined)
+})
+
+test('the right arrow or Tab takes the suggestion into an empty box, and nothing else does', () => {
+  const at = (key, value = '', extra = {}) => takesSuggestion({ key, value, suggestion: 'corre las pruebas', ...extra })
+  assert.equal(at('ArrowRight'), true)
+  assert.equal(at('Tab'), true)
+  assert.equal(at('ArrowRight', 'hola'), false)
+  assert.equal(at('Enter'), false)
+  assert.equal(at('ArrowRight', '', { suggestion: undefined }), false)
+  assert.equal(at('Tab', '', { shiftKey: true }), false)
+  assert.equal(at('ArrowRight', '', { isComposing: true }), false)
 })
 
 test('a session at work can be stopped, one stopped can be resumed, and the rest offer neither', () => {

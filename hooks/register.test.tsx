@@ -42,6 +42,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
   })
   on('turn.start', (_, e) => ({ turnId: e.turnId }) as never)
   on('turn.complete', () => ({ text: '' }) as never)
+  on('prompt.suggest', () => ({ isShown: true }) as never)
   on('turn.abort', (_, e) => {
     aborts.push(e.turnId)
     return { value: undefined }
@@ -888,6 +889,33 @@ function submissions(on: On) {
   })
   return sent
 }
+
+test("Claude's suggested next prompt goes with the report at once, until the next turn starts", async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  const last = () => mod.posts.filter(p => p.path === '/sessions').at(-1)?.body
+  expect(last()?.suggestion).toBe(undefined)
+
+  await $.prompt.suggest({ text: '  corre las pruebas  ' })
+  await clock.settle()
+  expect(last()?.suggestion).toBe('corre las pruebas')
+  await clock.advance(5000)
+  expect(last()?.suggestion).toBe('corre las pruebas')
+
+  await $.prompt.suggest({ text: '   ' })
+  await clock.settle()
+  expect(last()?.suggestion).toBe(undefined)
+
+  await $.prompt.suggest({ text: 'abre el PR' })
+  await $.turn.start({ text: 'abre el PR', turnId: 't2' } as never)
+  await clock.settle()
+  expect(last()?.suggestion).toBe(undefined)
+})
 
 test('a stop from the window ends the running turn within a second, and the session reports it stopped until its next turn', async ($, on) => {
   const mod = engine(on)
