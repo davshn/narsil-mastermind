@@ -162,6 +162,22 @@ test('project_mode opens a project from a request in plain words, and closes it'
   expect((closed as { result?: string }).result).toBe('Facilitator mode closed. The record stays in docs/project/.')
 })
 
+test('closing marks the record closed, so the window stops showing it, and opening it again reopens it', async ($, on) => {
+  const mod = engine(on)
+  await start($, on)
+  const record = () => JSON.parse(mod.saved('docs/project/project.json') ?? '{}') as { name?: string; closedAt?: string }
+
+  await $.tool.call({ tool: TOOL('project_mode'), action: 'open', name: 'Desk Shelf' } as never)
+  expect(record().closedAt).toBeUndefined()
+  await $.tool.call({ tool: TOOL('project_mode'), action: 'close', force: true } as never)
+  expect(typeof record().closedAt).toBe('string')
+
+  const reopened = await $.tool.call({ tool: TOOL('project_mode'), action: 'open' } as never)
+  expect(String((reopened as { result?: unknown }).result).startsWith('Resumed "Desk Shelf"')).toBe(true)
+  expect(record().name).toBe('Desk Shelf')
+  expect(record().closedAt).toBeUndefined()
+})
+
 test('a record tool with no project here is refused', async ($, on) => {
   engine(on)
   await start($, on)

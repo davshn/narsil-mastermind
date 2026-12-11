@@ -107,7 +107,7 @@ function createProjectReader({ fs = fsp, platform = process.platform } = {}) {
     } catch (error) {
       return error?.code === 'ENOENT' ? { project: null } : null
     }
-    if (!isObject(raw) || raw.version !== 1) return { project: null }
+    if (!isObject(raw) || raw.version !== 1 || typeof raw.closedAt === 'string') return { project: null }
     const project = shapeProject(raw)
     if (project.concept) {
       const knownPicture = typeof known === 'string' && known.length <= PICTURE_MAX ? known : undefined
