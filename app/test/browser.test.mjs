@@ -123,6 +123,16 @@ test('the page hears where the view is, and leaving the web is refused', async (
   isPrevented = false
   fake.listeners['will-navigate']({ url: 'https://example.com/', preventDefault: () => (isPrevented = true) })
   assert.equal(isPrevented, false)
+  for (const url of ['about:blank', 'about:srcdoc', 'data:text/html,<p>x</p>', 'blob:https://example.com/1']) {
+    isPrevented = false
+    fake.listeners['will-frame-navigate']({ url, isMainFrame: false, preventDefault: () => (isPrevented = true) })
+    assert.equal(isPrevented, false, url)
+    fake.listeners['will-frame-navigate']({ url, isMainFrame: true, preventDefault: () => (isPrevented = true) })
+    assert.equal(isPrevented, true, url)
+  }
+  isPrevented = false
+  fake.listeners['will-frame-navigate']({ url: 'ms-settings:privacy', isMainFrame: false, preventDefault: () => (isPrevented = true) })
+  assert.equal(isPrevented, true)
   for (const name of ['will-redirect', 'will-frame-navigate']) {
     isPrevented = false
     fake.listeners[name]({ url: 'ms-settings:privacy', preventDefault: () => (isPrevented = true) })

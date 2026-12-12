@@ -26,6 +26,10 @@ function typedAddress(text) {
   return `${SEARCH}${encodeURIComponent(typed)}`
 }
 
+// A page's own frames also load blank, inline and in-memory documents; the page itself only web addresses.
+const FRAME_SCHEMES = /^(about|data|blob):/i
+const isAllowed = (url, isMainFrame) => webAddress(url) !== undefined || (!isMainFrame && FRAME_SCHEMES.test(String(url)))
+
 function createBrowser({ host, createView, onState }) {
   let view
   let isOpen = false
@@ -55,7 +59,7 @@ function createBrowser({ host, createView, onState }) {
     })
     for (const name of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
       contents.on(name, event => {
-        if (webAddress(event.url) === undefined) event.preventDefault()
+        if (!isAllowed(event.url, event.isMainFrame !== false)) event.preventDefault()
       })
     }
     for (const name of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading']) {
