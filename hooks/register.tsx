@@ -41,8 +41,8 @@ const BEAT_MS = 5000
 const STOP_MS = 1000
 // How often, while the conversation's turn runs, the reply being written goes to the hub for the window's chat.
 const LIVE_MS = 500
-// The newest messages read to rebuild the chat: enough for its 50 entries, tool calls between them included.
-const SEED_MESSAGES = 600
+// The newest messages read to rebuild the chat: enough for its 200 entries, tool calls between them included.
+const SEED_MESSAGES = 2400
 // A permission or a question has no time limit while the window is open: the mod asks the hub in rounds this long
 // (under its 30 s cap) and, between them, checks the window is still open and the turn still running.
 const ASK_ROUND_MS = 25_000

@@ -6,7 +6,7 @@ export type ChatEntry = { from: 'you' | 'claude'; text: string }
 type Message = { role: 'user' | 'assistant'; text: string; toolResults?: readonly unknown[] }
 
 // As many as the hub keeps.
-export const CHAT_KEPT = 50
+export const CHAT_KEPT = 200
 const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g
 // What the engine writes as a user message that is not one of yours.
 const NOT_YOURS = [/^</, /^This session is being continued from a previous conversation/]

@@ -1,6 +1,7 @@
 // The page: reads the hub through the preload's eight calls, follows a session,
 // draws its mind map, its chat and its folder's project, and queues what the
 // person writes or dictates, reads aloud what is new, and approves by voice.
+import { activityHead, activityMark, createActivity, withActivity } from './activity.js'
 import { approvalNote, createApprover, spellWake, spokenName } from './approve.js'
 import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { createCards } from './cards.js'
@@ -353,11 +354,40 @@ function placeNarsil() {
   })
 }
 
+// Claude's actions between two messages, one row each: closed it names the last, opened it lists them all.
+const activity = createActivity()
+const openRuns = new Set()
+let drawnActions
+
+function activityRow(actions) {
+  const key = actions[0].id
+  const details = Object.assign(document.createElement('details'), { open: openRuns.has(key) })
+  details.addEventListener('toggle', () => (details.open ? openRuns.add(key) : openRuns.delete(key)))
+  const summary = Object.assign(document.createElement('summary'), { textContent: activityHead(actions) })
+  const list = document.createElement('ul')
+  list.append(
+    ...actions.map(a =>
+      Object.assign(document.createElement('li'), {
+        className: a.status,
+        textContent: `${activityMark(a.status)} ${a.isAgent ? 'Agente: ' : ''}${a.label}`,
+      }),
+    ),
+  )
+  details.append(summary, list)
+  const li = Object.assign(document.createElement('li'), { className: 'activity' })
+  li.append(details)
+  return li
+}
+
 function showChat(entries) {
-  if (drawnChat !== undefined && !chatChanged(drawnChat, entries)) return
+  const actions = current === undefined ? [] : activity.of(current.sessionId)
+  const actionsKey = actions.map(a => `${a.id}:${a.status}`).join(',')
+  if (drawnChat !== undefined && !chatChanged(drawnChat, entries) && actionsKey === drawnActions) return
   drawnChat = entries
+  drawnActions = actionsKey
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40
-  const items = entries.map(m => {
+  const items = withActivity(entries, actions).map(({ message: m, actions: run }) => {
+    if (run) return activityRow(run)
     const li = document.createElement('li')
     li.className = m.from === 'you' ? 'you' : 'claude'
     // Claude's answers as their Markdown reads; yours as you wrote them.
@@ -469,7 +499,10 @@ async function tick() {
     return
   }
   // A hub that came back may be a new one, numbering its events from 1 again.
-  if (isHubDown) boards.restart()
+  if (isHubDown) {
+    boards.restart()
+    activity.restart()
+  }
   isHubDown = false
   showHub(true, sessions.length)
   followOpening(sessions)
@@ -485,7 +518,10 @@ async function tick() {
   for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
   names = new Map(sessions.map(s => [s.sessionId, sessionName(s, sessions)]))
   const events = await api.events(boards.since)
-  if (events !== null) boards.take(events)
+  if (events !== null) {
+    boards.take(events)
+    activity.take(events)
+  }
 
   const before = current?.sessionId
   current = next.shown

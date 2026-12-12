@@ -48,17 +48,17 @@ test("an answer stays when a task's notification starts another turn, whose answ
   ])
 })
 
-test('a turn still running has no answer yet, and the newest 50 are kept', () => {
+test('a turn still running has no answer yet, and the newest 200 are kept', () => {
   expect(chatFromMessages([you('Start'), claude('Reading.')], { isTurnRunning: true })).toEqual([{ from: 'you', text: 'Start' }])
   expect(chatFromMessages([you('Start'), claude('Done.')])).toEqual([
     { from: 'you', text: 'Start' },
     { from: 'claude', text: 'Done.' },
   ])
-  const many = Array.from({ length: 30 }, (_, i) => [you(`q${i}`), claude(`a${i}`)]).flat()
+  const many = Array.from({ length: 105 }, (_, i) => [you(`q${i}`), claude(`a${i}`)]).flat()
   const chat = chatFromMessages(many)
-  expect(chat.length).toBe(50)
+  expect(chat.length).toBe(200)
   expect(chat[0]).toEqual({ from: 'you', text: 'q5' })
-  expect(chat.at(-1)).toEqual({ from: 'claude', text: 'a29' })
+  expect(chat.at(-1)).toEqual({ from: 'claude', text: 'a104' })
 })
 
 test('a seed too large for the hub drops its oldest entries until it fits', () => {

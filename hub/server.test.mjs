@@ -418,6 +418,17 @@ test('a body that is not JSON is refused', async t => {
   assert.equal(res.status, 400)
 })
 
+test('the hub keeps the newest 2000 events', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  for (let i = 0; i < 2002; i += 50) {
+    await Promise.all(Array.from({ length: Math.min(50, 2002 - i) }, () => call(port, 'POST', '/sessions/local_a1/events', { body: { kind: 'turn-end' } })))
+  }
+  const all = (await call(port, 'GET', '/events?since=0')).json
+  assert.equal(all.length, 2000)
+  assert.equal(all[0].seq, 3)
+})
+
 test('events are numbered and read from a given number on', async t => {
   const { port } = await startHub(t)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working' } })
@@ -794,30 +805,30 @@ test('a map field of the wrong shape is dropped, the event kept', async t => {
   assert.deepEqual(Object.keys(event).sort(), ['at', 'kind', 'seq', 'sessionId'])
 })
 
-test('the chat keeps a session\'s prompts and answers, oldest first, the newest 50', async t => {
+test('the chat keeps a session\'s prompts and answers, oldest first, the newest 200', async t => {
   const { port } = await startHub(t)
   await session(port)
-  for (let i = 1; i <= 52; i++) {
+  for (let i = 1; i <= 202; i++) {
     const from = i % 2 ? 'you' : 'claude'
     assert.equal((await call(port, 'POST', '/sessions/local_a1/chat', { body: { from, text: `message ${i}` } })).status, 204)
   }
   const chat = (await call(port, 'GET', '/sessions/local_a1/chat')).json
-  assert.equal(chat.length, 50)
+  assert.equal(chat.length, 200)
   assert.deepEqual(chat[0], { from: 'you', text: 'message 3', at: chat[0].at })
-  assert.equal(chat.at(-1).text, 'message 52')
+  assert.equal(chat.at(-1).text, 'message 202')
   assert.equal(chat.at(-1).from, 'claude')
 })
 
-test('a seed sets the chat from the conversation, keeps its order and the newest 50, and replaces what the hub held', async t => {
+test('a seed sets the chat from the conversation, keeps its order and the newest 200, and replaces what the hub held', async t => {
   const { port } = await startHub(t)
   await session(port)
-  const entries = Array.from({ length: 52 }, (_, i) => ({ from: i % 2 ? 'claude' : 'you', text: `old ${i + 1}` }))
+  const entries = Array.from({ length: 202 }, (_, i) => ({ from: i % 2 ? 'claude' : 'you', text: `old ${i + 1}` }))
   const seeded = await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries } })
   assert.equal(seeded.status, 200)
   assert.deepEqual(seeded.json, { seeded: true })
   const chat = (await call(port, 'GET', '/sessions/local_a1/chat')).json
-  assert.equal(chat.length, 50)
-  assert.deepEqual([chat[0].text, chat.at(-1).text], ['old 3', 'old 52'])
+  assert.equal(chat.length, 200)
+  assert.deepEqual([chat[0].text, chat.at(-1).text], ['old 3', 'old 202'])
   assert.ok(chat.every((entry, i) => i === 0 || entry.at > chat[i - 1].at))
   await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'you', text: 'live' } })
   const again = await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries: [{ from: 'you', text: 'live' }, { from: 'claude', text: 'answer' }] } })
