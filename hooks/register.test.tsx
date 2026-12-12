@@ -1311,5 +1311,5 @@ test('a hub new to the session gets its chat rebuilt from the conversation, once
 
   const seeds = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat/seed')
   expect(seeds.map(p => p.body)).toEqual([{ entries: [{ from: 'you', text: 'Fix the login' }, { from: 'claude', text: 'Fixed.' }] }])
-  expect(reads).toEqual([{ last: 600 }])
+  expect(reads).toEqual([{ last: 2400 }])
 })

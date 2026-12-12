@@ -306,6 +306,15 @@ body {
 .chat-log li.claude table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; }
 .chat-log li.claude :is(th, td) { padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); text-align: left; vertical-align: top; }
 .chat-log li.claude th { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.chat-log li.activity { align-self: flex-start; background: none; padding: 0 4px; color: var(--muted); font-size: 0.9em; }
+.chat-log li.activity summary { cursor: pointer; list-style: none; }
+.chat-log li.activity summary::before { content: '⚙ '; color: var(--accent); }
+.chat-log li.activity summary::-webkit-details-marker { display: none; }
+.chat-log li.activity ul { margin: 4px 0 0; padding-left: 18px; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.chat-log li.activity ul li { padding: 0; background: none; border-radius: 0; }
+.chat-log li.activity ul li.err { color: #e86b6b; }
+.chat-log li.activity ul li.block { color: #e0a24f; }
+.chat-log li.activity ul li.run { color: var(--accent); }
 .chat-log li.empty-chat { align-self: center; background: none; color: var(--muted); }
 /* The box grows with its lines up to about eight, then scrolls; the buttons stay at its foot. */
 .chat-form { display: flex; gap: 10px; align-items: flex-end; }

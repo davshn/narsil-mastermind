@@ -10,7 +10,7 @@ const PRIORITY = { error: 0, waiting: 1, working: 2, done: 3, idle: 4 }
 // A session silent this long is dropped: long enough for one the app put to sleep.
 const SESSION_FORGET_MS = 60 * 60_000
 // The newest events kept for the map; older ones are not needed to draw it.
-const EVENT_LIMIT = 500
+const EVENT_LIMIT = 2000
 // How long an answered ask stays readable for the mod that opened it.
 const ANSWERED_FORGET_MS = 60 * 60_000
 
@@ -189,7 +189,7 @@ const SESSION_FIELDS = {
   },
 }
 // A session's chat: what you said and what Claude answered, the newest kept.
-const CHAT_LIMIT = 50
+const CHAT_LIMIT = 200
 const CHAT_TEXT_LIMIT = 100_000
 
 // A refusal the server answers with its status code.
