@@ -98,6 +98,32 @@ test('the output reaches the page in batches, and the end of the shell is said o
   assert.equal(spawned.length, 2)
 })
 
+test('the last output before the shell ends reaches the page before its end', () => {
+  const { terminal, spawned, sent, flush } = setup()
+  terminal.open({ cwd: 'E:\\Proyectos\\landing', cols: 80, rows: 24 })
+  spawned[0].listeners.data('bye')
+  spawned[0].listeners.exit({ exitCode: 0 })
+  flush()
+  assert.deepEqual(sent, [['terminal:data', 'bye'], ['terminal:exit', { exitCode: 0 }]])
+})
+
+test('a shell that cannot start says why, and the next open tries again', () => {
+  let isBroken = true
+  const terminal = terminalModule.createTerminal({
+    spawn: () => {
+      if (isBroken) throw new Error('powershell.exe not found')
+      return { onData: () => {}, onExit: () => {}, kill: () => {} }
+    },
+    isFolder: () => true,
+    home: 'C:\\Users\\me',
+    send: () => {},
+    env: {},
+  })
+  assert.deepEqual(terminal.open({ cwd: 'E:\\a', cols: 80, rows: 24 }), { cwd: 'E:\\a', error: 'powershell.exe not found' })
+  isBroken = false
+  assert.deepEqual(terminal.open({ cwd: 'E:\\a', cols: 80, rows: 24 }), { cwd: 'E:\\a', isNew: true })
+})
+
 test('a shell ended on purpose says nothing more, and closing ends it', () => {
   const { terminal, spawned, sent, flush } = setup()
   terminal.open({ cwd: 'E:\\Proyectos\\landing', cols: 80, rows: 24 })

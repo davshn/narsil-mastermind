@@ -18,7 +18,12 @@ function createTerminal({ spawn, isFolder, home, send, env = process.env, later 
 
   function start({ cwd, cols, rows } = {}) {
     folder = typeof cwd === 'string' && isFolder(cwd) ? cwd : home
-    const running = spawn(SHELL, ['-NoLogo'], { name: 'xterm-256color', cwd: folder, cols: size(cols) ?? 80, rows: size(rows) ?? 24, env: shellEnv(env) })
+    let running
+    try {
+      running = spawn(SHELL, ['-NoLogo'], { name: 'xterm-256color', cwd: folder, cols: size(cols) ?? 80, rows: size(rows) ?? 24, env: shellEnv(env) })
+    } catch (error) {
+      return { cwd: folder, error: String(error?.message ?? error) }
+    }
     pty = running
     running.onData(data => {
       if (pty !== running) return
@@ -31,6 +36,8 @@ function createTerminal({ spawn, isFolder, home, send, env = process.env, later 
     running.onExit(({ exitCode }) => {
       if (pty !== running) return
       pty = undefined
+      if (pending !== '') send('terminal:data', pending)
+      pending = ''
       send('terminal:exit', { exitCode })
     })
     return { cwd: folder, isNew: true }

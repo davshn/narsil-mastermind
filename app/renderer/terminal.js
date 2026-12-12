@@ -18,8 +18,11 @@ export function setupTerminal(api, byId, folderOf) {
 
   const start = async isRestart => {
     fit.fit()
-    const opened = await api.terminal[isRestart ? 'restart' : 'open']({ cwd: folderOf(), cols: term.cols, rows: term.rows })
-    if (!opened) return
+    const opened = await api.terminal[isRestart ? 'restart' : 'open']({ cwd: folderOf(), cols: term.cols, rows: term.rows }).catch(() => null)
+    if (!opened || opened.error) {
+      term.write(`\r\n\x1b[31m[No se pudo abrir PowerShell${opened?.error ? `: ${opened.error}` : ''}. Pulsa una tecla para intentarlo de nuevo.]\x1b[0m\r\n`)
+      return
+    }
     isRunning = true
     folder.textContent = opened.cwd
     folder.title = opened.cwd
