@@ -111,6 +111,7 @@ function openBrowser(window) {
     },
   })
   window.on('closed', () => {
+    browser?.destroy()
     browser = undefined
   })
 }

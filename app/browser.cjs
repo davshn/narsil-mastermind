@@ -1,6 +1,7 @@
 // The window's own browser: a web view the main process lays over the map, where the page's panel says. It opens
-// only web addresses (links.cjs), keeps its own cookies apart from the window's, asks for no permissions, and opens
-// a page's new windows in itself. Hidden, it keeps its page for the next time it opens.
+// only web addresses (links.cjs), whether typed, followed, redirected to or in a frame; keeps its own cookies apart
+// from the window's; asks for no permissions; and opens a page's new windows in itself. Hidden, it keeps its page
+// for the next time it opens.
 'use strict'
 
 const { webAddress } = require('./links.cjs')
@@ -36,7 +37,9 @@ function createBrowser({ host, createView, onState }) {
       isLoading: contents.isLoading(),
     }
   }
-  const tell = () => onState(state())
+  const tell = () => {
+    if (view !== undefined && !view.webContents.isDestroyed()) onState(state())
+  }
 
   function make() {
     view = createView()
@@ -46,9 +49,11 @@ function createBrowser({ host, createView, onState }) {
       if (address !== undefined) void contents.loadURL(address).catch(() => {})
       return { action: 'deny' }
     })
-    contents.on('will-navigate', event => {
-      if (webAddress(event.url) === undefined) event.preventDefault()
-    })
+    for (const name of ['will-navigate', 'will-redirect', 'will-frame-navigate']) {
+      contents.on(name, event => {
+        if (webAddress(event.url) === undefined) event.preventDefault()
+      })
+    }
     for (const name of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading']) {
       contents.on(name, tell)
     }
@@ -84,6 +89,13 @@ function createBrowser({ host, createView, onState }) {
       isOpen = false
       view.setVisible(false)
       tell()
+    },
+    destroy() {
+      if (view === undefined) return
+      const contents = view.webContents
+      view = undefined
+      isOpen = false
+      if (!contents.isDestroyed()) contents.close()
     },
     place(bounds) {
       if (view === undefined) return

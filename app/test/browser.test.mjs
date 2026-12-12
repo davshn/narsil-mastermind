@@ -18,6 +18,8 @@ function fakeView() {
       url = address
     },
     getURL: () => url,
+    isDestroyed: () => false,
+    close: () => calls.push(['close']),
     getTitle: () => `title of ${url}`,
     isLoading: () => false,
     reload: () => calls.push(['reload']),
@@ -119,6 +121,26 @@ test('the page hears where the view is, and leaving the web is refused', async (
   isPrevented = false
   fake.listeners['will-navigate']({ url: 'https://example.com/', preventDefault: () => (isPrevented = true) })
   assert.equal(isPrevented, false)
+  for (const name of ['will-redirect', 'will-frame-navigate']) {
+    isPrevented = false
+    fake.listeners[name]({ url: 'ms-settings:privacy', preventDefault: () => (isPrevented = true) })
+    assert.equal(isPrevented, true, name)
+    isPrevented = false
+    fake.listeners[name]({ url: 'https://example.com/next', preventDefault: () => (isPrevented = true) })
+    assert.equal(isPrevented, false, name)
+  }
+})
+
+test('closing the window closes the view, and nothing is said of it after', async () => {
+  const { fake, states, browser } = setup()
+  await browser.open()
+  const said = states.length
+  browser.destroy()
+  browser.destroy()
+  fake.listeners['did-navigate']()
+  assert.equal(states.length, said)
+  assert.deepEqual(fake.calls.filter(c => c[0] === 'close'), [['close']])
+  assert.equal(await browser.go('github.com'), false)
 })
 
 test('a page that opens a new window opens it in the view instead, only a web address', async () => {
