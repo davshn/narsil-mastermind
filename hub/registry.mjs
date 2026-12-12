@@ -311,6 +311,7 @@ export function createRegistry(now = () => Date.now()) {
     decisions.delete(sessionId)
     stops.delete(sessionId)
     lives.delete(sessionId)
+    commandLists.delete(sessionId)
   }
 
   // The sessions the window asked to stop, until their mod takes it.
@@ -352,6 +353,25 @@ export function createRegistry(now = () => Date.now()) {
   }
 
   const chats = new Map()
+  // Each session's slash commands, in memory alone, for the window to offer as you type a slash.
+  const commandLists = new Map()
+  const COMMANDS_MAX = 500
+  const COMMAND_NAME = /^[A-Za-z0-9][\w:.-]{0,63}$/
+
+  function setCommands(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (!Array.isArray(data?.commands)) throw new Refusal(400, 'commands is a list')
+    const kept = data.commands
+      .filter(c => c && typeof c === 'object' && COMMAND_NAME.test(c.name ?? ''))
+      .map(c => ({ name: c.name, description: text(c.description, 200) ?? '' }))
+      .slice(0, COMMANDS_MAX)
+    commandLists.set(sessionId, kept)
+  }
+
+  function readCommands(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    return commandLists.get(sessionId) ?? []
+  }
   // Each running session's reply as written so far, in memory alone: Claude's answer in the chat replaces it.
   const lives = new Map()
 
@@ -521,6 +541,8 @@ export function createRegistry(now = () => Date.now()) {
     seedChat,
     readChat,
     setLive,
+    setCommands,
+    readCommands,
     readLive,
     beatWindow,
     isWindowOpen,

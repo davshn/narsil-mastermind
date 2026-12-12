@@ -205,6 +205,7 @@ async function report($: EngineInterface): Promise<void> {
   if (sent.ok && (!hasSeeded || sent.status === HUB_NEW_SESSION)) {
     hasSeeded = true
     void seedChat($).catch(() => undefined)
+    void sendCommands($).catch(() => undefined)
   }
 }
 
@@ -224,6 +225,37 @@ async function seedChat($: EngineInterface): Promise<void> {
     if (entries.length > 0) await hubFetch($, `/sessions/${sessionId}/chat/seed`, { method: 'POST', body: { entries } })
   } finally {
     isSeeding = false
+  }
+}
+
+// The session's slash commands, for the window to offer as you type a slash.
+async function sendCommands($: EngineInterface): Promise<void> {
+  if (!sessionId) return
+  const commands = (await $.command.list()).map(c => ({ name: c.name, description: c.description }))
+  await hubFetch($, `/sessions/${sessionId}/commands`, { method: 'POST', body: { commands } })
+}
+
+// Slash commands sent while a turn runs: they run, in order, once the session is idle. A name the session does not
+// have is said so in the chat, not sent to Claude.
+let heldCommands: { text: string; run: { command: string; args: string; isKnown: boolean } }[] = []
+
+// A window message shaped as a slash command, with what follows the name; known says whether the session has it.
+async function slashCommand($: EngineInterface, text: string): Promise<{ command: string; args: string; isKnown: boolean } | undefined> {
+  const typed = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
+  if (!typed) return undefined
+  const known = await $.command.list().catch(() => [])
+  return { command: typed[1], args: typed[2] ?? '', isKnown: known.some(c => c.name === typed[1]) }
+}
+
+// Runs it as if typed in the app, once the session is idle: its line and its output show in the chat.
+async function runCommand($: EngineInterface, text: string, run: { command: string; args: string; isKnown: boolean }): Promise<void> {
+  chatMidTurn($, text)
+  if (!run.isKnown) return chat($, 'claude', `No hay ningún comando /${run.command} en esta sesión.`)
+  try {
+    const { text: output } = await $.command.run({ command: run.command, args: run.args })
+    if (output) chat($, 'claude', output)
+  } catch {
+    chat($, 'claude', `No se pudo ejecutar /${run.command}.`)
   }
 }
 
@@ -313,12 +345,21 @@ async function submitDictated($: EngineInterface): Promise<void> {
   if (!sessionId || (isTurnRunning && !isInTurn) || isSubmitting) return
   isSubmitting = true
   try {
+    if (!isInTurn) {
+      const held = heldCommands
+      heldCommands = []
+      for (const { text, run } of held) await runCommand($, text, run)
+    }
     const reply = await hubFetch($, `/sessions/${sessionId}/prompts`)
     const queued: unknown = reply.ok ? JSON.parse(reply.text) : []
     if (!Array.isArray(queued)) return
     for (const entry of queued) {
       const text = entry && typeof entry === 'object' ? (entry as { text?: unknown }).text : undefined
       if (typeof text !== 'string' || !text.trim()) continue
+      const run = await slashCommand($, text)
+      if (run && isInTurn) heldCommands.push({ text, run })
+      else if (run) await runCommand($, text, run)
+      if (run) continue
       if (!isInTurn) {
         await $.prompt.submit({ text, asUser: true })
         continue

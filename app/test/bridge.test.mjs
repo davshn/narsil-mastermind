@@ -64,6 +64,14 @@ test("live reads a session's reply as it is written, and refuses a malformed id"
   assert.deepEqual(hub.calls, [['GET', '/sessions/local_a1/live']])
 })
 
+test("commands reads a session's slash commands, and refuses a malformed id", async () => {
+  const hub = fakeHub([{ name: 'compact', description: 'd' }])
+  const bridge = createBridge(hub)
+  assert.deepEqual(await bridge.commands('local_a1'), [{ name: 'compact', description: 'd' }])
+  assert.equal(await bridge.commands('../quit'), null)
+  assert.deepEqual(hub.calls, [['GET', '/sessions/local_a1/commands']])
+})
+
 test('stop asks the hub to stop a session, and refuses a malformed id', async () => {
   const hub = fakeHub()
   const bridge = createBridge(hub)

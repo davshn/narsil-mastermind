@@ -22,7 +22,7 @@ import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
-import { RESUME_TEXT, chatChanged, liveText, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
+import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -830,6 +830,77 @@ function fitInput() {
 
 input.addEventListener('input', fitInput)
 
+// The session's slash commands, over the box while it starts with a slash: ↑ and ↓ choose, Tab or a click completes
+// the name, Enter completes a pickedCommand one or else sends, Esc closes. Each session's list is read again after a while.
+const commandList = $('command-list')
+const COMMANDS_STALE_MS = 30_000
+const commandsOf = new Map()
+let offered = []
+let pickedCommand = -1
+let dismissed
+
+function showCommands() {
+  const id = current?.sessionId
+  const cached = id === undefined ? undefined : commandsOf.get(id)
+  if (id !== undefined && input.value.startsWith('/') && (!cached || Date.now() - cached.at > COMMANDS_STALE_MS)) {
+    commandsOf.set(id, { at: Date.now(), commands: cached?.commands ?? [] })
+    void api.commands(id).then(list => {
+      if (!Array.isArray(list)) return
+      commandsOf.set(id, { at: Date.now(), commands: list })
+      showCommands()
+    })
+  }
+  offered = input.value === dismissed ? [] : commandMatches(cached?.commands ?? [], input.value)
+  if (pickedCommand >= offered.length) pickedCommand = -1
+  commandList.replaceChildren(
+    ...offered.map((command, index) => {
+      const li = Object.assign(document.createElement('li'), { role: 'option' })
+      li.setAttribute('aria-selected', String(index === pickedCommand))
+      li.append(
+        Object.assign(document.createElement('span'), { className: 'name', textContent: `/${command.name}` }),
+        Object.assign(document.createElement('span'), { className: 'description', textContent: command.description }),
+      )
+      li.addEventListener('mousedown', event => {
+        event.preventDefault()
+        completeCommand(command.name)
+      })
+      return li
+    }),
+  )
+  commandList.hidden = offered.length === 0
+}
+
+function completeCommand(name) {
+  input.value = `/${name} `
+  input.setSelectionRange(input.value.length, input.value.length)
+  pickedCommand = -1
+  fitInput()
+  showCommands()
+}
+
+input.addEventListener('input', () => {
+  pickedCommand = -1
+  showCommands()
+})
+
+input.addEventListener('keydown', event => {
+  if (commandList.hidden || event.isComposing) return
+  const moves = { ArrowDown: 1, ArrowUp: -1 }
+  if (event.key in moves) {
+    // The box itself is one more stop on the ring, before the first command.
+    const stops = offered.length + 1
+    pickedCommand = ((pickedCommand + 1 + moves[event.key] + stops) % stops) - 1
+    showCommands()
+  } else if (event.key === 'Tab' && !event.shiftKey) completeCommand(offered[Math.max(pickedCommand, 0)].name)
+  else if (event.key === 'Enter' && !event.shiftKey && pickedCommand >= 0) completeCommand(offered[pickedCommand].name)
+  else if (event.key === 'Escape') {
+    dismissed = input.value
+    showCommands()
+  } else return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+})
+
 input.addEventListener('keydown', event => {
   if (!sendsOnEnter({ key: event.key, shiftKey: event.shiftKey, isComposing: event.isComposing })) return
   event.preventDefault()
@@ -913,6 +984,7 @@ form.addEventListener('submit', async event => {
   if (await sendToShown(text)) {
     input.value = ''
     fitInput()
+    showCommands()
   }
 })
 

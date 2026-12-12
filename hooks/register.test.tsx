@@ -980,6 +980,110 @@ test('dictated prompts are submitted in order, as your own words, at the next be
   expect(mod.hub.prompts).toEqual([])
 })
 
+const COMMANDS = [
+  { name: 'compact', description: 'Clear history but keep a summary', source: 'builtin' },
+  { name: 'review', description: 'Review the diff', source: 'skill' },
+]
+
+test("the session's slash commands go to the hub with the first report, and again when the hub did not know the session", async ($, on) => {
+  on('command.list', () => ({ value: COMMANDS }) as never)
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  const sent = () => mod.posts.filter(p => p.path === '/sessions/local_abc-123/commands').map(p => p.body)
+  expect(sent()).toEqual([
+    {
+      commands: [
+        { name: 'compact', description: 'Clear history but keep a summary' },
+        { name: 'review', description: 'Review the diff' },
+      ],
+    },
+  ])
+  mod.hub.isNew = true
+  await clock.advance(5000)
+  await clock.settle()
+  expect(sent().length).toBe(2)
+})
+
+test("a window message naming one of the session's slash commands runs it, and its line and output show in the chat; an unknown name is said so", async ($, on) => {
+  on('command.list', () => ({ value: COMMANDS }) as never)
+  const runs: { command: string; args: string }[] = []
+  on('command.run', { command: 'compact' }, (_, e) => {
+    runs.push({ command: e.command, args: e.args })
+    return { text: 'Compacted the conversation.' }
+  })
+  on('command.run', { command: 'review' }, (_, e) => {
+    runs.push({ command: e.command, args: e.args })
+    return {}
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const sent = submissions(on)
+  await start($)
+  await clock.settle()
+  mod.hub.prompts.push({ text: '/compact' }, { text: '/review  the login diff' }, { text: '/nope at all' }, { text: 'plain words' })
+  await clock.advance(5000)
+  await clock.settle()
+
+  expect(runs).toEqual([
+    { command: 'compact', args: '' },
+    { command: 'review', args: 'the login diff' },
+  ])
+  expect(sent).toEqual([{ text: 'plain words', asUser: true }])
+  const chats = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat').map(p => [p.body.from, p.body.text])
+  expect(chats).toEqual([
+    ['you', '/compact'],
+    ['claude', 'Compacted the conversation.'],
+    ['you', '/review  the login diff'],
+    ['you', '/nope at all'],
+    ['claude', 'No hay ningún comando /nope en esta sesión.'],
+  ])
+})
+
+test('a slash command sent while a turn runs waits for the turn to end, then runs', async ($, on) => {
+  on('command.list', () => ({ value: COMMANDS }) as never)
+  const runs: string[] = []
+  on('command.run', { command: 'compact' }, (_, e) => {
+    runs.push(e.command)
+    return { text: 'Compacted.' }
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const sent = submissions(on)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  mod.hub.prompts.push({ text: '/compact' })
+  await clock.advance(3000)
+  expect(runs).toEqual([])
+  expect(sent).toEqual([])
+
+  await $.turn.complete(complete('answer'))
+  await clock.advance(5000)
+  await clock.settle()
+  expect(runs).toEqual(['compact'])
+})
+
+test('a slash command that fails says so in the chat', async ($, on) => {
+  on('command.list', () => ({ value: COMMANDS }) as never)
+  on('command.run', { command: 'compact' }, () => {
+    throw new Error('nothing to compact')
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  mod.hub.prompts.push({ text: '/compact' })
+  await clock.advance(5000)
+  await clock.settle()
+  const chats = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat').map(p => [p.body.from, p.body.text])
+  expect(chats).toEqual([
+    ['you', '/compact'],
+    ['claude', 'No se pudo ejecutar /compact.'],
+  ])
+})
+
 test('while a turn runs, a message from the window enters it within a second and shows in the chat', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })

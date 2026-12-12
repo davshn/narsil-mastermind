@@ -663,6 +663,35 @@ test("a session's live reply is kept until Claude's answer, an empty text, its t
   assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/live')).json, { text: '' })
 })
 
+test("a session's slash commands are kept for the window, checked, capped, and forgotten with the session", async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/commands')).json, [])
+  const commands = [
+    { name: 'compact', description: 'Clear history but keep a summary' },
+    { name: 'plugin:skill', description: 'd'.repeat(300) },
+    { name: 'bad name', description: 'x' },
+    { name: 'nodesc' },
+    'junk',
+  ]
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/commands', { body: { commands } })).status, 204)
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/commands')).json, [
+    { name: 'compact', description: 'Clear history but keep a summary' },
+    { name: 'plugin:skill', description: 'd'.repeat(200) },
+    { name: 'nodesc', description: '' },
+  ])
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/commands', { body: { commands: 'x' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/commands', { body: { commands: [] } })).status, 404)
+  assert.equal((await call(port, 'GET', '/sessions/nope/commands')).status, 400)
+
+  const many = Array.from({ length: 510 }, (_, i) => ({ name: `c${i}`, description: '' }))
+  await call(port, 'POST', '/sessions/local_a1/commands', { body: { commands: many } })
+  assert.equal((await call(port, 'GET', '/sessions/local_a1/commands')).json.length, 500)
+  await call(port, 'DELETE', '/sessions/local_a1')
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/commands')).json, [])
+})
+
 test('a stop needs a turn running: refused without one, and dropped once the session reports its turn ended', async t => {
   const { port } = await startHub(t)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working' } })

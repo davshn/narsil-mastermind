@@ -71,6 +71,16 @@ export function liveText(session, live) {
   return live.text
 }
 
+/** The commands a slash at the start of the box offers: those whose name begins with what follows it, then those that hold it. */
+export function commandMatches(commands, value, max = 8) {
+  const typed = /^\/(\S*)$/.exec(value)
+  if (!typed) return []
+  const part = typed[1].toLowerCase()
+  const starting = commands.filter(c => c.name.toLowerCase().startsWith(part))
+  const holding = commands.filter(c => !c.name.toLowerCase().startsWith(part) && c.name.toLowerCase().includes(part))
+  return [...starting, ...holding].slice(0, max)
+}
+
 /** Whether a key sends the chat's message, as in the Claude app: Enter, unless Shift breaks the line or a character is being composed. */
 export function sendsOnEnter({ key, shiftKey = false, isComposing = false }) {
   return key === 'Enter' && !shiftKey && !isComposing

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { RESUME_TEXT, chatChanged, liveText, nextShown, pauseAction, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
+import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -67,6 +67,18 @@ test("the reply being written shows while the session's turn runs, and not once 
   assert.equal(liveText(running, null), undefined)
   assert.equal(liveText({ ...running, running: undefined, status: 'done' }, { text: 'Hola' }), undefined)
   assert.equal(liveText(undefined, { text: 'Hola' }), undefined)
+})
+
+test('a slash at the start of the box lists the commands that begin with what follows it, then those that hold it, up to eight', () => {
+  const commands = ['compact', 'clear', 'config', 'review', 'security-review', 'cost'].map(name => ({ name, description: name }))
+  assert.deepEqual(commandMatches(commands, '/c').map(c => c.name), ['compact', 'clear', 'config', 'cost', 'security-review'])
+  assert.deepEqual(commandMatches(commands, '/REV').map(c => c.name), ['review', 'security-review'])
+  assert.deepEqual(commandMatches(commands, '/').length, 6)
+  assert.deepEqual(commandMatches(commands, '/compact now'), [])
+  assert.deepEqual(commandMatches(commands, 'compact'), [])
+  assert.deepEqual(commandMatches(commands, '/zzz'), [])
+  const many = Array.from({ length: 12 }, (_, i) => ({ name: `c${i}`, description: '' }))
+  assert.equal(commandMatches(many, '/c').length, 8)
 })
 
 test('Enter sends the message; Shift+Enter breaks the line, and a key mid-composition sends nothing', () => {

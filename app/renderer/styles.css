@@ -317,7 +317,17 @@ body {
 .chat-log li.activity ul li.run { color: var(--accent); }
 .chat-log li.empty-chat { align-self: center; background: none; color: var(--muted); }
 /* The box grows with its lines up to about eight, then scrolls; the buttons stay at its foot. */
-.chat-form { display: flex; gap: 10px; align-items: flex-end; }
+.chat-form { display: flex; gap: 10px; align-items: flex-end; position: relative; }
+/* The session's slash commands, over the box while it starts with a slash. */
+.command-list {
+  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; min-width: 320px; max-width: 70%; margin: 0; padding: 4px;
+  list-style: none; background: var(--field); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
+}
+.command-list li { display: flex; gap: 10px; align-items: baseline; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.command-list li[aria-selected='true'], .command-list li:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.command-list .name { color: var(--accent); white-space: nowrap; }
+.command-list .description { color: var(--muted); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-form textarea {
   flex: 1; padding: 9px 12px; border-radius: 8px; font: inherit; line-height: 1.4; color: var(--ink);
   background: var(--field); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
