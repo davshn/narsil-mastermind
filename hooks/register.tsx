@@ -91,6 +91,9 @@ const APP_APPROVALS: Record<string, (e: Record<string, unknown>) => string> = {
   mcp__ccd_pr__bind_pr: () => 'seguir un pull request',
   mcp__ccd_directory__change_directory: e => (folderName(e.path) ? `pasar a la carpeta ${folderName(e.path)}` : 'cambiar de carpeta'),
   mcp__ccd_session_mgmt__set_session_permission_mode: () => 'cambiar el modo de permisos',
+  mcp__ccd_session_mgmt__set_remote_control: e => (e.enabled === false ? 'desactivar el control remoto' : 'activar el control remoto'),
+  mcp__ccd_pr__set_monitor: e =>
+    e.auto_fix === true ? 'activar el Auto-fix' : e.auto_fix === false ? 'desactivar el Auto-fix' : 'cambiar el seguimiento del pull request',
 }
 let approval: string | undefined
 let ci: Ci | undefined
