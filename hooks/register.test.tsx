@@ -980,22 +980,66 @@ test('dictated prompts are submitted in order, as your own words, at the next be
   expect(mod.hub.prompts).toEqual([])
 })
 
-test('while a turn runs, dictated prompts wait in the hub', async ($, on) => {
+test('while a turn runs, a message from the window enters it within a second and shows in the chat', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })
   const sent = submissions(on)
   await start($)
   await clock.settle()
   await $.turn.start({ text: 'go', turnId: 't' } as never)
-  mod.hub.prompts.push({ text: 'Run the tests' })
-  await clock.advance(5000)
+  mod.hub.prompts.push({ text: 'Skip the docs folder' })
+  await clock.advance(1000)
 
+  expect(sent).toEqual([{ text: 'Skip the docs folder', asUser: true }])
+  expect(mod.hub.prompts).toEqual([])
+  const chats = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat').map(p => p.body)
+  expect(chats).toEqual([{ from: 'you', text: 'go' }, { from: 'you', text: 'Skip the docs folder' }])
+})
+
+test("a subagent's turn takes no message from the window: it waits for the session's own turn or for idle", async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  const sent = submissions(on)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'look', turnId: 'a1', agentId: 'agent-1' } as never)
+  mod.hub.prompts.push({ text: 'Run the tests' })
+  await clock.advance(3000)
   expect(sent).toEqual([])
   expect(mod.hub.prompts.length).toBe(1)
+})
 
+test('a message you write in the app while a turn runs shows in the chat as yours; one a plugin sends does not', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  for (const kind of ['sdk', 'composer', 'bridge', 'task-notification']) {
+    await $.prompt.submit({ text: `from ${kind}`, origin: { kind }, turnId: 't' } as never)
+  }
+  await $.prompt.submit({ text: 'not mid-turn', origin: { kind: 'sdk' } } as never)
+  await clock.settle()
+  const chats = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat').map(p => p.body.text)
+  expect(chats).toEqual(['go', 'from sdk', 'from composer', 'from bridge'])
+})
+
+test('a message written mid-turn that then starts a turn of its own shows in the chat once', async ($, on) => {
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  on('prompt.submit', (_, e) => ({ text: e.text }) as never)
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await $.prompt.submit({ text: 'and the docs', origin: { kind: 'sdk' }, turnId: 't1' } as never)
   await $.turn.complete(complete('answer'))
-  await clock.advance(5000)
-  expect(sent).toEqual([{ text: 'Run the tests', asUser: true }])
+  await $.turn.start({ text: 'and the docs', turnId: 't2' } as never)
+  await $.turn.complete(complete('answer'))
+  await $.turn.start({ text: 'and the docs', turnId: 't3' } as never)
+  await clock.settle()
+  const chats = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat' && p.body.from === 'you').map(p => p.body.text)
+  expect(chats).toEqual(['go', 'and the docs', 'and the docs'])
 })
 
 test('a queued entry without text is skipped', async ($, on) => {

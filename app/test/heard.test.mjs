@@ -1,4 +1,4 @@
-// Telling you a dictation was heard: «Recibido, arranco.» when the session takes it, «En cola…» while it is busy.
+// Telling you a dictation was heard: «Recibido, arranco.» when the session takes it, «Se lo paso…» while it is busy.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
