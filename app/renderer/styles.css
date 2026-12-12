@@ -315,6 +315,12 @@ body {
 .chat-log li.activity ul li.err { color: #e86b6b; }
 .chat-log li.activity ul li.block { color: #e0a24f; }
 .chat-log li.activity ul li.run { color: var(--accent); }
+.chat-log li:is(.you, .claude):not(.queued) { position: relative; }
+.chat-log li.claude pre { position: relative; padding-right: 36px; }
+.chat-log button.copy { position: absolute; top: 4px; right: 4px; padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 6px; background: var(--well); color: var(--ink); font: 0.85em system-ui, sans-serif; cursor: pointer; opacity: 0; transition: opacity 0.15s; white-space: nowrap; }
+.chat-log li > button.copy { top: auto; bottom: -10px; right: 8px; }
+.chat-log li:hover > button.copy, .chat-log pre:hover > button.copy, .chat-log button.copy:focus-visible, .chat-log button.copy.done { opacity: 0.9; }
+.chat-log button.copy:hover { opacity: 1; color: var(--accent); }
 .chat-log li.you.queued { opacity: 0.6; display: flex; gap: 8px; align-items: baseline; }
 .chat-log li.queued .queued-tag { font-size: 0.8em; color: var(--muted); white-space: nowrap; }
 .chat-log li.queued button { padding: 0 4px; border: none; background: none; color: var(--ink); cursor: pointer; font: inherit; opacity: 0.8; }

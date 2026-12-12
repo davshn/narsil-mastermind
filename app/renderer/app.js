@@ -390,9 +390,11 @@ function showChat(entries) {
     if (run) return activityRow(run)
     const li = document.createElement('li')
     li.className = m.from === 'you' ? 'you' : 'claude'
-    // Claude's answers as their Markdown reads; yours as you wrote them.
+    // Claude's answers as their Markdown reads; yours as you wrote them. Each copies as written, each code block alone.
     if (m.from === 'you') li.textContent = m.text
     else li.append(...markdownElements(document, m.text))
+    for (const pre of li.querySelectorAll('pre')) pre.append(copyButton(() => pre.querySelector('code')?.textContent ?? '', 'Copiar código'))
+    li.append(copyButton(() => m.text, 'Copiar mensaje'))
     return li
   })
   if (items.length === 0) {
@@ -436,6 +438,22 @@ async function liveLoop() {
     showLive(undefined)
   }
   setTimeout(liveLoop, LIVE_MS)
+}
+
+// A copy button: the text goes to the clipboard through the main process, and the button says so for a moment.
+function copyButton(textOf, title) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'copy', textContent: '⧉', title })
+  button.addEventListener('click', async event => {
+    event.stopPropagation()
+    const isCopied = await api.copy(textOf())
+    button.textContent = isCopied ? '✓ Copiado' : '✗ No se copió'
+    button.classList.add('done')
+    setTimeout(() => {
+      button.textContent = '⧉'
+      button.classList.remove('done')
+    }, 1500)
+  })
+  return button
 }
 
 // Your messages still waiting in the hub, after the chat: dim, each with a pencil that takes it back into the box and
