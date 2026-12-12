@@ -576,8 +576,39 @@ test('dictated prompts wait in their session queue until the mod takes them', as
   assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'run the tests' } })).status, 204)
   assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'then open the PR' } })).status, 204)
 
-  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json, [{ text: 'run the tests' }, { text: 'then open the PR' }])
+  const taken = (await call(port, 'GET', '/sessions/local_a1/prompts')).json
+  assert.deepEqual(taken.map(p => p.text), ['run the tests', 'then open the PR'])
+  assert.ok(taken.every(p => /^q\d+$/.test(p.id)) && taken[0].id !== taken[1].id)
   assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json, [])
+})
+
+test('the window reads the queue without taking it, and takes back a message the mod has not taken', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working' } })
+  await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'first' } })
+  await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'second' } })
+  const queued = (await call(port, 'GET', '/sessions/local_a1/queue')).json
+  assert.deepEqual(queued.map(p => p.text), ['first', 'second'])
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/queue')).json, queued)
+
+  assert.equal((await call(port, 'DELETE', `/sessions/local_a1/prompts/${queued[0].id}`)).status, 204)
+  assert.equal((await call(port, 'DELETE', `/sessions/local_a1/prompts/${queued[0].id}`)).status, 404)
+  assert.equal((await call(port, 'DELETE', '/sessions/local_a1/prompts/nope')).status, 400)
+  assert.equal((await call(port, 'DELETE', `/sessions/local_zz/prompts/${queued[1].id}`)).status, 404)
+  assert.equal((await call(port, 'GET', '/sessions/local_zz/queue')).status, 404)
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json.map(p => p.text), ['second'])
+  assert.equal((await call(port, 'DELETE', `/sessions/local_a1/prompts/${queued[1].id}`)).status, 404)
+})
+
+test('while a turn runs the mod takes the messages and leaves the slash commands queued, in their order', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working' } })
+  for (const text of ['/compact', 'skip the docs', '/etc/hosts is wrong', '/review the diff']) {
+    await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text } })
+  }
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts?slash=keep')).json.map(p => p.text), ['skip the docs', '/etc/hosts is wrong'])
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/queue')).json.map(p => p.text), ['/compact', '/review the diff'])
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts')).json.map(p => p.text), ['/compact', '/review the diff'])
 })
 
 test("a session's proposed ideas and the project's tasks in Anduril show in the list, malformed ones dropped", async t => {

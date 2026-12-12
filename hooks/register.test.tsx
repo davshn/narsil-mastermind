@@ -70,6 +70,12 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
     if (method === 'GET' && path === '/asks') return json(200, hub.pending)
     if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
     if (method === 'GET' && path === '/sessions/local_abc-123/prompts') return json(200, hub.prompts.splice(0))
+    if (method === 'GET' && path === '/sessions/local_abc-123/prompts?slash=keep') {
+      const isSlash = (p: unknown) => /^\/[^\s/]+(?:\s|$)/.test(String((p as { text?: unknown })?.text))
+      const taken = hub.prompts.filter(p => !isSlash(p))
+      hub.prompts = hub.prompts.filter(isSlash)
+      return json(200, taken)
+    }
     if (method === 'GET' && path === '/sessions/local_abc-123/choice') return json(200, hub.choice)
     if (method === 'GET' && path === '/sessions/local_abc-123/stop') {
       const stop = hub.stop
@@ -1041,7 +1047,7 @@ test("a window message naming one of the session's slash commands runs it, and i
   ])
 })
 
-test('a slash command sent while a turn runs waits for the turn to end, then runs', async ($, on) => {
+test('a slash command sent while a turn runs waits in the hub for the turn to end, then runs; a message beside it enters the turn', async ($, on) => {
   on('command.list', () => ({ value: COMMANDS }) as never)
   const runs: string[] = []
   on('command.run', { command: 'compact' }, (_, e) => {
@@ -1054,10 +1060,11 @@ test('a slash command sent while a turn runs waits for the turn to end, then run
   await start($)
   await clock.settle()
   await $.turn.start({ text: 'go', turnId: 't' } as never)
-  mod.hub.prompts.push({ text: '/compact' })
+  mod.hub.prompts.push({ text: '/compact' }, { text: 'and the docs' })
   await clock.advance(3000)
   expect(runs).toEqual([])
-  expect(sent).toEqual([])
+  expect(sent).toEqual([{ text: 'and the docs', asUser: true }])
+  expect(mod.hub.prompts).toEqual([{ text: '/compact' }])
 
   await $.turn.complete(complete('answer'))
   await clock.advance(5000)

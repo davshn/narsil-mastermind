@@ -7,6 +7,7 @@
 'use strict'
 
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
+const QUEUED_ID = /^q\d{1,12}$/
 const IDEA_ID = /^[A-Za-z0-9-]{1,40}$/
 const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const PROMPT_MAX = 20_000
@@ -89,6 +90,13 @@ function createBridge(hub, projects = { read: async () => null }, audits = { rea
       const value = typeof text === 'string' ? text.trim() : ''
       if (!SESSION_ID.test(String(sessionId)) || !value || value.length > PROMPT_MAX) return Promise.resolve(null)
       return send(`/sessions/${sessionId}/prompts`, { text: value })
+    },
+    queue: sessionId => (SESSION_ID.test(String(sessionId)) ? read('GET', `/sessions/${sessionId}/queue`) : Promise.resolve(null)),
+    // Takes back a message still waiting in the hub: true, false once the session's mod took it, null on failure.
+    unqueue: async (sessionId, promptId) => {
+      if (!SESSION_ID.test(String(sessionId)) || !QUEUED_ID.test(String(promptId))) return null
+      const reply = await hub.request('DELETE', `/sessions/${sessionId}/prompts/${promptId}`)
+      return reply.ok ? true : reply.status === 404 ? false : null
     },
     // The owner's approval (true) or discard (false) of an idea the session proposed, for its mod to take.
     decide: (sessionId, ideaId, approve) => {

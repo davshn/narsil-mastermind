@@ -117,9 +117,20 @@ async function route(req, res, url) {
   const promptPath = pathname.match(/^\/sessions\/([^/]+)\/prompts$/)
   if (promptPath && (method === 'POST' || method === 'GET')) {
     if (!SESSION_ID.test(promptPath[1])) throw new Refusal(400, 'bad session id')
-    if (method === 'GET') return registry.takePrompts(promptPath[1])
+    if (method === 'GET') return registry.takePrompts(promptPath[1], { keepSlash: url.searchParams.get('slash') === 'keep' })
     registry.queuePrompt(promptPath[1], await readJson(req))
     return undefined
+  }
+  const queuedPath = pathname.match(/^\/sessions\/([^/]+)\/prompts\/([^/]+)$/)
+  if (method === 'DELETE' && queuedPath) {
+    if (!SESSION_ID.test(queuedPath[1]) || !/^q\d{1,12}$/.test(queuedPath[2])) throw new Refusal(400, 'bad session or message id')
+    registry.unqueuePrompt(queuedPath[1], queuedPath[2])
+    return undefined
+  }
+  const queuePath = pathname.match(/^\/sessions\/([^/]+)\/queue$/)
+  if (method === 'GET' && queuePath) {
+    if (!SESSION_ID.test(queuePath[1])) throw new Refusal(400, 'bad session id')
+    return registry.readQueue(queuePath[1])
   }
   const decisionPath = pathname.match(/^\/sessions\/([^/]+)\/decisions$/)
   if (decisionPath && (method === 'POST' || method === 'GET')) {

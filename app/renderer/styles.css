@@ -315,6 +315,10 @@ body {
 .chat-log li.activity ul li.err { color: #e86b6b; }
 .chat-log li.activity ul li.block { color: #e0a24f; }
 .chat-log li.activity ul li.run { color: var(--accent); }
+.chat-log li.you.queued { opacity: 0.6; display: flex; gap: 8px; align-items: baseline; }
+.chat-log li.queued .queued-tag { font-size: 0.8em; color: var(--muted); white-space: nowrap; }
+.chat-log li.queued button { padding: 0 4px; border: none; background: none; color: var(--ink); cursor: pointer; font: inherit; opacity: 0.8; }
+.chat-log li.queued button:hover { opacity: 1; color: var(--accent); }
 .chat-log li.empty-chat { align-self: center; background: none; color: var(--muted); }
 /* The box grows with its lines up to about eight, then scrolls; the buttons stay at its foot. */
 .chat-form { display: flex; gap: 10px; align-items: flex-end; position: relative; }
