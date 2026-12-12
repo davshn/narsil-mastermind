@@ -23,6 +23,7 @@ function setup({ folders = ['E:\\Proyectos\\landing'] } = {}) {
     },
     isFolder: folder => folders.includes(folder),
     home: 'C:\\Users\\me',
+    env: { PATH: 'C:\\Windows', GEMINI_API_KEY: 'secret', MASTERMIND_TOKEN: 'token', Mastermind_State_Dir: 'x' },
     send: (channel, payload) => sent.push([channel, payload]),
     later: run => pending.push(run),
   })
@@ -41,6 +42,16 @@ test('opening starts PowerShell in the folder, at the panel size, and opening ag
   assert.equal(spawned[0].options.cols, 120)
   assert.equal(spawned[0].options.rows, 30)
   assert.equal(spawned[0].options.name, 'xterm-256color')
+  assert.deepEqual(spawned[0].options.env, { PATH: 'C:\\Windows' })
+})
+
+test('opening with no options, or null, starts in your home folder at the usual size', () => {
+  const { terminal, spawned } = setup()
+  terminal.open(null)
+  terminal.restart(null)
+  terminal.close()
+  terminal.open()
+  assert.deepEqual(spawned.map(p => [p.options.cwd, p.options.cols, p.options.rows]), [['C:\\Users\\me', 80, 24], ['C:\\Users\\me', 80, 24], ['C:\\Users\\me', 80, 24]])
 })
 
 test('a folder that is not one on disk, or none, opens in your home folder', () => {

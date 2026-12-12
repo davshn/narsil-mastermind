@@ -6,16 +6,19 @@
 const SHELL = 'powershell.exe'
 const SIZE_MAX = 1000
 
+// The window's own secrets and settings stay out of the shell.
+const shellEnv = env => Object.fromEntries(Object.entries(env).filter(([key]) => !/^(GEMINI_API_KEY|MASTERMIND_)/i.test(key)))
+
 const size = n => (Number.isFinite(n) && n >= 1 && n <= SIZE_MAX ? Math.round(n) : undefined)
 
-function createTerminal({ spawn, isFolder, home, send, later = run => setImmediate(run) }) {
+function createTerminal({ spawn, isFolder, home, send, env = process.env, later = run => setImmediate(run) }) {
   let pty
   let folder
   let pending = ''
 
-  function start({ cwd, cols, rows }) {
+  function start({ cwd, cols, rows } = {}) {
     folder = typeof cwd === 'string' && isFolder(cwd) ? cwd : home
-    const running = spawn(SHELL, ['-NoLogo'], { name: 'xterm-256color', cwd: folder, cols: size(cols) ?? 80, rows: size(rows) ?? 24, env: process.env })
+    const running = spawn(SHELL, ['-NoLogo'], { name: 'xterm-256color', cwd: folder, cols: size(cols) ?? 80, rows: size(rows) ?? 24, env: shellEnv(env) })
     pty = running
     running.onData(data => {
       if (pty !== running) return
@@ -41,12 +44,12 @@ function createTerminal({ spawn, isFolder, home, send, later = run => setImmedia
   }
 
   return {
-    open(options = {}) {
-      return pty === undefined ? start(options) : { cwd: folder, isNew: false }
+    open(options) {
+      return pty === undefined ? start(options ?? undefined) : { cwd: folder, isNew: false }
     },
-    restart(options = {}) {
+    restart(options) {
       close()
-      return start(options)
+      return start(options ?? undefined)
     },
     write(data) {
       if (pty !== undefined && typeof data === 'string') pty.write(data)
