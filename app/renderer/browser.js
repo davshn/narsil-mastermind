@@ -1,7 +1,7 @@
 // The window's own browser panel over the map: the top bar's button opens and closes it, its bar goes back, forward,
 // reloads and takes an address or a search, and the main process lays the web view where the panel's view area is.
-// The web view covers anything under it, so while a permission or question waits on the map, or the briefing shows,
-// the panel steps aside and comes back once they are gone.
+// The web view covers anything under it, so while a permission or question waits on the map, the briefing shows or a
+// top bar menu is open, the panel steps aside and comes back once they are gone.
 export function setupBrowser(api, byId) {
   const panel = byId('browser')
   const area = byId('browser-view')
@@ -21,7 +21,8 @@ export function setupBrowser(api, byId) {
   new ResizeObserver(place).observe(area)
   window.addEventListener('resize', place)
 
-  const isBlocked = () => asks.childElementCount > 0 || !briefing.hidden
+  const menus = [...document.querySelectorAll('.top-menu')]
+  const isBlocked = () => asks.childElementCount > 0 || !briefing.hidden || menus.some(menu => !menu.hidden)
   const apply = async () => {
     const isShown = isWanted && !isBlocked()
     toggle.classList.toggle('on', isWanted)
@@ -35,7 +36,7 @@ export function setupBrowser(api, byId) {
     place()
   }
   new MutationObserver(() => void apply()).observe(asks, { childList: true })
-  new MutationObserver(() => void apply()).observe(briefing, { attributes: true, attributeFilter: ['hidden'] })
+  for (const shown of [briefing, ...menus]) new MutationObserver(() => void apply()).observe(shown, { attributes: true, attributeFilter: ['hidden'] })
 
   toggle.addEventListener('click', () => {
     isWanted = !isWanted

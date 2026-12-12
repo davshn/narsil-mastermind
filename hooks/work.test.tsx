@@ -240,6 +240,28 @@ test("an app tool still waiting after two seconds says what waits for your appro
   expect(mod.last().approval).toBe(undefined)
 })
 
+test('turning Remote Control or Auto-fix on or off waits for your approval in the app, and says which', async ($, on) => {
+  const calls: [string, Record<string, unknown>, string][] = [
+    ['mcp__ccd_session_mgmt__set_remote_control', { session_id: 'self', enabled: true }, 'activar el control remoto'],
+    ['mcp__ccd_session_mgmt__set_remote_control', { session_id: 'self', enabled: false }, 'desactivar el control remoto'],
+    ['mcp__ccd_pr__set_monitor', { url: 'https://github.com/a/b/pull/1', auto_fix: true }, 'activar el Auto-fix'],
+    ['mcp__ccd_pr__set_monitor', { url: 'https://github.com/a/b/pull/1', auto_fix: false }, 'desactivar el Auto-fix'],
+    ['mcp__ccd_pr__set_monitor', { auto_archive_on_close: true }, 'cambiar el seguimiento del pull request'],
+  ]
+  const { mod, clock } = await started($, on)
+  for (const [tool, input, said] of calls) {
+    let answer: (value: unknown) => void = () => undefined
+    held.set(tool, new Promise(resolve => (answer = resolve)))
+    const call = $.tool.call({ tool, ...input } as never)
+    await clock.advance(2_500)
+    expect(mod.last().approval).toBe(said)
+    answer({ result: {} })
+    held.clear()
+    await call
+    await clock.settle()
+  }
+})
+
 test('an app tool that answers at once, or another tool, says nothing', async ($, on) => {
   const { mod, clock } = await started($, on)
   await $.tool.call({ tool: 'mcp__ccd_session__start_session', cwd: 'E:\\Proyectos\\narsil-check', title: 'x' } as never)

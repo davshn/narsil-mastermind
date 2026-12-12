@@ -68,6 +68,10 @@ body {
 .top-actions { display: flex; gap: 6px; }
 .top-actions button { padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 8px; background: transparent; color: var(--ink); font: 12px system-ui, sans-serif; cursor: pointer; }
 .top-actions button:hover { color: var(--accent); }
+.top-switch { position: relative; }
+.top-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 8px; background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); box-shadow: 0 6px 18px var(--drop); }
+.top-menu[hidden] { display: none; }
+.top-menu button { text-align: left; white-space: nowrap; }
 .top-actions button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
 .browser { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; background: var(--well); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .browser[hidden] { display: none; }
