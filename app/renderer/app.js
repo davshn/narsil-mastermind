@@ -21,7 +21,7 @@ import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
-import { RESUME_TEXT, chatChanged, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
+import { RESUME_TEXT, chatChanged, liveText, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -372,7 +372,39 @@ function showChat(entries) {
     items.push(li)
   }
   log.replaceChildren(...items)
+  if (drawnLive !== undefined) log.append(liveItem)
   if (atBottom) log.scrollTop = log.scrollHeight
+}
+
+// The reply the shown session is writing, as a last dim bubble after its chat: read twice a second while its turn
+// runs, gone once Claude's answer reaches the chat.
+const LIVE_MS = 500
+const liveItem = Object.assign(document.createElement('li'), { className: 'claude live' })
+let drawnLive
+function showLive(text) {
+  if (text === drawnLive) return
+  drawnLive = text
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40
+  if (text === undefined) liveItem.remove()
+  else {
+    liveItem.replaceChildren(...markdownElements(document, text))
+    let end = liveItem
+    while (end.lastElementChild) end = end.lastElementChild
+    end.append(Object.assign(document.createElement('span'), { className: 'caret' }))
+    log.append(liveItem)
+  }
+  if (atBottom) log.scrollTop = log.scrollHeight
+}
+
+async function liveLoop() {
+  const shown = current
+  try {
+    const live = shown?.running === true ? await api.live(shown.sessionId) : null
+    if (current?.sessionId === shown?.sessionId) showLive(liveText(current, live))
+  } catch {
+    showLive(undefined)
+  }
+  setTimeout(liveLoop, LIVE_MS)
 }
 
 // The question the shown session's last wrap_up left you, above the box. A reply sent stays marked until the session
@@ -1224,3 +1256,4 @@ setInterval(() => drawBoard(), REDRAW_MS)
 new ResizeObserver(() => placeNarsil()).observe(map)
 drawNarsil()
 void loop()
+void liveLoop()

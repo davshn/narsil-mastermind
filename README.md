@@ -32,6 +32,7 @@ Every session with the mod does this on its own:
 - **Attached files.** Claude may `Read` a file the window attached to your message without asking (`hooks/attachments.ts`): only a file directly in the attachments folder (`attachments` in the hub's folder, `MASTERMIND_STATE_DIR`, by default `%LOCALAPPDATA%\narsil-mastermind`), named as the window names them (letters, digits, dots, dashes and underscores). Any other tool on it, a file beside or below that folder, a path spelled with `..`, a stream or a `\\?\` prefix, or a device name (`CON`, `NUL`, `COM1`…) is asked as usual. The check reads the path as written: it does not follow links, so a link someone made in that folder would be read too (making one is itself a command Claude asks for).
 - **Questions.** Claude's questions (AskUserQuestion) follow the same rule: while the window is open the session waits for your answer as long as it takes, so you can answer whenever you want without leaving the window. It stops waiting, and the usual dialog shows, when the window closes or the turn is stopped. A reply counts only when it answers every question.
 - **Dictated prompts.** The session takes the prompts queued for it in the hub and submits them in order, as if you had typed them: idle, at its next beat, each starting a turn; while a turn of the main conversation runs, within a second, entering that turn after the tool calls under way (`wait: false`), as a message typed mid-turn in the app does. A subagent's turn alone takes none. A message entering a running turn, from the window or typed in the app, shows in the chat as it enters, and not again if it then starts a turn of its own.
+- **Live reply.** While a turn of the main conversation runs, the text Claude is writing goes to the hub every half second, each step of the turn anew; a subagent's text does not. The window shows it as a last dim bubble with a caret after the chat, read twice a second, until Claude's answer reaches the chat or the turn ends. The voice still reads only the answer.
 - **Suggested prompt.** When the Claude app proposes your next prompt after a turn (its dim text in the prompt box, `prompt.suggest`), the report carries it as `suggestion` until the next turn starts. The mod's own proposals are left out.
 - **Stopping and resuming.** While a turn of the main conversation runs, the report says so (`running`), and the mod asks the hub every second whether the window's Detener stopped it; if so, it ends the turn with `$.turn.abort`. A turn stopped that way, or with Esc, leaves the session `paused` until its next turn, so the window offers Reanudar.
 - **Feeds Warnings.** Each report also carries, when known:
@@ -147,6 +148,8 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 | `GET /sessions/<id>/decisions` | | The queued decisions, oldest first, as `[{ id, approve }]`; reading them empties the queue. |
 | `POST /sessions/<id>/stop` | | `204`. The window's Detener, for the session's mod; `400` for a malformed id, `404` for a session the hub does not know, `409` while it runs no turn. |
 | `GET /sessions/<id>/stop` | | `{ stop }`, whether a stop waits; reading it takes it. |
+| `POST /sessions/<id>/live` | `{ text }` | `204`. The reply the session is writing, kept in memory alone, up to 100,000 characters; an empty text, Claude's answer in the chat, a report without `running` or the session's removal clears it. `400` without text or for a malformed id, `404` for a session the hub does not know. |
+| `GET /sessions/<id>/live` | | `{ text }`, the reply being written, `''` for none. |
 | `POST /window` | | `204`. The window's beat. |
 | `GET /window` | | `{ open }`: whether the window beat within `MASTERMIND_WINDOW_MS`. The mods wait for a voice reply only while it is open. |
 | `POST /asks` | `{ sessionId, kind: "permission", tool, summary, openEnded? }` or `{ sessionId, kind: "question", questions, openEnded? }` | `201 { id }`. Opens an ask that waits for a reply. `openEnded: true` tells the window the session waits with no time limit. |
@@ -159,7 +162,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 
 ## The window
 
-`app/` is an Electron app. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through twelve calls the preload gives it (`sessions`, `events`, `chat`, `asks`, `prompt`, `decide`, `reply`, `choose`, `forget`, `stop`, `project`, `audit`). The main process answers them only for its own page, and checks each before passing it on:
+`app/` is an Electron app. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through thirteen calls the preload gives it (`sessions`, `events`, `chat`, `live`, `asks`, `prompt`, `decide`, `reply`, `choose`, `forget`, `stop`, `project`, `audit`). The main process answers them only for its own page, and checks each before passing it on:
 
 - A reply is exactly an allow, a deny with an optional reason, or text answers.
 - `project` takes only a session id, never a path. The main process reads the record from the folder the hub reports for that session: a local folder, not a network share.

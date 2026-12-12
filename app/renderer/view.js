@@ -65,6 +65,12 @@ export function suggestionFor(session, passed) {
   return suggestion && passed.get(session.sessionId) !== suggestion ? suggestion : undefined
 }
 
+/** The reply the session is writing, to show after its chat: only while its turn runs and once it has text. */
+export function liveText(session, live) {
+  if (session?.running !== true || typeof live?.text !== 'string' || !live.text.trim()) return undefined
+  return live.text
+}
+
 /** Whether a key sends the chat's message, as in the Claude app: Enter, unless Shift breaks the line or a character is being composed. */
 export function sendsOnEnter({ key, shiftKey = false, isComposing = false }) {
   return key === 'Enter' && !shiftKey && !isComposing

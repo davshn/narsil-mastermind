@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { RESUME_TEXT, chatChanged, nextShown, pauseAction, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
+import { RESUME_TEXT, chatChanged, liveText, nextShown, pauseAction, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -58,6 +58,15 @@ test("the chat offers the session's suggested prompt, until a message goes to it
   assert.equal(suggestionFor({ ...session, suggestion: 'abre el PR' }, new Map([['a', 'corre las pruebas']])), 'abre el PR')
   assert.equal(suggestionFor(s('a', 'done'), new Map()), undefined)
   assert.equal(suggestionFor(undefined, new Map()), undefined)
+})
+
+test("the reply being written shows while the session's turn runs, and not once it ends or with nothing written", () => {
+  const running = { sessionId: 'local_a1', status: 'working', running: true }
+  assert.equal(liveText(running, { text: 'Hola' }), 'Hola')
+  assert.equal(liveText(running, { text: '  ' }), undefined)
+  assert.equal(liveText(running, null), undefined)
+  assert.equal(liveText({ ...running, running: undefined, status: 'done' }, { text: 'Hola' }), undefined)
+  assert.equal(liveText(undefined, { text: 'Hola' }), undefined)
 })
 
 test('Enter sends the message; Shift+Enter breaks the line, and a key mid-composition sends nothing', () => {

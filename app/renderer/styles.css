@@ -282,6 +282,9 @@ body {
 .chat-log > li { max-width: 88%; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-log li.you { align-self: flex-end; background: color-mix(in srgb, var(--accent-2) 22%, transparent); }
 .chat-log li.claude { align-self: flex-start; background: color-mix(in srgb, var(--accent) 10%, transparent); white-space: normal; }
+.chat-log li.claude.live { opacity: 0.75; }
+.chat-log li.claude.live .caret::after { content: '▍'; margin-left: 2px; color: var(--accent); animation: live-caret 1s steps(2) infinite; }
+@keyframes live-caret { 50% { opacity: 0; } }
 .chat-log li.claude > :first-child { margin-top: 0; }
 .chat-log li.claude > :last-child { margin-bottom: 0; }
 .chat-log li.claude :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 8px; }
