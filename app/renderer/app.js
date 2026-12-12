@@ -4,6 +4,7 @@
 import { activityHead, activityMark, createActivity, withActivity } from './activity.js'
 import { approvalNote, createApprover, spellWake, spokenName } from './approve.js'
 import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
+import { setupBrowser } from './browser.js'
 import { createCards } from './cards.js'
 import { cacheShort, conversationRows, keptOrder } from './conversations.js'
 import { createHeard } from './heard.js'
@@ -50,6 +51,7 @@ const log = $('chat-log')
 const form = $('chat-form')
 const input = $('chat-input')
 const note = $('chat-note')
+setupBrowser(api, $)
 const pauseButton = $('pause')
 const attachedList = $('attached')
 const attachButton = $('attach')
