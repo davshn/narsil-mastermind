@@ -8,7 +8,8 @@
 'use strict'
 
 const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, session, shell } = require('electron')
-const { writeFileSync } = require('node:fs')
+const { statSync, writeFileSync } = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 
@@ -17,6 +18,7 @@ const { createCapture } = require('./capture.cjs')
 const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
 const { createBrowser } = require('./browser.cjs')
+const { createTerminal } = require('./terminal.cjs')
 const { copyText } = require('./copy.cjs')
 const { openInClaude, openNewConversation } = require('./claude-link.cjs')
 const { webAddress } = require('./links.cjs')
@@ -98,6 +100,37 @@ ipcMain.handle('browser:forward', event => (isPage(event) ? browser?.forward() :
 ipcMain.handle('browser:reload', event => (isPage(event) ? browser?.reload() : null))
 ipcMain.handle('browser:hide', event => (isPage(event) ? browser?.hide() : null))
 ipcMain.handle('browser:place', (event, bounds) => (isPage(event) ? browser?.place(bounds) : null))
+
+// The window's own terminal (terminal.cjs): one PowerShell in the chosen conversation's folder; one per window.
+let terminal
+ipcMain.handle('terminal:open', (event, options) => (isPage(event) ? (terminal?.open(options) ?? null) : null))
+ipcMain.handle('terminal:restart', (event, options) => (isPage(event) ? (terminal?.restart(options) ?? null) : null))
+ipcMain.handle('terminal:write', (event, data) => (isPage(event) ? terminal?.write(data) : null))
+ipcMain.handle('terminal:resize', (event, cols, rows) => (isPage(event) ? terminal?.resize(cols, rows) : null))
+ipcMain.handle('terminal:close', event => (isPage(event) ? terminal?.close() : null))
+
+const isFolder = folder => {
+  try {
+    return path.isAbsolute(folder) && statSync(folder).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+function openTerminal(window) {
+  terminal = createTerminal({
+    spawn: (...args) => require('node-pty').spawn(...args),
+    isFolder,
+    home: os.homedir(),
+    send: (channel, payload) => {
+      if (!window.isDestroyed()) window.webContents.send(channel, payload)
+    },
+  })
+  window.on('closed', () => {
+    terminal?.close()
+    terminal = undefined
+  })
+}
 
 function openBrowser(window) {
   const pages = session.fromPartition('persist:mastermind-browser')
@@ -240,6 +273,7 @@ function openWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.loadFile(PAGE)
   openBrowser(window)
+  openTerminal(window)
 
   if (SCREENSHOT) {
     window.webContents.once('did-finish-load', () => {

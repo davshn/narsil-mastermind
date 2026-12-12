@@ -39,6 +39,12 @@ export function setupBrowser(api, byId) {
 
   toggle.addEventListener('click', () => {
     isWanted = !isWanted
+    if (isWanted) window.dispatchEvent(new CustomEvent('tool-panel', { detail: 'browser' }))
+    void apply()
+  })
+  window.addEventListener('tool-panel', event => {
+    if (event.detail === 'browser' || !isWanted) return
+    isWanted = false
     void apply()
   })
   byId('browser-close').addEventListener('click', () => {

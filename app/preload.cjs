@@ -50,6 +50,25 @@ contextBridge.exposeInMainWorld('mastermind', {
       return () => ipcRenderer.removeListener('browser', heard)
     },
   },
+  // The window's own terminal: open starts PowerShell in a folder (or keeps the running one), restart starts it
+  // again; onData and onExit hear its output and its end.
+  terminal: {
+    open: options => ipcRenderer.invoke('terminal:open', options),
+    restart: options => ipcRenderer.invoke('terminal:restart', options),
+    write: data => ipcRenderer.invoke('terminal:write', String(data ?? '')),
+    resize: (cols, rows) => ipcRenderer.invoke('terminal:resize', cols, rows),
+    close: () => ipcRenderer.invoke('terminal:close'),
+    onData: listener => {
+      const heard = (event, data) => listener(data)
+      ipcRenderer.on('terminal:data', heard)
+      return () => ipcRenderer.removeListener('terminal:data', heard)
+    },
+    onExit: listener => {
+      const heard = (event, end) => listener(end)
+      ipcRenderer.on('terminal:exit', heard)
+      return () => ipcRenderer.removeListener('terminal:exit', heard)
+    },
+  },
   // A chat message or code block written to the clipboard; resolves whether it was.
   copy: text => ipcRenderer.invoke('clipboard:copy', String(text ?? '')),
   // A chat link opened in the default browser, only when it is a web address; resolves whether it opened.
