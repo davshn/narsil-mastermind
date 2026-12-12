@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Narsil Mastermind</title>
+  <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -12,6 +13,7 @@
     <h1>Narsil Mastermind</h1>
     <nav class="top-actions" aria-label="Herramientas">
       <button type="button" id="open-browser" aria-pressed="false" title="Abrir el navegador sobre el mapa">Navegador</button>
+      <button type="button" id="open-terminal" aria-pressed="false" title="Abrir una terminal en la carpeta de la conversación elegida">Terminal</button>
     </nav>
     <span id="level" class="level" hidden title="Nivel de Narsil"></span>
     <div id="limits" class="limits" aria-label="Límites del plan"></div>
@@ -52,6 +54,14 @@
             <button type="button" id="browser-close" title="Cerrar el navegador">✕</button>
           </form>
           <div id="browser-view" class="browser-view"></div>
+        </section>
+        <section id="terminal" class="term-panel" hidden aria-label="Terminal">
+          <div class="term-bar">
+            <span id="terminal-folder" class="term-folder"></span>
+            <button type="button" id="terminal-here" title="Abrir otra terminal en la carpeta de la conversación elegida">Nueva aquí</button>
+            <button type="button" id="terminal-close" title="Cerrar el panel; la terminal sigue abierta">✕</button>
+          </div>
+          <div id="terminal-screen" class="term-screen"></div>
         </section>
         <div id="asks" class="asks" aria-live="assertive" aria-label="Permisos y preguntas que esperan tu respuesta"></div>
         <div id="briefing" class="briefing" hidden aria-live="polite" aria-label="Lo que cambió mientras no estabas"></div>
