@@ -65,6 +65,11 @@ export function suggestionFor(session, passed) {
   return suggestion && passed.get(session.sessionId) !== suggestion ? suggestion : undefined
 }
 
+/** Whether a key sends the chat's message, as in the Claude app: Enter, unless Shift breaks the line or a character is being composed. */
+export function sendsOnEnter({ key, shiftKey = false, isComposing = false }) {
+  return key === 'Enter' && !shiftKey && !isComposing
+}
+
 /** Whether a key takes the suggestion into the box, as in the Claude app: the right arrow or Tab, the box empty. */
 export function takesSuggestion({ key, value, suggestion, shiftKey = false, isComposing = false }) {
   if (!suggestion || value !== '' || isComposing) return false

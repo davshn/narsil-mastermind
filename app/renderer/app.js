@@ -21,7 +21,7 @@ import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
-import { RESUME_TEXT, chatChanged, nextShown, pauseAction, placeOf, sessionName, suggestionFor, takesSuggestion } from './view.js'
+import { RESUME_TEXT, chatChanged, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -754,12 +754,27 @@ function showSuggestion(session) {
   input.title = suggestion ? 'Flecha derecha o Tab: usar la sugerencia' : ''
 }
 
+/** Fits the box to its lines, up to the most the styles let it grow. */
+function fitInput() {
+  input.style.height = 'auto'
+  input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
+}
+
+input.addEventListener('input', fitInput)
+
+input.addEventListener('keydown', event => {
+  if (!sendsOnEnter({ key: event.key, shiftKey: event.shiftKey, isComposing: event.isComposing })) return
+  event.preventDefault()
+  form.requestSubmit()
+})
+
 input.addEventListener('keydown', event => {
   const suggestion = suggestionFor(current, passedSuggestions)
   if (!takesSuggestion({ key: event.key, value: input.value, suggestion, shiftKey: event.shiftKey, isComposing: event.isComposing })) return
   event.preventDefault()
   input.value = suggestion
   input.setSelectionRange(suggestion.length, suggestion.length)
+  fitInput()
 })
 
 /** Queues a prompt for the session shown; whether the hub took it, with the note saying so. */
@@ -827,7 +842,10 @@ form.addEventListener('submit', async event => {
   event.preventDefault()
   const text = input.value.trim()
   if (text === '' && attached.length === 0) return
-  if (await sendToShown(text)) input.value = ''
+  if (await sendToShown(text)) {
+    input.value = ''
+    fitInput()
+  }
 })
 
 // Files for the next message, typed or dictated: picked with the clip, dropped on the chat or pasted. Each is a
@@ -1153,6 +1171,7 @@ async function sendDictation(said) {
     return
   }
   input.value = input.value.trim() === '' ? text : `${input.value} ${text}`
+  fitInput()
 }
 
 // The dictation's phase as last shown: what a chime compares the next event with.
