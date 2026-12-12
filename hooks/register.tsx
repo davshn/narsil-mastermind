@@ -39,6 +39,8 @@ const ASK_ID = /^[A-Za-z0-9-]{1,64}$/
 const BEAT_MS = 5000
 // How often a running turn asks the hub whether the window stopped it.
 const STOP_MS = 1000
+// How often, while the conversation's turn runs, the reply being written goes to the hub for the window's chat.
+const LIVE_MS = 500
 // The newest messages read to rebuild the chat: enough for its 50 entries, tool calls between them included.
 const SEED_MESSAGES = 600
 // A permission or a question has no time limit while the window is open: the mod asks the hub in rounds this long
@@ -63,6 +65,10 @@ let isPaused = false
 let suggestion: string | undefined
 // Messages the chat took as they entered a running turn: one that then starts a turn of its own is not shown again.
 let saidMidTurn: string[] = []
+// The text of the conversation's step being written, and what of it the hub has.
+let liveText = ''
+let sentLive = ''
+let liveTimer: { cancel(): void } | undefined
 // Whether you wrote to the conversation yet: the app may start its process long before you do.
 let hasPrompted = false
 // Permissions and questions this session is waiting on, by voice or click.
@@ -386,6 +392,13 @@ function chat($: EngineInterface, from: 'you' | 'claude', text: string): void {
   void hubFetch($, `/sessions/${sessionId}/chat`, { method: 'POST', body: { from, text } })
 }
 
+// Sends the reply as written so far; a step that has written nothing yet keeps the last one shown until the turn ends.
+async function sendLive($: EngineInterface): Promise<void> {
+  if (!sessionId || liveText === sentLive || (liveText === '' && mainTurn !== undefined)) return
+  sentLive = liveText
+  await hubFetch($, `/sessions/${sessionId}/live`, { method: 'POST', body: { text: liveText } })
+}
+
 function chatMidTurn($: EngineInterface, text: string): void {
   saidMidTurn = [...saidMidTurn, text].slice(-20)
   chat($, 'you', text)
@@ -405,6 +418,8 @@ export const register: Register = on => {
     isPaused = false
     suggestion = undefined
     saidMidTurn = []
+    liveText = ''
+    sentLive = ''
     hasPrompted = false
     openAsks = 0
     isSubmitting = false
@@ -451,6 +466,7 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       mainTurn = e.turnId
       isPaused = false
+      liveTimer ??= $.clock.every(LIVE_MS, () => sendLive($).catch(() => undefined))
       suggestion = undefined
       // A working session's cache is being written again: none is shown until its turn ends.
       cache = undefined
@@ -496,6 +512,10 @@ export const register: Register = on => {
     turnsEnded++
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     if (!e.isAborted) chat($, 'claude', e.answer)
+    liveText = ''
+    liveTimer?.cancel()
+    liveTimer = undefined
+    await sendLive($).catch(() => undefined)
     lastReport = e.isAborted ? undefined : reportStatus(e.answer)
     // As in narsil-pet: an answer that leaves background work running is not over yet, and earns nothing so far.
     mood = endMood(e.reason, { isAsked: 'next' in workFields(), background })
@@ -575,6 +595,7 @@ export const register: Register = on => {
     // The main conversation runs on what the window chose; a subagent keeps its own.
     const asked = e.agentId === undefined ? { ...e, ...(choice.model ? { model: choice.model } : {}), ...(choice.effort ? { effort: choice.effort } : {}) } : e
     if (e.agentId === undefined) {
+      liveText = ''
       requestAt = await $.clock.now()
       ranModel = asked.model
       ranEffort = typeof asked.effort === 'string' ? asked.effort : undefined
@@ -588,7 +609,10 @@ export const register: Register = on => {
         if (read.done) return read.value
         const kind = (read.value as { kind?: unknown }).kind
         if (kind === 'thinking') setMood($, 'thinking')
-        else if (kind === 'text' && e.agentId === undefined) setMood($, 'talking')
+        else if (kind === 'text' && e.agentId === undefined) {
+          setMood($, 'talking')
+          liveText += (read.value as { text: string }).text
+        }
         yield read.value
       }
     } finally {

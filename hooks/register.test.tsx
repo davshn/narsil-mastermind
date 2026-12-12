@@ -1155,6 +1155,52 @@ test('a new session greets; a turn thinks, talks while the answer streams, and c
   expect(talking.length).toBe(1)
 })
 
+const lives = (posts: Post[]) => posts.filter(p => p.path === '/sessions/local_abc-123/live').map(p => p.body.text)
+
+test("the conversation's reply goes to the hub as it is written, each half second, each step anew, and clears at the turn's end", async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    if (e.index === 0) {
+      yield { kind: 'thinking', index: 0, text: 'hmm' } as never
+      yield { kind: 'text', index: 1, text: 'Hola' } as never
+      yield { kind: 'text', index: 1, text: ' de nuevo' } as never
+    } else yield { kind: 'text', index: 0, text: 'Listo' } as never
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1 } as never)) void _
+  await clock.advance(500)
+  expect(lives(mod.posts)).toEqual(['Hola de nuevo'])
+  await clock.advance(1000)
+  expect(lives(mod.posts)).toEqual(['Hola de nuevo'])
+
+  for await (const _ of $.turn.step({ turnId: 't', index: 1, model: 'claude-opus-5-5', messageCount: 3 } as never)) void _
+  await clock.advance(500)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  expect(lives(mod.posts)).toEqual(['Hola de nuevo', 'Listo', ''])
+})
+
+test("a subagent's streamed text is no reply of the conversation", async ($, on) => {
+  on('turn.step', async function* (_, e) {
+    yield { kind: 'text', index: 0, text: 'x' } as never
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] } as never
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't' } as never)
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 1, agentId: 'agent-7' } as never)) void _
+  await clock.advance(2000)
+  await $.turn.complete(complete('answer'))
+  await clock.settle()
+  expect(lives(mod.posts)).toEqual([])
+})
+
 test("a subagent's streamed text is no talking of the conversation", async ($, on) => {
   on('turn.step', async function* (_, e) {
     yield { kind: 'text', index: 0, text: 'x' } as never

@@ -153,6 +153,13 @@ async function route(req, res, url) {
     registry.addChat(chatPath[1], await readJson(req))
     return undefined
   }
+  const livePath = pathname.match(/^\/sessions\/([^/]+)\/live$/)
+  if (livePath && (method === 'POST' || method === 'GET')) {
+    if (!SESSION_ID.test(livePath[1])) throw new Refusal(400, 'bad session id')
+    if (method === 'GET') return registry.readLive(livePath[1])
+    registry.setLive(livePath[1], await readJson(req))
+    return undefined
+  }
   if (method === 'GET' && pathname === '/events') return registry.eventsSince(Number(url.searchParams.get('since')) || 0)
   if (method === 'POST' && pathname === '/window') {
     registry.beatWindow()

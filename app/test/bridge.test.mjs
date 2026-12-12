@@ -56,6 +56,14 @@ test('decide sends the approval or discard of a proposed idea, and refuses anyth
   ])
 })
 
+test("live reads a session's reply as it is written, and refuses a malformed id", async () => {
+  const hub = fakeHub({ text: 'Hola' })
+  const bridge = createBridge(hub)
+  assert.deepEqual(await bridge.live('local_a1'), { text: 'Hola' })
+  assert.equal(await bridge.live('../quit'), null)
+  assert.deepEqual(hub.calls, [['GET', '/sessions/local_a1/live']])
+})
+
 test('stop asks the hub to stop a session, and refuses a malformed id', async () => {
   const hub = fakeHub()
   const bridge = createBridge(hub)

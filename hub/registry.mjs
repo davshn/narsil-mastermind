@@ -237,7 +237,10 @@ export function createRegistry(now = () => Date.now()) {
     const isNew = !sessions.has(data.sessionId)
     sessions.set(data.sessionId, session)
     // A stop the turn did not live to take would end the next one.
-    if (session.running !== true) stops.delete(data.sessionId)
+    if (session.running !== true) {
+      stops.delete(data.sessionId)
+      lives.delete(data.sessionId)
+    }
     return { isNew }
   }
 
@@ -307,6 +310,7 @@ export function createRegistry(now = () => Date.now()) {
     prompts.delete(sessionId)
     decisions.delete(sessionId)
     stops.delete(sessionId)
+    lives.delete(sessionId)
   }
 
   // The sessions the window asked to stop, until their mod takes it.
@@ -348,6 +352,21 @@ export function createRegistry(now = () => Date.now()) {
   }
 
   const chats = new Map()
+  // Each running session's reply as written so far, in memory alone: Claude's answer in the chat replaces it.
+  const lives = new Map()
+
+  function setLive(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    const value = text(data?.text, CHAT_TEXT_LIMIT)
+    if (value === undefined) throw new Refusal(400, 'a live reply has text')
+    if (value.trim()) lives.set(sessionId, value)
+    else lives.delete(sessionId)
+  }
+
+  function readLive(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    return { text: lives.get(sessionId) ?? '' }
+  }
 
   function addChat(sessionId, data) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
@@ -356,6 +375,7 @@ export function createRegistry(now = () => Date.now()) {
     if (!value?.trim()) throw new Refusal(400, 'a chat entry has text')
     const chat = [...(chats.get(sessionId) ?? []), { from: data.from, text: value, at: now() }]
     chats.set(sessionId, chat.slice(-CHAT_LIMIT))
+    if (data.from === 'claude') lives.delete(sessionId)
   }
 
   // The chat a session rebuilt from its own conversation, which holds everything the hub was sent: it replaces what
@@ -500,6 +520,8 @@ export function createRegistry(now = () => Date.now()) {
     addChat,
     seedChat,
     readChat,
+    setLive,
+    readLive,
     beatWindow,
     isWindowOpen,
     focusOn,
