@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('mastermind', {
   showClaude: () => ipcRenderer.invoke('claude:front'),
   // Opens a session in the Claude app (Conversaciones' arrow): true once Windows took the link.
   openInClaude: sessionId => ipcRenderer.invoke('claude:open', sessionId),
+  // A chat message or code block written to the clipboard; resolves whether it was.
+  copy: text => ipcRenderer.invoke('clipboard:copy', String(text ?? '')),
   // A chat link opened in the default browser, only when it is a web address; resolves whether it opened.
   openLink: address => ipcRenderer.invoke('link:open', String(address ?? '')),
   // Files for the next message, each answered { path, name, size } or { error }: pick opens the file dialog,

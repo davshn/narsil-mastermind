@@ -7,7 +7,7 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, Menu, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
+const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -16,6 +16,7 @@ const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachmen
 const { createCapture } = require('./capture.cjs')
 const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
+const { copyText } = require('./copy.cjs')
 const { openInClaude, openNewConversation } = require('./claude-link.cjs')
 const { webAddress } = require('./links.cjs')
 const { followDaylight } = require('./daylight.cjs')
@@ -87,6 +88,8 @@ ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
 // A conversation of Conversaciones opened in the Claude app, by its session id only.
 ipcMain.handle('claude:open', (event, sessionId) => (isPage(event) ? openInClaude(sessionId, { openExternal: url => shell.openExternal(url) }) : null))
+// A chat message's Markdown or a code block's text written to the clipboard (copy.cjs); true when it was.
+ipcMain.handle('clipboard:copy', (event, text) => (isPage(event) ? copyText(clipboard, text) : false))
 // A link of the chat opened in the default browser: only a web address (links.cjs); true when it was opened.
 ipcMain.handle('link:open', (event, text) => {
   const address = isPage(event) ? webAddress(text) : undefined
