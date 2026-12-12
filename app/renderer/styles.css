@@ -65,6 +65,18 @@ body {
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 22px 0; }
 .top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .04em; color: var(--accent); }
 .hub { margin-left: auto; font-size: 12px; color: var(--muted); }
+.top-actions { display: flex; gap: 6px; }
+.top-actions button { padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 8px; background: transparent; color: var(--ink); font: 12px system-ui, sans-serif; cursor: pointer; }
+.top-actions button:hover { color: var(--accent); }
+.top-actions button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.browser { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; background: var(--well); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.browser[hidden] { display: none; }
+.browser-bar { display: flex; gap: 6px; align-items: center; }
+.browser-bar button { width: 30px; height: 28px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+.browser-bar button:disabled { opacity: 0.35; cursor: default; }
+.browser-bar input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 6px; background: var(--bg); color: var(--ink); font: 13px system-ui, sans-serif; }
+.browser.loading .browser-bar input { border-color: var(--accent); }
+.browser-view { flex: 1; min-height: 0; border-radius: 8px; background: #fff; }
 /* The plan's limits: each a chip filled as far as it is used, amber at the spending brake. */
 .limits { margin-left: auto; display: flex; gap: 10px; }
 .limits + .hub { margin-left: 6px; }

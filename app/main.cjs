@@ -7,7 +7,7 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, Menu, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, shell } = require('electron')
+const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, session, shell } = require('electron')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
@@ -16,6 +16,7 @@ const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachmen
 const { createCapture } = require('./capture.cjs')
 const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
+const { createBrowser } = require('./browser.cjs')
 const { copyText } = require('./copy.cjs')
 const { openInClaude, openNewConversation } = require('./claude-link.cjs')
 const { webAddress } = require('./links.cjs')
@@ -88,6 +89,32 @@ ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
 // A conversation of Conversaciones opened in the Claude app, by its session id only.
 ipcMain.handle('claude:open', (event, sessionId) => (isPage(event) ? openInClaude(sessionId, { openExternal: url => shell.openExternal(url) }) : null))
+// The window's own browser (browser.cjs), laid over the map where the page's panel is; one per window.
+let browser
+ipcMain.handle('browser:open', event => (isPage(event) ? browser?.open() : null))
+ipcMain.handle('browser:go', (event, text) => (isPage(event) ? (browser?.go(text) ?? false) : false))
+ipcMain.handle('browser:back', event => (isPage(event) ? browser?.back() : null))
+ipcMain.handle('browser:forward', event => (isPage(event) ? browser?.forward() : null))
+ipcMain.handle('browser:reload', event => (isPage(event) ? browser?.reload() : null))
+ipcMain.handle('browser:hide', event => (isPage(event) ? browser?.hide() : null))
+ipcMain.handle('browser:place', (event, bounds) => (isPage(event) ? browser?.place(bounds) : null))
+
+function openBrowser(window) {
+  const pages = session.fromPartition('persist:mastermind-browser')
+  pages.setPermissionRequestHandler((contents, permission, answer) => answer(false))
+  pages.setPermissionCheckHandler(() => false)
+  browser = createBrowser({
+    host: window.contentView,
+    createView: () => new WebContentsView({ webPreferences: { session: pages, contextIsolation: true, nodeIntegration: false, sandbox: true } }),
+    onState: state => {
+      if (!window.isDestroyed()) window.webContents.send('browser', state)
+    },
+  })
+  window.on('closed', () => {
+    browser = undefined
+  })
+}
+
 // A chat message's Markdown or a code block's text written to the clipboard (copy.cjs); true when it was.
 ipcMain.handle('clipboard:copy', (event, text) => (isPage(event) ? copyText(clipboard, text) : false))
 // A link of the chat opened in the default browser: only a web address (links.cjs); true when it was opened.
@@ -211,6 +238,7 @@ function openWindow() {
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.loadFile(PAGE)
+  openBrowser(window)
 
   if (SCREENSHOT) {
     window.webContents.once('did-finish-load', () => {

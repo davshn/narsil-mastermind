@@ -10,6 +10,9 @@
 <body>
   <header class="top">
     <h1>Narsil Mastermind</h1>
+    <nav class="top-actions" aria-label="Herramientas">
+      <button type="button" id="open-browser" aria-pressed="false" title="Abrir el navegador sobre el mapa">Navegador</button>
+    </nav>
     <span id="level" class="level" hidden title="Nivel de Narsil"></span>
     <div id="limits" class="limits" aria-label="Límites del plan"></div>
     <span id="hub" class="hub" role="status"></span>
@@ -40,6 +43,16 @@
             <button type="button" id="tune-close" class="secondary">Cerrar</button>
           </div>
         </form>
+        <section id="browser" class="browser" hidden aria-label="Navegador">
+          <form id="browser-bar" class="browser-bar">
+            <button type="button" id="browser-back" title="Atrás" disabled>←</button>
+            <button type="button" id="browser-forward" title="Adelante" disabled>→</button>
+            <button type="button" id="browser-reload" title="Recargar">⟳</button>
+            <input id="browser-address" type="text" spellcheck="false" autocomplete="off" placeholder="Dirección o búsqueda" aria-label="Dirección o búsqueda">
+            <button type="button" id="browser-close" title="Cerrar el navegador">✕</button>
+          </form>
+          <div id="browser-view" class="browser-view"></div>
+        </section>
         <div id="asks" class="asks" aria-live="assertive" aria-label="Permisos y preguntas que esperan tu respuesta"></div>
         <div id="briefing" class="briefing" hidden aria-live="polite" aria-label="Lo que cambió mientras no estabas"></div>
       </div>

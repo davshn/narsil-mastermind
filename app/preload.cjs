@@ -34,6 +34,22 @@ contextBridge.exposeInMainWorld('mastermind', {
   showClaude: () => ipcRenderer.invoke('claude:front'),
   // Opens a session in the Claude app (Conversaciones' arrow): true once Windows took the link.
   openInClaude: sessionId => ipcRenderer.invoke('claude:open', sessionId),
+  // The window's own browser, laid over the map: open shows it, place moves it where the panel is, onState hears
+  // its address, title and history.
+  browser: {
+    open: () => ipcRenderer.invoke('browser:open'),
+    go: text => ipcRenderer.invoke('browser:go', String(text ?? '')),
+    back: () => ipcRenderer.invoke('browser:back'),
+    forward: () => ipcRenderer.invoke('browser:forward'),
+    reload: () => ipcRenderer.invoke('browser:reload'),
+    hide: () => ipcRenderer.invoke('browser:hide'),
+    place: bounds => ipcRenderer.invoke('browser:place', bounds),
+    onState: listener => {
+      const heard = (event, state) => listener(state)
+      ipcRenderer.on('browser', heard)
+      return () => ipcRenderer.removeListener('browser', heard)
+    },
+  },
   // A chat message or code block written to the clipboard; resolves whether it was.
   copy: text => ipcRenderer.invoke('clipboard:copy', String(text ?? '')),
   // A chat link opened in the default browser, only when it is a web address; resolves whether it opened.
