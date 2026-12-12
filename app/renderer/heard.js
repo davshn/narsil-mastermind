@@ -1,10 +1,10 @@
 // Telling you a dictation was heard: when the session takes it (it shows in the session's chat as yours, which is
-// when its turn starts) the window says «Recibido, arranco.». Sent while the session is busy, it waits in the hub,
-// and the window says so at once. No DOM: app.js says it.
+// when its turn starts or the message enters the turn under way) the window says «Recibido, arranco.». Sent while the
+// session is busy, it enters that turn after the step in progress, and the window says so at once. No DOM: app.js says it.
 
 export const STARTED = 'Recibido, arranco.'
-export const QUEUED = 'En cola, lo tomo al terminar.'
-// While a turn runs (working, or waiting on you inside it), a dictated prompt waits in the hub.
+export const QUEUED = 'Se lo paso en cuanto termine el paso en curso.'
+// While a turn runs (working, or waiting on you inside it), a dictated prompt enters it after the step in progress.
 const BUSY = new Set(['working', 'waiting'])
 // A dictation not taken in this long is not announced any more.
 const FORGET_MS = 30 * 60_000

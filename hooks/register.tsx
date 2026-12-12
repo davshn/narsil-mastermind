@@ -61,6 +61,8 @@ let mainTurn: string | undefined
 let isPaused = false
 // The prompt the Claude app suggests after a turn, which the window's chat offers too; gone once a turn starts.
 let suggestion: string | undefined
+// Messages the chat took as they entered a running turn: one that then starts a turn of its own is not shown again.
+let saidMidTurn: string[] = []
 // Whether you wrote to the conversation yet: the app may start its process long before you do.
 let hasPrompted = false
 // Permissions and questions this session is waiting on, by voice or click.
@@ -297,10 +299,12 @@ async function isWindowAttachment($: EngineInterface, input: unknown): Promise<b
   return dir !== undefined && isAttachment(filePath, dir)
 }
 
-// Dictated prompts: taken from the hub only while the session is idle, so they
-// stay queued there through a turn, and submitted in order as your own words.
+// The window's messages, submitted in order as your own words: while the session's own turn runs they enter it, after
+// the tool calls under way, as a message typed mid-turn in the app does; idle, each starts a turn. A subagent's turn
+// alone takes none: they wait in the hub.
 async function submitDictated($: EngineInterface): Promise<void> {
-  if (!sessionId || isTurnRunning || isSubmitting) return
+  const isInTurn = mainTurn !== undefined
+  if (!sessionId || (isTurnRunning && !isInTurn) || isSubmitting) return
   isSubmitting = true
   try {
     const reply = await hubFetch($, `/sessions/${sessionId}/prompts`)
@@ -308,7 +312,13 @@ async function submitDictated($: EngineInterface): Promise<void> {
     if (!Array.isArray(queued)) return
     for (const entry of queued) {
       const text = entry && typeof entry === 'object' ? (entry as { text?: unknown }).text : undefined
-      if (typeof text === 'string' && text.trim()) await $.prompt.submit({ text, asUser: true })
+      if (typeof text !== 'string' || !text.trim()) continue
+      if (!isInTurn) {
+        await $.prompt.submit({ text, asUser: true })
+        continue
+      }
+      await $.prompt.submit({ text, asUser: true, wait: false })
+      chatMidTurn($, text)
     }
   } finally {
     isSubmitting = false
@@ -376,6 +386,11 @@ function chat($: EngineInterface, from: 'you' | 'claude', text: string): void {
   void hubFetch($, `/sessions/${sessionId}/chat`, { method: 'POST', body: { from, text } })
 }
 
+function chatMidTurn($: EngineInterface, text: string): void {
+  saidMidTurn = [...saidMidTurn, text].slice(-20)
+  chat($, 'you', text)
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -389,6 +404,7 @@ export const register: Register = on => {
     mainTurn = undefined
     isPaused = false
     suggestion = undefined
+    saidMidTurn = []
     hasPrompted = false
     openAsks = 0
     isSubmitting = false
@@ -414,7 +430,10 @@ export const register: Register = on => {
       if (sessionId && !(await isWindowOpen($))) await openWindow($).catch(() => false)
     })
     $.clock.every(BEAT_MS, () => beat($))
-    $.clock.every(STOP_MS, () => takeStop($).catch(() => undefined))
+    $.clock.every(STOP_MS, async () => {
+      await takeStop($).catch(() => undefined)
+      if (mainTurn !== undefined) await submitDictated($).catch(() => undefined)
+    })
     // The project facilitator's commands and tools; a failure there leaves the rest of the session as it is.
     await startIdea($).catch(() => undefined)
     // The orchestrator's command and tools, guarded the same way.
@@ -440,7 +459,9 @@ export const register: Register = on => {
     }
     // A subagent's turn and a task's notification are no message of yours.
     if (e.agentId === undefined && !e.text.trimStart().startsWith('<task-notification>')) {
-      chat($, 'you', e.text)
+      const shown = saidMidTurn.indexOf(e.text)
+      if (shown >= 0) saidMidTurn.splice(shown, 1)
+      else chat($, 'you', e.text)
       // Your first message opens the window when it is closed by then, without holding the turn.
       if (!hasPrompted) {
         hasPrompted = true
@@ -584,6 +605,8 @@ export const register: Register = on => {
 
   on('prompt.submit', async ($, e, next) => {
     feedPromptSubmit($, e)
+    // A message you write while a turn runs enters it with no turn of its own: the chat takes it here.
+    if (e.turnId !== undefined && ['sdk', 'composer', 'bridge'].includes(e.origin.kind)) chatMidTurn($, e.text)
     return next(e)
   })
 
