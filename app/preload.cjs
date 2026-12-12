@@ -1,4 +1,4 @@
-// The page's only way out: the fourteen calls of bridge.cjs, by name, and the
+// The page's only way out: the sixteen calls of bridge.cjs, by name, and the
 // voice (what it hears, the microphone button, and what it reads aloud). Runs sandboxed; the token,
 // the Gemini and Fish Audio keys and every check stay in the main process.
 'use strict'
@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('mastermind', {
   forget: call('forget'),
   live: call('live'),
   commands: call('commands'),
+  queue: call('queue'),
+  unqueue: call('unqueue'),
   stop: call('stop'),
   project: call('project'),
   audit: call('audit'),

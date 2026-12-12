@@ -235,10 +235,6 @@ async function sendCommands($: EngineInterface): Promise<void> {
   await hubFetch($, `/sessions/${sessionId}/commands`, { method: 'POST', body: { commands } })
 }
 
-// Slash commands sent while a turn runs: they run, in order, once the session is idle. A name the session does not
-// have is said so in the chat, not sent to Claude.
-let heldCommands: { text: string; run: { command: string; args: string; isKnown: boolean } }[] = []
-
 // A window message shaped as a slash command, with what follows the name; known says whether the session has it.
 async function slashCommand($: EngineInterface, text: string): Promise<{ command: string; args: string; isKnown: boolean } | undefined> {
   const typed = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
@@ -339,27 +335,25 @@ async function isWindowAttachment($: EngineInterface, input: unknown): Promise<b
 
 // The window's messages, submitted in order as your own words: while the session's own turn runs they enter it, after
 // the tool calls under way, as a message typed mid-turn in the app does; idle, each starts a turn. A subagent's turn
-// alone takes none: they wait in the hub.
+// alone takes none: they wait in the hub. Slash commands wait there too while a turn runs, where the window shows them
+// and can take them back, and run in order once the session is idle; a name the session does not have is said so in
+// the chat, not sent to Claude.
 async function submitDictated($: EngineInterface): Promise<void> {
   const isInTurn = mainTurn !== undefined
   if (!sessionId || (isTurnRunning && !isInTurn) || isSubmitting) return
   isSubmitting = true
   try {
-    if (!isInTurn) {
-      const held = heldCommands
-      heldCommands = []
-      for (const { text, run } of held) await runCommand($, text, run)
-    }
-    const reply = await hubFetch($, `/sessions/${sessionId}/prompts`)
+    const reply = await hubFetch($, `/sessions/${sessionId}/prompts${isInTurn ? '?slash=keep' : ''}`)
     const queued: unknown = reply.ok ? JSON.parse(reply.text) : []
     if (!Array.isArray(queued)) return
     for (const entry of queued) {
       const text = entry && typeof entry === 'object' ? (entry as { text?: unknown }).text : undefined
       if (typeof text !== 'string' || !text.trim()) continue
       const run = await slashCommand($, text)
-      if (run && isInTurn) heldCommands.push({ text, run })
-      else if (run) await runCommand($, text, run)
-      if (run) continue
+      if (run) {
+        await runCommand($, text, run)
+        continue
+      }
       if (!isInTurn) {
         await $.prompt.submit({ text, asUser: true })
         continue

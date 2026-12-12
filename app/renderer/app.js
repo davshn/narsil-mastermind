@@ -403,6 +403,7 @@ function showChat(entries) {
   }
   log.replaceChildren(...items)
   if (drawnLive !== undefined) log.append(liveItem)
+  log.append(...queuedItems)
   if (atBottom) log.scrollTop = log.scrollHeight
 }
 
@@ -435,6 +436,48 @@ async function liveLoop() {
     showLive(undefined)
   }
   setTimeout(liveLoop, LIVE_MS)
+}
+
+// Your messages still waiting in the hub, after the chat: dim, each with a pencil that takes it back into the box and
+// a cross that cancels it. One the session took meanwhile is said so.
+let queuedItems = []
+let drawnQueue = ''
+
+function showQueue(queue) {
+  const key = queue.map(p => p.id).join(',')
+  if (key === drawnQueue) return
+  drawnQueue = key
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40
+  for (const item of queuedItems) item.remove()
+  queuedItems = queue.map(queuedItem)
+  log.append(...queuedItems)
+  if (atBottom) log.scrollTop = log.scrollHeight
+}
+
+function queuedItem(prompt) {
+  const li = Object.assign(document.createElement('li'), { className: 'you queued' })
+  const tag = Object.assign(document.createElement('span'), { className: 'queued-tag', textContent: 'En cola' })
+  const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'queued-edit', textContent: '✎', title: 'Editar: vuelve al cuadro' })
+  const cancel = Object.assign(document.createElement('button'), { type: 'button', className: 'queued-cancel', textContent: '✕', title: 'Cancelar' })
+  edit.addEventListener('click', () => takeBack(prompt, true))
+  cancel.addEventListener('click', () => takeBack(prompt, false))
+  li.append(Object.assign(document.createElement('span'), { textContent: prompt.text }), tag, edit, cancel)
+  return li
+}
+
+async function takeBack(prompt, isEdit) {
+  if (current === undefined) return
+  const taken = await api.unqueue(current.sessionId, prompt.id)
+  if (taken === false) note.textContent = 'Ya lo tomó: el mensaje entró en la conversación.'
+  else if (taken === null) note.textContent = 'No se pudo quitar de la cola: el hub no respondió.'
+  else if (isEdit) {
+    input.value = input.value.trim() === '' ? prompt.text : `${input.value}\n${prompt.text}`
+    fitInput()
+    input.focus()
+    note.textContent = 'Lo saqué de la cola: edítalo y envíalo de nuevo.'
+  } else note.textContent = 'Mensaje cancelado.'
+  const queue = await api.queue(current.sessionId)
+  if (queue !== null) showQueue(queue)
 }
 
 // The question the shown session's last wrap_up left you, above the box. A reply sent stays marked until the session
@@ -528,6 +571,8 @@ async function tick() {
   if (current?.sessionId !== before) drawnChat = undefined
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
+  const queue = current === undefined ? [] : await api.queue(current.sessionId)
+  if (queue !== null) showQueue(queue)
   showNextStep(current)
   showPause(current)
   showSuggestion(current)

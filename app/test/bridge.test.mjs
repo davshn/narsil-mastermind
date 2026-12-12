@@ -122,6 +122,22 @@ test("choose sends a session's model and effort, each a Claude model or a level,
   assert.equal(hub.calls.length, 2)
 })
 
+test("queue reads a session's messages waiting in the hub; unqueue takes one back, false once the mod took it", async () => {
+  const hub = fakeHub([{ id: 'q1', text: 'hola' }])
+  const bridge = createBridge(hub)
+  assert.deepEqual(await bridge.queue('local_a1'), [{ id: 'q1', text: 'hola' }])
+  assert.equal(await bridge.queue('../quit'), null)
+  assert.equal(await bridge.unqueue('local_a1', 'q1'), true)
+  assert.equal(await bridge.unqueue('local_a1', '../x'), null)
+  assert.equal(await bridge.unqueue('nope id', 'q1'), null)
+  assert.deepEqual(hub.calls, [['GET', '/sessions/local_a1/queue'], ['DELETE', '/sessions/local_a1/prompts/q1']])
+
+  const gone = createBridge({ request: async () => ({ ok: false, status: 404, json: null }) })
+  assert.equal(await gone.unqueue('local_a1', 'q1'), false)
+  const down = createBridge({ request: async () => ({ ok: false, status: 503, json: null }) })
+  assert.equal(await down.unqueue('local_a1', 'q1'), null)
+})
+
 test('forget removes a session from the hub, only by a well-formed id', async () => {
   const hub = fakeHub()
   const bridge = createBridge(hub)

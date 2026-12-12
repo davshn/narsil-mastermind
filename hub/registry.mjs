@@ -293,14 +293,17 @@ export function createRegistry(now = () => Date.now()) {
     return events.filter(e => e.seq > seq)
   }
 
-  // Prompts dictated for a session, kept until its mod takes them.
+  // Prompts dictated for a session, kept until its mod takes them, each with an id the window can take it back by.
   const prompts = new Map()
+  let promptSeq = 0
+  // A message that reads as a slash command: while a turn runs it waits for the session to be idle.
+  const SLASH = /^\/[^\s/]+(?:\s|$)/
 
   function queuePrompt(sessionId, data) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
     const value = text(data?.text, 20_000)?.trim()
     if (!value) throw new Refusal(400, 'a prompt has text')
-    prompts.set(sessionId, [...(prompts.get(sessionId) ?? []), { text: value }])
+    prompts.set(sessionId, [...(prompts.get(sessionId) ?? []), { id: `q${++promptSeq}`, text: value }])
   }
 
   /** Forgets a session the window removed, with what was chosen and queued for it; a new report brings it back. */
@@ -345,11 +348,27 @@ export function createRegistry(now = () => Date.now()) {
     return queued
   }
 
-  function takePrompts(sessionId) {
+  function takePrompts(sessionId, { keepSlash = false } = {}) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
     const queued = prompts.get(sessionId) ?? []
-    prompts.delete(sessionId)
-    return queued
+    const kept = keepSlash ? queued.filter(p => SLASH.test(p.text)) : []
+    if (kept.length > 0) prompts.set(sessionId, kept)
+    else prompts.delete(sessionId)
+    return queued.filter(p => !kept.includes(p))
+  }
+
+  function readQueue(sessionId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    return prompts.get(sessionId) ?? []
+  }
+
+  function unqueuePrompt(sessionId, promptId) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    const queued = prompts.get(sessionId) ?? []
+    if (!queued.some(p => p.id === promptId)) throw new Refusal(404, 'the mod already took it')
+    const left = queued.filter(p => p.id !== promptId)
+    if (left.length > 0) prompts.set(sessionId, left)
+    else prompts.delete(sessionId)
   }
 
   const chats = new Map()
@@ -531,6 +550,8 @@ export function createRegistry(now = () => Date.now()) {
     eventsSince,
     queuePrompt,
     takePrompts,
+    readQueue,
+    unqueuePrompt,
     queueDecision,
     takeDecisions,
     queueStop,
