@@ -7,7 +7,7 @@ const SHELL = 'powershell.exe'
 const SIZE_MAX = 1000
 
 // The window's own secrets and settings stay out of the shell.
-const shellEnv = env => Object.fromEntries(Object.entries(env).filter(([key]) => !/^(GEMINI_API_KEY|MASTERMIND_)/i.test(key)))
+const shellEnv = env => Object.fromEntries(Object.entries(env).filter(([key]) => !/^(GEMINI_API_KEY|FISH_API_KEY|MASTERMIND_)/i.test(key)))
 
 const size = n => (Number.isFinite(n) && n >= 1 && n <= SIZE_MAX ? Math.round(n) : undefined)
 

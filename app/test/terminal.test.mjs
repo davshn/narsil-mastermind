@@ -23,7 +23,7 @@ function setup({ folders = ['E:\\Proyectos\\landing'] } = {}) {
     },
     isFolder: folder => folders.includes(folder),
     home: 'C:\\Users\\me',
-    env: { PATH: 'C:\\Windows', GEMINI_API_KEY: 'secret', MASTERMIND_TOKEN: 'token', Mastermind_State_Dir: 'x' },
+    env: { PATH: 'C:\\Windows', GEMINI_API_KEY: 'secret', FISH_API_KEY: 'secret', MASTERMIND_TOKEN: 'token', Mastermind_State_Dir: 'x' },
     send: (channel, payload) => sent.push([channel, payload]),
     later: run => pending.push(run),
   })
