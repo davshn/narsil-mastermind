@@ -68,6 +68,8 @@ test('a typed address opens as a web address; anything else is searched', () => 
   assert.equal(typedAddress('127.0.0.1:3000'), 'http://127.0.0.1:3000/')
   assert.equal(typedAddress('cómo validar un email'), 'https://www.google.com/search?q=c%C3%B3mo%20validar%20un%20email')
   assert.equal(typedAddress('electron'), 'https://www.google.com/search?q=electron')
+  assert.equal(typedAddress('TypeError: x is undefined'), 'https://www.google.com/search?q=TypeError%3A%20x%20is%20undefined')
+  assert.equal(typedAddress('note: electron views'), 'https://www.google.com/search?q=note%3A%20electron%20views')
   for (const text of ['', '   ', undefined, 42, 'javascript:alert(1)', 'file:///C:/Windows', 'https://user:pass@example.com/']) {
     assert.equal(typedAddress(text), undefined, String(text))
   }

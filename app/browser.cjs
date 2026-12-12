@@ -11,13 +11,17 @@ const SEARCH = 'https://www.google.com/search?q='
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i
 const SCHEME = /^[a-z][a-z0-9+.-]*:(?!\d)/i
 
-/** What a typed address opens: a web address as written, a bare host over https (http for this computer), any other text searched. */
+/**
+ * What a typed address opens: a web address as written, a bare host over https (http for this computer), any other
+ * text searched. A single word with another scheme (`file:`, `javascript:`) opens nothing; words with spaces are a
+ * search even when the first ends in a colon, as a pasted error message does.
+ */
 function typedAddress(text) {
   if (typeof text !== 'string') return undefined
   const typed = text.trim()
   if (!typed) return undefined
   if (LOCAL.test(typed)) return webAddress(`http://${typed}`)
-  if (SCHEME.test(typed)) return webAddress(typed)
+  if (SCHEME.test(typed) && !/\s/.test(typed)) return webAddress(typed)
   if (!/\s/.test(typed) && /^[^/]+\.[^/]+/.test(typed)) return webAddress(`https://${typed}`)
   return `${SEARCH}${encodeURIComponent(typed)}`
 }
