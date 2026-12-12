@@ -61,8 +61,7 @@ let mainTurn: string | undefined
 let isPaused = false
 // The prompt the Claude app suggests after a turn, which the window's chat offers too; gone once a turn starts.
 let suggestion: string | undefined
-// A conversation you talk to, and whether you wrote to it yet: the app may start its process long before you do.
-let isInteractive = false
+// Whether you wrote to the conversation yet: the app may start its process long before you do.
 let hasPrompted = false
 // Permissions and questions this session is waiting on, by voice or click.
 let openAsks = 0
@@ -390,7 +389,6 @@ export const register: Register = on => {
     mainTurn = undefined
     isPaused = false
     suggestion = undefined
-    isInteractive = e.isInteractive
     hasPrompted = false
     openAsks = 0
     isSubmitting = false
@@ -408,11 +406,12 @@ export const register: Register = on => {
     background = 0
     // Off the start, so a hub that has to be started does not hold the session up.
     // The map starts over once the hub knows the session (before, its events would be refused).
-    // A conversation of the app you talk to opens the window when it is closed, without changing what it shows.
+    // A conversation of the app opens the window when it is closed, without changing what it shows. The app runs Claude
+    // Code through the SDK, so its sessions are never interactive: its session id is what marks one.
     $.clock.after(0, async () => {
       await report($).catch(() => undefined)
       if (sessionId) feedReset($, sessionId)
-      if (sessionId && e.isInteractive && !(await isWindowOpen($))) await openWindow($).catch(() => false)
+      if (sessionId && !(await isWindowOpen($))) await openWindow($).catch(() => false)
     })
     $.clock.every(BEAT_MS, () => beat($))
     $.clock.every(STOP_MS, () => takeStop($).catch(() => undefined))
@@ -445,7 +444,7 @@ export const register: Register = on => {
       // Your first message opens the window when it is closed by then, without holding the turn.
       if (!hasPrompted) {
         hasPrompted = true
-        if (sessionId && isInteractive) {
+        if (sessionId) {
           $.clock.after(0, async () => {
             if (!(await isWindowOpen($).catch(() => true))) await openWindow($).catch(() => false)
           })

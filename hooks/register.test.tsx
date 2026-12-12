@@ -81,7 +81,8 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
   return { hub, posts, runs, store, calls, dir, env, aborts }
 }
 
-const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: true })
+// The Claude app runs Claude Code through the SDK, so its conversations are never interactive.
+const start = ($: Parameters<TestBody>[0]) => $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: false })
 const reports = (posts: Post[]) => posts.filter(p => p.path === '/sessions').map(p => p.body.status)
 
 test('a new session reports itself to the hub as idle, with the stored token', async ($, on) => {
@@ -114,7 +115,7 @@ test('a conversation of the app opens the window when it starts and the window i
   expect(mod.calls).not.toContain('POST /focus')
 })
 
-test('starting opens no window when it is open, outside the app, or in a session nobody talks to', async ($, on) => {
+test('starting opens no window when it is open or outside the app', async ($, on) => {
   const mod = engine(on, { hasElectron: true })
   const clock = mock.clock(on, { now: 1_000_000 })
   mod.hub.isWindowOpen = true
@@ -123,10 +124,6 @@ test('starting opens no window when it is open, outside the app, or in a session
   expect(windowStarts(mod.runs)).toEqual([])
 
   mod.hub.isWindowOpen = false
-  await $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: false })
-  await clock.settle()
-  expect(windowStarts(mod.runs)).toEqual([])
-
   delete mod.env.CLAUDE_CODE_HOST_SESSION_ID
   await start($)
   await clock.settle()
@@ -166,7 +163,8 @@ test('only the first message looks at the window, and none outside the app or wi
   await clock.settle()
   expect(windowStarts(mod.runs)).toEqual([])
 
-  await $.session.start({ cwd: 'E:/Proyectos/landing', surface: 'desktop', isInteractive: false })
+  delete mod.env.CLAUDE_CODE_HOST_SESSION_ID
+  await start($)
   await clock.settle()
   await $.turn.start({ text: 'go', turnId: 't3' } as never)
   await clock.settle()
