@@ -529,8 +529,12 @@ test('an event for a session the hub does not know is not found', async t => {
   assert.equal(res.status, 404)
 })
 
+// The session every ask below is of: the hub takes an ask only from a session it knows.
+const known = port => call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+
 test('a permission waits as pending until it is decided', async t => {
   const { port } = await startHub(t)
+  await known(port)
   const ask = { sessionId: 'local_a1', kind: 'permission', tool: 'Bash', summary: 'npm test' }
   const opened = await call(port, 'POST', '/asks', { body: ask })
   assert.equal(opened.status, 201)
@@ -548,6 +552,7 @@ test('a permission waits as pending until it is decided', async t => {
 
 test('a waiting reader gets the reply as soon as it arrives', async t => {
   const { port } = await startHub(t)
+  await known(port)
   const { json } = await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'permission', tool: 'Edit', summary: 'README.md' } })
   const started = Date.now()
   const waiting = call(port, 'GET', `/asks/${json.id}?wait=5000`)
@@ -560,6 +565,7 @@ test('a waiting reader gets the reply as soon as it arrives', async t => {
 
 test('a permission reply must allow or deny, and only once', async t => {
   const { port } = await startHub(t)
+  await known(port)
   const { json } = await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'permission', tool: 'Bash', summary: 'ls' } })
   assert.equal((await call(port, 'POST', `/asks/${json.id}/reply`, { body: { decision: 'maybe' } })).status, 400)
   assert.equal((await call(port, 'POST', `/asks/${json.id}/reply`, { body: { decision: 'allow' } })).status, 204)
@@ -568,7 +574,8 @@ test('a permission reply must allow or deny, and only once', async t => {
 
 test('a question is answered with its answers', async t => {
   const { port } = await startHub(t)
-  const questions = [{ question: 'Which port?', options: ['47290', '47291'] }]
+  await known(port)
+  const questions = [{ question: 'Which port?', header: '', multiSelect: false, options: [{ label: '47290', description: '' }, { label: '47291', description: '' }] }]
   const { json } = await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'question', questions } })
   assert.deepEqual((await call(port, 'GET', '/asks')).json.map(a => [a.kind, a.questions]), [['question', questions]])
 
@@ -580,7 +587,8 @@ test('a question is answered with its answers', async t => {
 
 test('an ask opened open-ended says so to the window', async t => {
   const { port } = await startHub(t)
-  const questions = [{ question: 'Which port?', options: ['47290', '47291'] }]
+  await known(port)
+  const questions = [{ question: 'Which port?', header: '', multiSelect: false, options: [{ label: '47290', description: '' }, { label: '47291', description: '' }] }]
   await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'question', questions, openEnded: true } })
   await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'question', questions, openEnded: 'yes' } })
   await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'permission', tool: 'Bash', openEnded: true } })
@@ -595,12 +603,14 @@ test('an ask opened open-ended says so to the window', async t => {
 
 test('an ask with an unknown kind or a bad session id is refused', async t => {
   const { port } = await startHub(t)
+  await known(port)
   assert.equal((await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'wish' } })).status, 400)
   assert.equal((await call(port, 'POST', '/asks', { body: { sessionId: 'nope', kind: 'permission', tool: 'Bash' } })).status, 400)
 })
 
 test('a withdrawn ask is gone and wakes its readers', async t => {
   const { port } = await startHub(t)
+  await known(port)
   const { json } = await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'permission', tool: 'Bash', summary: 'ls' } })
   const waiting = call(port, 'GET', `/asks/${json.id}?wait=5000`)
   setTimeout(() => call(port, 'DELETE', `/asks/${json.id}`), 100)
@@ -1057,4 +1067,91 @@ test('the first key registered is the window for the life of the hub: the same a
   assert.equal(other.status, 409)
   assert.equal((await call(port, 'POST', '/window', { windowKey: OTHER_KEY })).status, 403)
   assert.equal((await call(port, 'POST', '/window')).status, 204)
+})
+
+test('a session id that is not text is refused, in a report and in an ask, and nothing is kept', async t => {
+  const { port } = await startHub(t)
+  for (const sessionId of [['local_a1'], { toString: 'local_a1' }, 7, true, null]) {
+    assert.equal((await call(port, 'POST', '/sessions', { body: { sessionId, cwd: 'E:/x', status: 'idle' } })).status, 400, JSON.stringify(sessionId))
+    assert.equal((await call(port, 'POST', '/asks', { body: { sessionId, kind: 'permission', tool: 'Bash', summary: 'ls' } })).status, 400, JSON.stringify(sessionId))
+  }
+  assert.deepEqual((await call(port, 'GET', '/sessions')).json, [])
+  assert.deepEqual((await call(port, 'GET', '/asks')).json, [])
+})
+
+test('an ask of a session the hub does not know is refused', async t => {
+  const { port } = await startHub(t)
+  const ask = { sessionId: 'local_ghost', kind: 'permission', tool: 'Bash', summary: 'ls' }
+
+  assert.equal((await call(port, 'POST', '/asks', { body: ask })).status, 404)
+  assert.deepEqual((await call(port, 'GET', '/asks')).json, [])
+
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_ghost', cwd: 'E:/x', status: 'idle' } })
+  assert.equal((await call(port, 'POST', '/asks', { body: ask })).status, 201)
+})
+
+test('a session holds up to 50 queued prompts: the next is refused until the mod takes them', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_b2', cwd: 'E:/y', status: 'idle' } })
+  for (let n = 1; n <= 50; n++) assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: `message ${n}` } })).status, 204, String(n))
+
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'one too many' } })).status, 429)
+  assert.equal((await call(port, 'POST', '/sessions/local_b2/prompts', { body: { text: 'another session' } })).status, 204)
+  assert.equal((await call(port, 'GET', '/sessions/local_a1/prompts')).json.length, 50)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'room again' } })).status, 204)
+})
+
+test('a session holds up to 20 pending asks: the next is refused until one is answered or withdrawn', async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_b2', cwd: 'E:/y', status: 'idle' } })
+  const ask = sessionId => call(port, 'POST', '/asks', { body: { sessionId, kind: 'permission', tool: 'Bash', summary: 'ls' } })
+  const ids = []
+  for (let n = 1; n <= 20; n++) ids.push((await ask('local_a1')).json.id)
+
+  assert.equal((await ask('local_a1')).status, 429)
+  assert.equal((await ask('local_b2')).status, 201)
+  await call(port, 'POST', `/asks/${ids[0]}/reply`, { body: { decision: 'deny', reason: 'no' } })
+  assert.equal((await ask('local_a1')).status, 201)
+  assert.equal((await ask('local_a1')).status, 429)
+  await call(port, 'DELETE', `/asks/${ids[1]}`)
+  assert.equal((await ask('local_a1')).status, 201)
+})
+
+test("a question's ask keeps only the shape the window shows, cut to size", async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  const option = n => ({ label: `Option ${n}`, description: 'd'.repeat(3000), extra: 'dropped' })
+  const questions = [
+    { question: 'Which one?', header: 'Pick', multiSelect: true, options: [option(1), { label: 7 }, null, option(2)], secret: 'x'.repeat(5000) },
+    { question: 'q'.repeat(5000), options: Array.from({ length: 15 }, (_, n) => option(n)) },
+    { question: 7, options: [option(1)] },
+    { question: 'No options', options: 'none' },
+    'not a question',
+    ...Array.from({ length: 12 }, (_, n) => ({ question: `Extra ${n}`, options: [option(n)] })),
+  ]
+  const opened = await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'question', questions } })
+  assert.equal(opened.status, 201)
+
+  const [kept] = (await call(port, 'GET', '/asks')).json
+  assert.equal(kept.questions.length, 10)
+  assert.deepEqual(kept.questions[0], {
+    question: 'Which one?',
+    header: 'Pick',
+    multiSelect: true,
+    options: [
+      { label: 'Option 1', description: 'd'.repeat(1000) },
+      { label: 'Option 2', description: 'd'.repeat(1000) },
+    ],
+  })
+  assert.equal(kept.questions[1].question.length, 2000)
+  assert.equal(kept.questions[1].options.length, 10)
+  assert.deepEqual(kept.questions[1].header, '')
+  assert.equal(kept.questions[1].multiSelect, false)
+  assert.equal(kept.questions[2].question, 'Extra 0')
+
+  for (const bad of [[{ question: 7 }], ['x'], [{ question: 'No options' }]]) {
+    assert.equal((await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'question', questions: bad } })).status, 400, JSON.stringify(bad))
+  }
 })
