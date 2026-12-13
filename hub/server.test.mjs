@@ -9,6 +9,8 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
+import { folderHash } from './registry.mjs'
+
 const serverPath = fileURLToPath(new URL('./server.mjs', import.meta.url))
 const TOKEN = 'test-token'
 
@@ -98,19 +100,36 @@ test('GET /health answers that the hub is up, without a token', async t => {
   const { port } = await startHub(t)
   const res = await call(port, 'GET', '/health', { token: null })
   assert.equal(res.status, 200)
-  assert.deepEqual(Object.keys(res.json), ['name', 'ok', 'version', 'root'])
+  assert.deepEqual(Object.keys(res.json), ['name', 'ok', 'version', 'folder'])
   assert.equal(res.json.name, 'narsil-mastermind-hub')
   assert.equal(res.json.ok, true)
 })
 
-test('/health says which code the hub runs: its folder, and a hash of its files as their text with LF ends', async t => {
+test('/health says which code the hub runs: a hash of its folder, and a hash of its files as their text with LF ends', async t => {
   const { port } = await startHub(t)
   const res = await call(port, 'GET', '/health', { token: null })
   const hubDir = dirname(serverPath)
   const text = name => readFileSync(join(hubDir, name), 'utf8').replace(/\r\n/g, '\n')
   const version = createHash('sha256').update(`${text('server.mjs')}\n\0\n${text('registry.mjs')}`).digest('hex').slice(0, 16)
   assert.equal(res.json.version, version)
-  assert.equal(res.json.root, dirname(hubDir))
+  assert.equal(res.json.folder, folderHash(dirname(hubDir)))
+})
+
+test('/health never gives the path of the folder the hub runs from, only its hash', async t => {
+  const { port } = await startHub(t)
+  const res = await call(port, 'GET', '/health', { token: null })
+  const root = dirname(dirname(serverPath))
+  assert.match(res.json.folder, /^[0-9a-f]{16}$/)
+  const answer = JSON.stringify(res.json).toLowerCase()
+  for (const part of [root, root.replace(/\\/g, '/'), root.split(/[\\/]/).at(-1)]) assert.equal(answer.includes(part.toLowerCase()), false, part)
+})
+
+test("a folder's hash is the same however its path is written: slashes, case and a trailing slash aside", () => {
+  const hash = '29924b4521e6924f'
+  for (const path of ['e:/proyectos/narsil-mastermind', 'E:\\Proyectos\\narsil-mastermind', 'E:/Proyectos/narsil-mastermind/', 'E:\\PROYECTOS\\NARSIL-MASTERMIND\\']) {
+    assert.equal(folderHash(path), hash, path)
+  }
+  assert.notEqual(folderHash('E:/Proyectos/narsil-mastermind-worktrees/try'), hash)
 })
 
 test('a request under another host name is turned away', async t => {

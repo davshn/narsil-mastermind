@@ -1,7 +1,15 @@
 // What the hub knows: the sessions the mods report, the events that draw the
 // work map, and the asks (permissions and questions) waiting for a reply.
 // Plain state and rules, no HTTP: server.mjs turns requests into these calls.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+
+// A folder named without giving its path: a hash of the path with forward slashes, no trailing slash, in lowercase.
+// hooks/hub.ts makes it the same way.
+export const folderHash = path =>
+  createHash('sha256')
+    .update(String(path).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase())
+    .digest('hex')
+    .slice(0, 16)
 
 export const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
 // What one session may leave waiting in the hub: messages its mod has not taken, and asks nobody answered.

@@ -8,15 +8,15 @@ import { createServer } from 'node:http'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Refusal, SESSION_ID, createRegistry } from './registry.mjs'
+import { Refusal, SESSION_ID, createRegistry, folderHash } from './registry.mjs'
 
-// The code this hub runs, for /health: the plugin folder it runs from, and a hash of its files as they read with LF
-// ends. A session whose plugin is that folder restarts the hub once the files there differ (hooks/hub.ts).
+// The code this hub runs, for /health: a hash of the plugin folder it runs from (never its path: /health asks for no
+// token), and a hash of its files as they read with LF ends. A session whose plugin is that folder restarts the hub once the files there differ (hooks/hub.ts).
 const HUB_DIR = dirname(fileURLToPath(import.meta.url))
 const hubText = name => readFileSync(join(HUB_DIR, name), 'utf8').replace(/\r\n/g, '\n')
 const CODE = {
   version: createHash('sha256').update(`${hubText('server.mjs')}\n\0\n${hubText('registry.mjs')}`).digest('hex').slice(0, 16),
-  root: dirname(HUB_DIR),
+  folder: folderHash(dirname(HUB_DIR)),
 }
 
 const requestedPort = Number(process.env.MASTERMIND_PORT ?? 47290)

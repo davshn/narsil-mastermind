@@ -57,6 +57,11 @@ function join(a: Uint8Array, b: Uint8Array): Uint8Array {
   return joined
 }
 
+const hex = (bytes: Uint8Array) => [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')
+
+/** The SHA-256 of a text, in lowercase hex. */
+export const sha256Hex = (text: string) => hex(sha256(new TextEncoder().encode(text)))
+
 // The HMAC-SHA256 of a text under a key, in lowercase hex.
 export function hmacSha256(key: string, text: string): string {
   const encoder = new TextEncoder()
@@ -64,5 +69,5 @@ export function hmacSha256(key: string, text: string): string {
   const block = new Uint8Array(BLOCK)
   block.set(raw.length > BLOCK ? sha256(raw) : raw)
   const inner = sha256(join(block.map(byte => byte ^ 0x36), encoder.encode(text)))
-  return [...sha256(join(block.map(byte => byte ^ 0x5c), inner))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return hex(sha256(join(block.map(byte => byte ^ 0x5c), inner)))
 }
