@@ -1,6 +1,6 @@
 // The window's own browser: a web view the main process lays over the map, where the page's panel says. It opens
 // only web addresses (links.cjs), whether typed, followed, redirected to or in a frame; keeps its own cookies apart
-// from the window's; asks for no permissions; and opens a page's new windows in itself. Hidden, it keeps its page
+// from the window's; is given no permission and saves no download; and opens a page's new windows in itself. Hidden, it keeps its page
 // for the next time it opens.
 'use strict'
 
@@ -115,4 +115,11 @@ function createBrowser({ host, createView, onState }) {
   }
 }
 
-module.exports = { HOME, createBrowser, typedAddress }
+/** What the browser's session never does: every permission a page asks for is refused, and every download cancelled. */
+function lockSession(pages) {
+  pages.setPermissionRequestHandler((contents, permission, answer) => answer(false))
+  pages.setPermissionCheckHandler(() => false)
+  pages.on('will-download', event => event.preventDefault())
+}
+
+module.exports = { HOME, createBrowser, lockSession, typedAddress }

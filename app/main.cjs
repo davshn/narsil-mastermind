@@ -16,7 +16,7 @@ const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachmen
 const { createCapture } = require('./capture.cjs')
 const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
-const { createBrowser } = require('./browser.cjs')
+const { createBrowser, lockSession } = require('./browser.cjs')
 const { createTerminal } = require('./terminal.cjs')
 const { createSwitchReader, dataRoots } = require('./session-switches.cjs')
 const { copyText } = require('./copy.cjs')
@@ -159,8 +159,7 @@ function openTerminal(window) {
 
 function openBrowser(window) {
   const pages = session.fromPartition('persist:mastermind-browser')
-  pages.setPermissionRequestHandler((contents, permission, answer) => answer(false))
-  pages.setPermissionCheckHandler(() => false)
+  lockSession(pages)
   browser = createBrowser({
     host: window.contentView,
     createView: () => new WebContentsView({ webPreferences: { session: pages, contextIsolation: true, nodeIntegration: false, sandbox: true } }),
