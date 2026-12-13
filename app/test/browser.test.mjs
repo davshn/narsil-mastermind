@@ -173,3 +173,37 @@ test('nothing happens to a browser never opened', async () => {
   assert.equal(await browser.go('github.com'), false)
   assert.equal(made(), 0)
 })
+
+// Electron's session, standing in: it keeps the handlers and listeners it is given.
+function fakeSession() {
+  const kept = { listeners: {} }
+  return {
+    kept,
+    setPermissionRequestHandler: handler => (kept.request = handler),
+    setPermissionCheckHandler: handler => (kept.check = handler),
+    on: (name, listener) => (kept.listeners[name] = listener),
+  }
+}
+
+test("the browser's session refuses every permission a page asks for", () => {
+  const pages = fakeSession()
+  browserModule.lockSession(pages)
+
+  for (const permission of ['media', 'geolocation', 'notifications', 'clipboard-read', 'fullscreen']) {
+    const answers = []
+    pages.kept.request({}, permission, answer => answers.push(answer))
+    assert.deepEqual(answers, [false], permission)
+    assert.equal(pages.kept.check({}, permission), false, permission)
+  }
+})
+
+test("the browser's session cancels every download: a page saves nothing to the disk", () => {
+  const pages = fakeSession()
+  browserModule.lockSession(pages)
+
+  let prevented = 0
+  const item = { cancelled: 0, cancel: () => item.cancelled++, setSavePath: () => assert.fail('a save path was set') }
+  pages.kept.listeners['will-download']({ preventDefault: () => prevented++ }, item, {})
+
+  assert.equal(prevented, 1)
+})
