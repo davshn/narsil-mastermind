@@ -18,6 +18,7 @@ const { createFinder } = require('./find-file.cjs')
 const { createBridge } = require('./bridge.cjs')
 const { createBrowser } = require('./browser.cjs')
 const { createTerminal } = require('./terminal.cjs')
+const { createSwitchReader, dataRoots } = require('./session-switches.cjs')
 const { copyText } = require('./copy.cjs')
 const { openInClaude, openNewConversation } = require('./claude-link.cjs')
 const { webAddress } = require('./links.cjs')
@@ -120,6 +121,10 @@ ipcMain.handle('browser:forward', event => (isPage(event) ? browser?.forward() :
 ipcMain.handle('browser:reload', event => (isPage(event) ? browser?.reload() : null))
 ipcMain.handle('browser:hide', event => (isPage(event) ? browser?.hide() : null))
 ipcMain.handle('browser:place', (event, bounds) => (isPage(event) ? browser?.place(bounds) : null))
+
+// Whether Remote Control and Auto-fix are on for a conversation, read from the Claude app's record of it.
+const switchReader = createSwitchReader({ fs: require('node:fs/promises'), roots: dataRoots() })
+ipcMain.handle('switches:read', (event, sessionId) => (isPage(event) ? switchReader.read(sessionId) : null))
 
 // The window's own terminal (terminal.cjs): one PowerShell in the chosen conversation's folder; one per window.
 let terminal

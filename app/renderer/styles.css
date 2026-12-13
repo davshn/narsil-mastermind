@@ -68,10 +68,14 @@ body {
 .top-actions { display: flex; gap: 6px; }
 .top-actions button { padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 8px; background: transparent; color: var(--ink); font: 12px system-ui, sans-serif; cursor: pointer; }
 .top-actions button:hover { color: var(--accent); }
-.top-switch { position: relative; }
-.top-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 8px; background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); box-shadow: 0 6px 18px var(--drop); }
-.top-menu[hidden] { display: none; }
-.top-menu button { text-align: left; white-space: nowrap; }
+.top-actions button.top-switch { display: inline-flex; align-items: center; gap: 7px; }
+.top-actions button.top-switch:disabled { opacity: 0.45; cursor: default; color: var(--ink); }
+.switch-track { position: relative; width: 26px; height: 14px; border-radius: 7px; background: color-mix(in srgb, var(--muted) 45%, transparent); transition: background 0.2s; }
+.switch-knob { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); transition: left 0.2s; }
+.top-switch[aria-checked="true"] .switch-track { background: var(--accent); }
+.top-switch[aria-checked="true"] .switch-knob { left: 14px; background: var(--on-accent); }
+.top-switch[aria-busy="true"] .switch-track { animation: switch-wait 1.2s ease-in-out infinite; }
+@keyframes switch-wait { 50% { opacity: 0.4; } }
 .top-actions button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
 .browser { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; background: var(--well); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .browser[hidden] { display: none; }
