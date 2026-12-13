@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 import placement from '../placement.cjs'
 
@@ -100,4 +101,19 @@ test("pressing Enter in Claude runs its script hidden: sent, not in front (nothi
   assert.equal(runs[0].file, 'powershell.exe')
   assert.match(runs[0].script, /claude-send.ps1$/)
   assert.equal(runs[0].hidden, true)
+})
+
+test("the send script presses Enter only after it has seen Claude's own main window in front", () => {
+  const script = readFileSync(new URL('../claude-send.ps1', import.meta.url), 'utf8')
+  assert.match(script, /^[\x09\x0a\x0d\x20-\x7e]*$/, 'the script is ASCII')
+
+  const lines = script.split(/\r?\n/)
+  const press = lines.findIndex(line => line.includes('SendKeys'))
+  assert.notEqual(press, -1)
+  assert.equal(lines.filter(line => line.includes('SendKeys')).length, 1)
+
+  const before = lines.slice(0, press).filter(line => /\bexit 2\b/.test(line) && !line.trimStart().startsWith('#'))
+  const guards = [/\$ownerName -ne 'claude'/, /\$front -ne \$window/, /\$owner -ne \$claude\.Id/, /MainWindowTitle -notlike 'Claude\*'/]
+  for (const guard of guards) assert.equal(before.some(line => guard.test(line)), true, String(guard))
+  assert.equal(lines.slice(press).some(line => /\bexit 2\b/.test(line)), false)
 })
