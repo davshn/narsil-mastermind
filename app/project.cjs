@@ -6,6 +6,7 @@
 
 const fsp = require('node:fs/promises')
 const path = require('node:path')
+const { isLocalFolder } = require('./local-folder.cjs')
 
 const RECORD_MAX = 1_000_000
 const IMAGE_MAX = 10 * 1024 * 1024
@@ -44,13 +45,6 @@ function shapeProject(raw) {
 }
 
 const isInside = (dir, file) => file.startsWith(dir + path.sep)
-
-// A folder on this machine: on Windows a drive path, never a network share (whose
-// server would be sent the user's credentials) nor a path without its drive.
-function isLocalFolder(cwd, platform) {
-  if (typeof cwd !== 'string' || cwd.includes('\0')) return false
-  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(cwd) : path.isAbsolute(cwd)
-}
 
 /**
  * `fs` is the subset of node:fs/promises the reader uses (stat, readFile, realpath), and `platform` the

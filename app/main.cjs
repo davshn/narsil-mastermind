@@ -8,7 +8,7 @@
 'use strict'
 
 const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, screen, session, shell } = require('electron')
-const { statSync, writeFileSync } = require('node:fs')
+const { writeFileSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
@@ -28,6 +28,7 @@ const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { loadWindowKey } = require('./window-key.cjs')
+const { isLocalDirectory, isLocalFolder } = require('./local-folder.cjs')
 const { PAGE_SCHEME, PAGE_URL, pageResponse } = require('./page-protocol.cjs')
 const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
@@ -134,18 +135,10 @@ ipcMain.handle('terminal:write', (event, data) => (isPage(event) ? terminal?.wri
 ipcMain.handle('terminal:resize', (event, cols, rows) => (isPage(event) ? terminal?.resize(cols, rows) : null))
 ipcMain.handle('terminal:close', event => (isPage(event) ? terminal?.close() : null))
 
-const isFolder = folder => {
-  try {
-    return path.isAbsolute(folder) && statSync(folder).isDirectory()
-  } catch {
-    return false
-  }
-}
-
 function openTerminal(window) {
   terminal = createTerminal({
     spawn: (...args) => require('node-pty').spawn(...args),
-    isFolder,
+    isFolder: isLocalDirectory,
     home: os.homedir(),
     send: (channel, payload) => {
       if (!window.isDestroyed()) window.webContents.send(channel, payload)
@@ -221,7 +214,7 @@ const finderOf = () =>
 // The folders of the sessions the hub knows: the only repositories a file is looked for in.
 async function openFolders() {
   const reply = await hub.request('GET', '/sessions')
-  return reply.ok && Array.isArray(reply.json) ? reply.json.map(session => session?.cwd).filter(cwd => typeof cwd === 'string') : []
+  return reply.ok && Array.isArray(reply.json) ? reply.json.map(session => session?.cwd).filter(cwd => isLocalFolder(cwd)) : []
 }
 ipcMain.handle('attach:screenshot', (event, target) => (isPage(event) ? capture.screenshot(String(target ?? '')) : null))
 ipcMain.handle('attach:screenshot-of', (event, id) => (isPage(event) ? capture.screenshotOf(String(id)) : null))

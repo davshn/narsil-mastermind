@@ -6,6 +6,8 @@
 // is refused. forget removes a session from the list.
 'use strict'
 
+const { isLocalFolder } = require('./local-folder.cjs')
+
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
 const QUEUED_ID = /^q\d{1,12}$/
 const IDEA_ID = /^[A-Za-z0-9-]{1,40}$/
@@ -49,9 +51,9 @@ function checkedReply(reply) {
 
 /**
  * `projects` reads a folder's project record (project.cjs) and `audits` its vulnerability audit (vulns/watch.cjs); the
- * folder is the one the hub knows for the session.
+ * folder is the one the hub knows for the session, only when it is a folder on this machine (local-folder.cjs).
  */
-function createBridge(hub, projects = { read: async () => null }, audits = { read: () => null }) {
+function createBridge(hub, projects = { read: async () => null }, audits = { read: () => null }, platform = process.platform) {
   const read = async (method, path, body) => {
     const reply = await hub.request(method, path, body)
     return reply.ok ? (reply.json ?? null) : null
@@ -64,7 +66,7 @@ function createBridge(hub, projects = { read: async () => null }, audits = { rea
     if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return undefined
     const sessions = await read('GET', '/sessions')
     const session = Array.isArray(sessions) ? sessions.find(s => s?.sessionId === sessionId) : undefined
-    return typeof session?.cwd === 'string' ? session.cwd : undefined
+    return isLocalFolder(session?.cwd, platform) ? session.cwd : undefined
   }
 
   async function project(sessionId, known) {
