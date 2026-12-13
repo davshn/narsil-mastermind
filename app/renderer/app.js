@@ -55,7 +55,7 @@ const input = $('chat-input')
 const note = $('chat-note')
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
-setupSwitches(api, $, () => current, text => (note.textContent = text))
+const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
 const attachedList = $('attached')
 const attachButton = $('attach')
@@ -592,7 +592,10 @@ async function tick() {
 
   const before = current?.sessionId
   current = next.shown
-  if (current?.sessionId !== before) drawnChat = undefined
+  if (current?.sessionId !== before) {
+    drawnChat = undefined
+    void refreshSwitches()
+  }
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
   const queue = current === undefined ? [] : await api.queue(current.sessionId)

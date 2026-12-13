@@ -50,6 +50,8 @@ contextBridge.exposeInMainWorld('mastermind', {
       return () => ipcRenderer.removeListener('browser', heard)
     },
   },
+  // Whether Remote Control and Auto-fix are on for a conversation: { remote, autoFix, pr? }, or null when unknown.
+  switches: sessionId => ipcRenderer.invoke('switches:read', sessionId),
   // The window's own terminal: open starts PowerShell in a folder (or keeps the running one), restart starts it
   // again; onData and onExit hear its output and its end.
   terminal: {
