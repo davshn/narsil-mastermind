@@ -1,4 +1,5 @@
 import type { EngineInterface } from 'claude-code'
+import { hmacSha256 } from './hmac'
 
 // The hub (hub/server.mjs) is one process per computer, shared by every
 // session: its port is fixed and its token lives in the store.
@@ -21,22 +22,31 @@ export async function hubToken($: EngineInterface): Promise<string> {
   return String(token)
 }
 
-// One request to the hub with the token. Never rejects: a hub that is down or
-// slow answers { ok: false, status: 0 }.
+const hex = (bytes: Uint8Array) => [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')
+
+// One request to the hub. Never rejects: a hub that is down or slow answers { ok: false, status: 0 }.
+// The token never goes to the port, which any local program may have taken: the request is signed with it, and
+// only an answer that carries the proof made with it counts. Anything else answers as a hub that is down.
 export async function hubFetch(
   $: EngineInterface,
   path: string,
   init: { method?: 'GET' | 'POST' | 'DELETE'; body?: unknown; timeoutMs?: number } = {},
 ): Promise<HubReply> {
   try {
-    const headers: Record<string, string> = { 'x-mastermind-token': await hubToken($) }
+    const token = await hubToken($)
+    const method = init.method ?? 'GET'
+    const body = init.body === undefined ? '' : JSON.stringify(init.body)
+    const nonce = hex(crypto.getRandomValues(new Uint8Array(16)))
+    const headers: Record<string, string> = { 'x-mastermind-nonce': nonce, 'x-mastermind-sign': hmacSha256(token, `request\n${nonce}\n${method}\n${path}\n${body}`) }
     if (init.body !== undefined) headers['content-type'] = 'application/json'
     const reply = await $.http.fetch(`${HUB}${path}`, {
-      method: init.method ?? 'GET',
+      method,
       headers,
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      ...(init.body === undefined ? {} : { body }),
       timeoutMs: init.timeoutMs ?? 5000,
     })
+    const proof = Object.entries(reply.headers ?? {}).find(([name]) => name.toLowerCase() === 'x-mastermind-proof')?.[1]
+    if (proof !== hmacSha256(token, `response\n${nonce}\n${reply.status}\n${reply.text}`)) return { ok: false, status: 0, text: '' }
     return { ok: reply.ok, status: reply.status, text: reply.text }
   } catch {
     return { ok: false, status: 0, text: '' }
@@ -44,12 +54,8 @@ export async function hubFetch(
 }
 
 export async function isHubUp($: EngineInterface): Promise<boolean> {
-  try {
-    const { ok, text } = await $.http.fetch(`${HUB}/health`, { timeoutMs: 2000 })
-    return ok && text.includes('narsil-mastermind-hub')
-  } catch {
-    return false
-  }
+  const { ok, text } = await hubFetch($, '/health', { timeoutMs: 2000 })
+  return ok && text.includes('narsil-mastermind-hub')
 }
 
 // How often a session compares the hub's code with the hub files of its own plugin folder.
@@ -79,7 +85,7 @@ export async function restartStaleHub($: EngineInterface): Promise<boolean> {
   if (version === undefined || version === quitFor) return false
   let health: { name?: unknown; version?: unknown; root?: unknown }
   try {
-    const reply = await $.http.fetch(`${HUB}/health`, { timeoutMs: 2000 })
+    const reply = await hubFetch($, '/health', { timeoutMs: 2000 })
     if (!reply.ok) return false
     health = JSON.parse(reply.text)
   } catch {

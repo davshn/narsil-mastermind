@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { asHub } from './hub-fake'
 import type { TestBody } from 'claude-code/testing'
 
 // What the window's Plan and Warnings show for a session: the task list the
@@ -30,7 +31,7 @@ function engine(on: On) {
   })
   // The app's own tools answer here; the mod's set_warnings goes on to its tool.run.
   on('tool.call', (_, e) => (held.get(String(e.tool)) ?? (String(e.tool).startsWith('mcp__narsil-mastermind__') ? undefined : { result: {} })) as never)
-  on('http.fetch', (_, e) => {
+  asHub(on, () => 'stored-token')('http.fetch', (_, e) => {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
     if (e.init?.method === 'POST' && path === '/sessions' && typeof e.init.body === 'string') reports.push(JSON.parse(e.init.body))

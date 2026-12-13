@@ -2,7 +2,7 @@
 // mod reports to and the window reads from. It keeps the sessions, the events
 // of the work map, and the asks (permissions and questions) waiting for your
 // reply. It quits when nobody talks to it for its idle time.
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
@@ -57,16 +57,40 @@ function removeState() {
 const registry = createRegistry()
 let lastContact = Date.now()
 
-// Compared in constant time, so the answer's timing does not give the token away.
-function hasToken(req) {
-  const sent = req.headers['x-mastermind-token']
-  if (token === '' || typeof sent !== 'string') return false
+// Compared in constant time, so the answer's timing does not give the secret away.
+function isSame(sent, secret) {
   const a = Buffer.from(sent)
-  const b = Buffer.from(token)
+  const b = Buffer.from(secret)
   return a.length === b.length && timingSafeEqual(a, b)
 }
 
+function hasToken(req) {
+  const sent = req.headers['x-mastermind-token']
+  return token !== '' && typeof sent === 'string' && isSame(sent, token)
+}
+
+// A session's mod never sends the token to the port: it signs each request with it (x-mastermind-nonce and
+// x-mastermind-sign), and takes an answer only with the proof made from the same nonce (x-mastermind-proof). A
+// program that took the hub's port learns no token and cannot answer for the hub.
+const NONCE = /^[0-9a-f]{32}$/
+const mac = text => createHmac('sha256', token).update(text).digest('hex')
+const signedBodies = new WeakMap()
+
+// The nonce of a request signed with the token, once its body is read; undefined for a request that sent no
+// signature. A signature that does not match is refused.
+async function signedNonce(req) {
+  const nonce = req.headers['x-mastermind-nonce']
+  const sign = req.headers['x-mastermind-sign']
+  if (typeof sign !== 'string') return undefined
+  if (token === '' || typeof nonce !== 'string' || !NONCE.test(nonce)) throw new Refusal(403, 'forbidden')
+  const body = await readBody(req)
+  if (!isSame(sign, mac(`request\n${nonce}\n${req.method}\n${req.url}\n${body}`))) throw new Refusal(403, 'forbidden')
+  signedBodies.set(req, body)
+  return nonce
+}
+
 function readBody(req) {
+  if (signedBodies.has(req)) return Promise.resolve(signedBodies.get(req))
   return new Promise((resolve, reject) => {
     let body = ''
     const onData = chunk => {
@@ -243,14 +267,15 @@ async function route(req, res, url) {
 }
 
 const server = createServer(async (req, res) => {
+  let nonce
   const send = (status, body) => {
     if (res.writableEnded) return
-    if (body === undefined) {
-      res.writeHead(status === 200 ? 204 : status, { 'cache-control': 'no-store' }).end()
-      return
-    }
-    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-    res.end(JSON.stringify(body))
+    const sent = body === undefined && status === 200 ? 204 : status
+    const text = body === undefined ? '' : JSON.stringify(body)
+    const headers = { 'cache-control': 'no-store' }
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    if (nonce !== undefined) headers['x-mastermind-proof'] = mac(`response\n${nonce}\n${sent}\n${text}`)
+    res.writeHead(sent, headers).end(body === undefined ? undefined : text)
   }
   const { port } = server.address()
   // Only this address: a site that points its own name at 127.0.0.1 (DNS
@@ -263,10 +288,11 @@ const server = createServer(async (req, res) => {
   } catch {
     return send(400, { error: 'bad request' })
   }
-  if (req.method === 'GET' && url.pathname === '/health') return send(200, { name: 'narsil-mastermind-hub', ok: true, ...CODE })
-  if (!hasToken(req)) return send(403, { error: 'forbidden' })
-  lastContact = Date.now()
   try {
+    nonce = await signedNonce(req)
+    if (req.method === 'GET' && url.pathname === '/health') return send(200, { name: 'narsil-mastermind-hub', ok: true, ...CODE })
+    if (nonce === undefined && !hasToken(req)) return send(403, { error: 'forbidden' })
+    lastContact = Date.now()
     const body = await route(req, res, url)
     send(res.statusCode, body)
   } catch (error) {
