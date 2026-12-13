@@ -1,5 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
+import { folderHash } from './hub'
 import { asHub, signer } from './hub-fake'
 
 type On = Parameters<TestBody>[1]
@@ -367,6 +368,30 @@ test('a hub that still differs after its restart is not restarted again for the 
 
 test('a hub of another plugin folder, such as a worktree tried with --plugin-dir, is never told to quit', async ($, on) => {
   const { mod, clock } = await hubOf($, on, () => ({ version: 'old', root: 'E:/Proyectos/narsil-mastermind-worktrees/try' }))
+  await clock.advance(120_000)
+  expect(quits(mod.calls)).toBe(0)
+})
+
+test("a folder's hash is the one the hub gives: slashes, case and a trailing slash aside", () => {
+  const hash = '29924b4521e6924f'
+  for (const path of ['e:/proyectos/narsil-mastermind', 'E:\\Proyectos\\narsil-mastermind', 'E:/Proyectos/narsil-mastermind/', 'E:\\PROYECTOS\\NARSIL-MASTERMIND\\']) {
+    expect(folderHash(path)).toBe(hash)
+  }
+})
+
+test('a hub that names its folder by hash and runs older code from this plugin folder is told to quit', async ($, on) => {
+  const { mod } = await hubOf($, on, root => ({ version: 'old', folder: folderHash(`${root.replace(/\//g, '\\').toUpperCase()}\\`) }))
+  expect(quits(mod.calls)).toBe(1)
+})
+
+test('a hub that names another folder by hash is never told to quit, whatever path it also gives', async ($, on) => {
+  const { mod, clock } = await hubOf($, on, root => ({ version: 'old', folder: folderHash('E:/Proyectos/narsil-mastermind-worktrees/try'), root }))
+  await clock.advance(120_000)
+  expect(quits(mod.calls)).toBe(0)
+})
+
+test('a hub that names this folder by hash and runs the code on disk is left alone', async ($, on) => {
+  const { mod, clock } = await hubOf($, on, root => ({ version: HUB_V2, folder: folderHash(root) }))
   await clock.advance(120_000)
   expect(quits(mod.calls)).toBe(0)
 })

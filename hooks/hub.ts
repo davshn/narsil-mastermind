@@ -1,5 +1,5 @@
 import type { EngineInterface } from 'claude-code'
-import { hmacSha256 } from './hmac'
+import { hmacSha256, sha256Hex } from './hmac'
 
 // The hub (hub/server.mjs) is one process per computer, shared by every
 // session: its port is fixed and its token lives in the store.
@@ -63,6 +63,8 @@ export const CODE_CHECK_MS = 60_000
 // The code version this session last told a hub to quit for.
 let quitFor: string | undefined
 const folderKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+/** How a hub names the folder it runs from on /health, without giving its path (hub/registry.mjs makes it the same way). */
+export const folderHash = (path: string) => sha256Hex(folderKey(path)).slice(0, 16)
 
 // The hash a hub running this plugin folder's files gives on /health (hub/server.mjs makes it the same way).
 async function hubCodeVersion($: EngineInterface): Promise<string | undefined> {
@@ -77,13 +79,13 @@ async function hubCodeVersion($: EngineInterface): Promise<string | undefined> {
 }
 
 // Tells a hub running older code from this plugin folder to quit, so the next report starts the new code; a hub
-// from before /health said its code counts as older. A hub of another folder (a worktree tried with --plugin-dir)
-// is left alone, so two folders never take turns. True when it was told to quit.
+// from before /health said its code counts as older. A hub of another folder (a worktree tried with --plugin-dir),
+// which it names by hash, or by path when it is from before the hash, is left alone, so two folders never take turns. True when it was told to quit.
 export async function restartStaleHub($: EngineInterface): Promise<boolean> {
   const version = await hubCodeVersion($)
   // Once per version: a hub that still differs after its restart is not restarted again by this session.
   if (version === undefined || version === quitFor) return false
-  let health: { name?: unknown; version?: unknown; root?: unknown }
+  let health: { name?: unknown; version?: unknown; folder?: unknown; root?: unknown }
   try {
     const reply = await hubFetch($, '/health', { timeoutMs: 2000 })
     if (!reply.ok) return false
@@ -92,7 +94,9 @@ export async function restartStaleHub($: EngineInterface): Promise<boolean> {
     return false
   }
   if (health?.name !== 'narsil-mastermind-hub') return false
-  if (typeof health.root === 'string' && folderKey(health.root) !== folderKey($.plugin.root)) return false
+  if (typeof health.folder === 'string') {
+    if (health.folder !== folderHash($.plugin.root)) return false
+  } else if (typeof health.root === 'string' && folderKey(health.root) !== folderKey($.plugin.root)) return false
   if (version === health.version) return false
   // Not while a permission or a question waits on you: the hub keeps them, and they would go to the usual prompt.
   const asks = await hubFetch($, '/asks', { timeoutMs: 2000 })
