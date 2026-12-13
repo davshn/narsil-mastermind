@@ -238,3 +238,24 @@ test("audit reads the vulnerability audit of the session's own folder, as the hu
   assert.equal(await bridge.audit('local_b2'), null)
   assert.deepEqual(asked, ['E:/Proyectos/landing'])
 })
+
+test("a session whose folder is a network share, or has no drive, has no project and no audit: the folder is never used", async () => {
+  const folders = ['\\\\server\\share\\repo', '//server/share/repo', '\\\\?\\UNC\\server\\share', '\\\\?\\C:\\repo', 'repo', 'C:repo', 'C:\\repo\0', '']
+  for (const cwd of folders) {
+    const asked = []
+    const hub = fakeHub([{ sessionId: 'local_a1', cwd, title: 'x', status: 'idle' }])
+    const projects = { read: async folder => (asked.push(folder), { project: null }) }
+    const audits = { read: folder => (asked.push(folder), { state: 'scanning' }) }
+    const bridge = createBridge(hub, projects, audits, 'win32')
+
+    assert.equal(await bridge.project('local_a1'), null, cwd)
+    assert.equal(await bridge.audit('local_a1'), null, cwd)
+    assert.deepEqual(asked, [], cwd)
+  }
+
+  const asked = []
+  const hub = fakeHub([{ sessionId: 'local_a1', cwd: 'E:\\Proyectos\\anduril', title: 'x', status: 'idle' }])
+  const bridge = createBridge(hub, undefined, { read: folder => (asked.push(folder), { state: 'scanning' }) }, 'win32')
+  assert.deepEqual(await bridge.audit('local_a1'), { state: 'scanning' })
+  assert.deepEqual(asked, ['E:\\Proyectos\\anduril'])
+})
