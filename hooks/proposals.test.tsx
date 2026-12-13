@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { asHub } from './hub-fake'
 import type { TestBody } from 'claude-code/testing'
 
 // Ideas Claude proposes with propose_idea wait in the window's Ideas for the
@@ -45,7 +46,7 @@ function engine(on: On, options: Options = {}) {
     saved.push({ name, description, project })
     return { result: 'Task saved.' } as never
   })
-  on('http.fetch', (_, e) => {
+  asHub(on, () => 'stored-token')('http.fetch', (_, e) => {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
     if (e.init?.method === 'POST' && path === '/sessions' && typeof e.init.body === 'string') reports.push(JSON.parse(e.init.body))

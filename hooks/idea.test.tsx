@@ -1,5 +1,6 @@
 ﻿import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
+import { asHub } from './hub-fake'
 
 // The project facilitator ported from narsil-idea: the record tools, /idea,
 // project_mode and closing to Anduril, with the window where the browser was.
@@ -34,7 +35,7 @@ function engine(on: On, options: { failFirstWrite?: boolean; isWindowOpen?: bool
   on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_HOST_SESSION_ID' ? 'local_abc-123' : e.name === 'OS' ? 'Windows_NT' : undefined }))
   on('store.get', () => ({ value: 'stored-token' }))
   on('store.set', () => ({ value: undefined }))
-  on('http.fetch', (_, e) => {
+  asHub(on, () => 'stored-token')('http.fetch', (_, e) => {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     const method = e.init?.method ?? 'GET'
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }

@@ -24,7 +24,7 @@ In Claude Code, on Windows, with Node.js installed:
 
 Every session with the mod does this on its own:
 
-- **Starts the hub.** When the hub is not up, the session starts it hidden through PowerShell's `Start-Process`, so it outlives the session. The token is made once and kept in the mod's store, so every session sends the same one.
+- **Starts the hub.** When the hub is not up, the session starts it hidden through PowerShell's `Start-Process`, so it outlives the session. The token is made once and kept in the mod's store, so every session uses the same one. A session never sends it to the port, which another local program could have taken while no hub ran: it signs each request with it, and takes an answer only with the hub's proof on it (see the hub's signed requests below). An answer without the proof counts as a hub that is down, so permissions and questions go to the usual prompt.
 - **Reports the session** every 5 seconds and at each turn's start and end: `working` during a turn, then `done`, `error` or `idle`, and `waiting` while it waits for you. A subagent's turn does not count.
 - **Feeds the mind map.** Each tool call, turn, model step, hook check, typed skill and compaction becomes an operation on the session's map board (`begin`, `finish`, `background`, `settle`, `skill`, `clear-faults`, `agent-done`, `turn-end`, `reset`), sent to the hub one at a time so they arrive in order. The classification, ported from narsil-check, runs inside the session: the hub gets a station and a short label (a file's name, the description Claude gave a command or an agent, a web address's host), never a command, a file's contents, a search pattern or a query; an MCP tool shows its name only.
 - **Feeds the chat** with your messages (not task notifications) and Claude's answers (not interrupted ones). When the mod loads (a conversation started, resumed or reloaded) and whenever the hub answers a report with `201` (it did not know the session: it was restarted or the window removed the session), the mod rebuilds the chat from the conversation's own messages (`$.session.messages`, `hooks/chat.ts`): your messages and each turn's last answer, the newest 200, leaving out tool results, task notifications, reminders and the summary of an earlier conversation. So the chat survives a hub restart and shows what came before.
@@ -132,12 +132,14 @@ Whoever starts the hub sets its environment:
 | Variable | Default | What it is |
 | --- | --- | --- |
 | `MASTERMIND_PORT` | `47290` | The port, on `127.0.0.1`. `0` takes a free one. The hub prints `listening <port>` once it is up. |
-| `MASTERMIND_TOKEN` | none | The token every request but `/health` must send as `x-mastermind-token`. Without it the hub refuses them all, since an open hub would let any local program approve a permission. |
+| `MASTERMIND_TOKEN` | none | The token every request but `/health` must send as `x-mastermind-token`, or be signed with. Without it the hub refuses them all, since an open hub would let any local program approve a permission. |
 | `MASTERMIND_IDLE_MS` | `60000` | The hub quits after this long without an authorized request. |
 | `MASTERMIND_WINDOW_MS` | `10000` | The window counts as open this long after its last beat. |
 | `MASTERMIND_STATE_DIR` | `%LOCALAPPDATA%\narsil-mastermind` | Where the hub leaves `hub.json`, `{ port, token, pid }`, for the window. It writes the file once it listens with a token (to a temporary file, then renamed) and removes it at exit while the pid in it is its own. The folder is the user's, so only they, and what runs as them, can read the token. |
 
 Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered, against DNS rebinding. A body over 1 MB is refused with `413`. When the port is taken, a second hub exits quietly: one hub per computer.
+
+**Signed requests.** Instead of the token, a request may carry `x-mastermind-nonce` (32 hex digits, new for each request) and `x-mastermind-sign`, the HMAC-SHA256 in hex, under the token, of `request\n<nonce>\n<method>\n<path and query>\n<body>`. A signature that does not match is refused with `403`. The answer to a signed request, `/health` included, carries `x-mastermind-proof`: the HMAC-SHA256 under the token of `response\n<nonce>\n<status>\n<body>`. The mods talk to the hub only this way, so a program that holds the hub's port learns no token and cannot answer for the hub. The window still sends the token, to the port it reads from `hub.json`.
 
 | Request | Body | Answer |
 | --- | --- | --- |
