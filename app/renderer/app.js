@@ -53,6 +53,8 @@ const log = $('chat-log')
 const form = $('chat-form')
 const input = $('chat-input')
 const note = $('chat-note')
+// The session shown. Declared before the setups below: the switches read it as soon as they are set up.
+let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
@@ -86,7 +88,6 @@ let chosen
 let awaited
 // How long a session asked for (idea, orchestrator) is waited for.
 const AWAIT_MS = 30_000
-let current
 // The ideas you approved or discarded in Ideas, hidden while the session's mod takes the decision.
 const decided = new Set()
 // The hub's sessions at the last poll, for a dictation that names one.
