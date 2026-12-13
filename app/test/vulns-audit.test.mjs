@@ -1,7 +1,7 @@
 // The vulnerability audit end to end, with a fake OSV: which packages it asks about, how the answers become findings,
 // the advisory cache and what a failure looks like. Nothing here touches the network.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { test } from 'node:test'
@@ -216,6 +216,25 @@ test('the production helpers read a file or nothing, list the files git tracks o
   writeFileSync(join(dir, 'ignored.log'), 'x')
   writeFileSync(join(dir, '.gitignore'), '*.log\n')
   assert.deepEqual((await deps.listFiles(dir)).sort(), ['.gitignore', 'a.txt', 'sub dir/App.csproj'])
+})
+
+test("listing a repository's files runs no program its own configuration names as a file monitor", async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'mastermind-audit-'))
+  const outside = mkdtempSync(join(tmpdir(), 'mastermind-audit-hook-'))
+  t.after(() => {
+    rmSync(dir, { recursive: true, force: true })
+    rmSync(outside, { recursive: true, force: true })
+  })
+  const slashed = path => path.split(sep).join('/')
+  const marker = join(outside, 'ran')
+  const hook = join(outside, 'monitor.sh')
+  writeFileSync(hook, `#!/bin/sh\necho ran > '${slashed(marker)}'\n`, { mode: 0o755 })
+  execFileSync('git', ['init', '-q'], { cwd: dir })
+  writeFileSync(join(dir, 'a.txt'), 'hello')
+  execFileSync('git', ['config', 'core.fsmonitor', slashed(hook)], { cwd: dir })
+
+  assert.deepEqual(await nodeAuditDeps().listFiles(dir), ['a.txt'])
+  assert.equal(existsSync(marker), false)
 })
 
 test('a project whose manifests sit in subfolders (app/, a workspace) is audited there too; test fixtures and installed packages are not', async () => {

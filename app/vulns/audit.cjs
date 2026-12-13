@@ -213,10 +213,13 @@ function nodeAuditDeps() {
         return undefined
       }
     },
-    // -z keeps a path with spaces or accents as it is.
+    // -z keeps a path with spaces or accents as it is. The folder is whatever a session reported, so git runs no file
+    // monitor the repository's own configuration names (core.fsmonitor is a program) and writes nothing there.
     listFiles: cwd =>
       new Promise(resolve => {
-        execFile('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd, maxBuffer: 64 * 1024 * 1024, timeout: 2 * 60 * 1000, windowsHide: true }, (err, stdout) => {
+        const args = ['-c', 'core.fsmonitor=false', 'ls-files', '--cached', '--others', '--exclude-standard', '-z']
+        const options = { cwd, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, maxBuffer: 64 * 1024 * 1024, timeout: 2 * 60 * 1000, windowsHide: true }
+        execFile('git', args, options, (err, stdout) => {
           resolve(err ? [] : String(stdout).split('\0').filter(Boolean))
         })
       }),
