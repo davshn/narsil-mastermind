@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { request } from 'node:http'
 import { connect } from 'node:net'
@@ -39,7 +39,7 @@ function startHub(t, env = {}) {
 // One request to the hub. The token is sent unless options.token says otherwise.
 function call(port, method, path, options = {}) {
   const { body, token = TOKEN, host = `127.0.0.1:${port}`, raw } = options
-  const headers = { host }
+  const headers = { host, ...options.headers }
   if (token !== null) headers['x-mastermind-token'] = token
   const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body))
   if (payload !== undefined) headers['content-type'] = 'application/json'
@@ -54,7 +54,7 @@ function call(port, method, path, options = {}) {
         } catch {
           json = undefined
         }
-        resolve({ status: res.statusCode, text, json })
+        resolve({ status: res.statusCode, text, json, headers: res.headers })
       })
     })
     req.on('error', reject)
@@ -118,6 +118,61 @@ test('everything but /health needs the token', async t => {
   assert.equal((await call(port, 'GET', '/sessions', { token: null })).status, 403)
   assert.equal((await call(port, 'GET', '/sessions', { token: 'wrong' })).status, 403)
   assert.equal((await call(port, 'GET', '/sessions')).status, 200)
+})
+
+const mac = (text, key = TOKEN) => createHmac('sha256', key).update(text).digest('hex')
+const NONCE = '0123456789abcdef0123456789abcdef'
+// A request signed as a session's mod signs it: no token on it.
+function signedCall(port, method, path, { body, key = TOKEN, nonce = NONCE, signedPath = path } = {}) {
+  const payload = body === undefined ? '' : JSON.stringify(body)
+  const sign = mac(`request\n${nonce}\n${method}\n${signedPath}\n${payload}`, key)
+  return call(port, method, path, { body, token: null, headers: { 'x-mastermind-nonce': nonce, 'x-mastermind-sign': sign } })
+}
+const proofOf = (res, nonce = NONCE) => mac(`response\n${nonce}\n${res.status}\n${res.text}`)
+
+test('a signed request needs no token, and its answer proves the hub knows the token', async t => {
+  const { port } = await startHub(t)
+  const listed = await signedCall(port, 'GET', '/sessions')
+  assert.equal(listed.status, 200)
+  assert.equal(listed.headers['x-mastermind-proof'], proofOf(listed))
+  const reported = await signedCall(port, 'POST', '/sessions', { body: { sessionId: 'local_a', cwd: 'C:\\a', title: 'a', status: 'idle' } })
+  assert.equal(reported.status, 201)
+  assert.equal(reported.headers['x-mastermind-proof'], proofOf(reported))
+  assert.equal((await call(port, 'GET', '/sessions')).json.length, 1)
+  const missing = await signedCall(port, 'GET', '/nothing')
+  assert.equal(missing.status, 404)
+  assert.equal(missing.headers['x-mastermind-proof'], proofOf(missing))
+  const health = await signedCall(port, 'GET', '/health')
+  assert.equal(health.headers['x-mastermind-proof'], proofOf(health))
+})
+
+test('a signature made with another token, for another path or body, or with a bad nonce is refused without a proof', async t => {
+  const { port } = await startHub(t)
+  const refused = [
+    await signedCall(port, 'GET', '/sessions', { key: 'wrong' }),
+    await signedCall(port, 'GET', '/sessions', { signedPath: '/window' }),
+    await signedCall(port, 'GET', '/sessions', { nonce: 'short' }),
+    await signedCall(port, 'GET', '/health', { key: 'wrong' }),
+    await call(port, 'POST', '/sessions', { body: { sessionId: 'local_b' }, token: null, headers: { 'x-mastermind-nonce': NONCE, 'x-mastermind-sign': mac(`request\n${NONCE}\nPOST\n/sessions\n{}`) } }),
+  ]
+  for (const res of refused) {
+    assert.equal(res.status, 403)
+    assert.equal(res.headers['x-mastermind-proof'], undefined)
+  }
+})
+
+test('an answer carries no proof for a request that only sent the token or nothing', async t => {
+  const { port } = await startHub(t)
+  assert.equal((await call(port, 'GET', '/sessions')).headers['x-mastermind-proof'], undefined)
+  assert.equal((await call(port, 'GET', '/sessions', { headers: { 'x-mastermind-nonce': NONCE } })).headers['x-mastermind-proof'], undefined)
+  assert.equal((await call(port, 'GET', '/health', { token: null, headers: { 'x-mastermind-nonce': NONCE } })).headers['x-mastermind-proof'], undefined)
+})
+
+test('a hub without a token takes no signature', async t => {
+  const { port } = await startHub(t, { MASTERMIND_TOKEN: '' })
+  const res = await signedCall(port, 'GET', '/sessions', { key: '' })
+  assert.equal(res.status, 403)
+  assert.equal(res.headers['x-mastermind-proof'], undefined)
 })
 
 test('a token sent twice is refused, whichever comes first', async t => {

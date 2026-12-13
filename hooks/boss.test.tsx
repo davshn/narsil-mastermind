@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { asHub } from './hub-fake'
 import type { TestBody } from 'claude-code/testing'
 
 // The orchestrator with its rules (narsil-boss's, now kept here): /orquestar and orchestrator_mode,
@@ -31,7 +32,7 @@ function engine(on: On, options: { isWindowOpen?: boolean; limits?: Limit[]; rep
   on('env.get', (_, e) => ({ value: e.name === 'CLAUDE_CODE_HOST_SESSION_ID' ? 'local_abc-123' : e.name === 'OS' ? 'Windows_NT' : undefined }))
   on('store.get', () => ({ value: 'stored-token' }))
   on('store.set', () => ({ value: undefined }))
-  on('http.fetch', (_, e) => {
+  asHub(on, () => 'stored-token')('http.fetch', (_, e) => {
     const path = e.url.replace('http://127.0.0.1:47290', '')
     if (path === '/health') return { value: { status: 200, ok: true, headers: {}, text: '{"name":"narsil-mastermind-hub","ok":true}' } }
     if (path === '/window') return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ open: options.isWindowOpen !== false }) } }
