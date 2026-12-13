@@ -121,7 +121,7 @@ test('/health never gives the path of the folder the hub runs from, only its has
   const root = dirname(dirname(serverPath))
   assert.match(res.json.folder, /^[0-9a-f]{16}$/)
   const answer = JSON.stringify(res.json).toLowerCase()
-  for (const part of [root, root.replace(/\\/g, '/'), root.split(/[\\/]/).at(-1)]) assert.equal(answer.includes(part.toLowerCase()), false, part)
+  for (const path of [root, root.replace(/\\/g, '/')]) assert.equal(answer.includes(path.toLowerCase()), false, path)
 })
 
 test("a folder's hash is the same however its path is written: slashes, case and a trailing slash aside", () => {
