@@ -7,11 +7,10 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, screen, session, shell } = require('electron')
 const { statSync, writeFileSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { pathToFileURL } = require('node:url')
 
 const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachments.cjs')
 const { createCapture } = require('./capture.cjs')
@@ -28,6 +27,7 @@ const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { loadWindowKey } = require('./window-key.cjs')
+const { PAGE_SCHEME, PAGE_URL, pageResponse } = require('./page-protocol.cjs')
 const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
@@ -41,8 +41,9 @@ const { createSayer, readFishKey, readFishVoice, speechEndpointFrom, synthesize 
 
 // The hub counts the window as open for 10 s after a beat.
 const BEAT_MS = 3000
-const PAGE = path.join(__dirname, 'renderer', 'index.html')
-const PAGE_URL = pathToFileURL(PAGE).href
+// The page has an origin of its own (page-protocol.cjs), named before Electron is ready: secure, as file: was for
+// the microphone, and standard, so its relative addresses resolve.
+protocol.registerSchemesAsPrivileged([{ scheme: PAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } }])
 // Narsil's face (narsil-landing's icon), on the title bar, the taskbar and Alt+Tab.
 const ICON = path.join(__dirname, 'assets', 'narsil-icon.png')
 // MASTERMIND_SCREENSHOT=<file.png>: draw the window, save it, and quit; no
@@ -290,7 +291,7 @@ function openWindow() {
   // The page never leaves itself, nor opens another.
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.loadFile(PAGE)
+  window.loadURL(PAGE_URL)
   openBrowser(window)
   openTerminal(window)
 
@@ -336,6 +337,7 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
+    protocol.handle(PAGE_SCHEME, request => pageResponse(request, __dirname))
     openWindow()
   })
 app.on('window-all-closed', () => app.quit())

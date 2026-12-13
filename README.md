@@ -179,7 +179,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 
 ## The window
 
-`app/` is an Electron app. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through sixteen calls the preload gives it (`sessions`, `events`, `chat`, `live`, `commands`, `queue`, `unqueue`, `asks`, `prompt`, `decide`, `reply`, `choose`, `forget`, `stop`, `project`, `audit`). The main process answers them only for its own page, and checks each before passing it on:
+`app/` is an Electron app. The page is served under a scheme of its own, `mastermind://app/` (`app/page-protocol.cjs`), which gives only the files of `app/renderer` and of xterm, by type: its content policy's `'self'` is that origin, not every file on the disk as it was under `file:`. The page runs sandboxed, with context isolation and no Node; it reaches the hub only through sixteen calls the preload gives it (`sessions`, `events`, `chat`, `live`, `commands`, `queue`, `unqueue`, `asks`, `prompt`, `decide`, `reply`, `choose`, `forget`, `stop`, `project`, `audit`). The main process answers them only for its own page, and checks each before passing it on:
 
 - A reply is exactly an allow, a deny with an optional reason, or text answers.
 - `project` takes only a session id, never a path. The main process reads the record from the folder the hub reports for that session: a local folder, not a network share.
