@@ -1306,8 +1306,9 @@ newForm.addEventListener('submit', event => {
 /** Removes a conversation from the list and has another conversation archive it in the Claude app. */
 async function removeConversation(row) {
   if (!window.confirm(`¿Quitar ${row.name} de la lista y archivarla en Claude?`)) return
-  const by = actorFor(row.sessionId)
-  if (by) await api.prompt(by.sessionId, archiveOrder({ sessionId: row.sessionId, name: row.name }))
+  const order = archiveOrder({ sessionId: row.sessionId, name: row.name })
+  const by = order ? actorFor(row.sessionId) : undefined
+  if (by) await api.prompt(by.sessionId, order)
   await api.forget(row.sessionId)
   conversationOrder = conversationOrder.filter(id => id !== row.sessionId)
   saveOrder()
