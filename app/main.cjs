@@ -7,7 +7,7 @@
 // for the voice that reads aloud.
 'use strict'
 
-const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, screen, session, shell } = require('electron')
+const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, safeStorage, screen, session, shell } = require('electron')
 const { statSync, writeFileSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
@@ -27,6 +27,7 @@ const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
 const { followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
+const { loadWindowKey } = require('./window-key.cjs')
 const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
@@ -49,7 +50,25 @@ const ICON = path.join(__dirname, 'assets', 'narsil-icon.png')
 const SCREENSHOT = process.env.MASTERMIND_SCREENSHOT
 const SCREENSHOT_DELAY_MS = Number(process.env.MASTERMIND_SCREENSHOT_DELAY_MS ?? 3000)
 
-const hub = createHubClient()
+// The window's own key for the hub, read once Electron can decrypt it: until then the window only reads.
+let windowKey
+function heldWindowKey() {
+  if (windowKey === undefined && app.isReady()) windowKey = loadWindowKey({ dir: app.getPath('userData'), safeStorage })
+  return windowKey
+}
+
+// Another program gave the hub a key before this window did: the hub takes no reply from here until it starts again.
+function warnDisplaced() {
+  void dialog.showMessageBox({
+    type: 'warning',
+    title: 'Narsil Mastermind',
+    message: 'Otro programa se registró como la ventana ante el hub.',
+    detail:
+      'Esta ventana no puede responder permisos ni enviar mensajes hasta que el hub se reinicie. Si no abriste otra ventana de Narsil Mastermind, cierra las sesiones de Claude para reiniciarlo y revisa qué se ejecutó en ellas.',
+  })
+}
+
+const hub = createHubClient({ windowKey: heldWindowKey, onDisplaced: warnDisplaced })
 // The repository's vulnerabilities, as narsil-check finds them (OSV.dev, no key), audited again every 15 minutes.
 const audits = createAuditWatch({ audit: createAudit(nodeAuditDeps()).audit })
 const bridge = createBridge(hub, createProjectReader(), audits)

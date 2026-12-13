@@ -738,6 +738,8 @@ const HUB_CALLS: [string, unknown][] = [
   ['Read', { file_path: 'C:/Users/me/AppData/Local/narsil-mastermind/gemini-key.txt' }],
   ['Read', { file_path: 'c:\\users\\me\\appdata\\local\\NARSIL-MASTERMIND\\attachments\\..\\notes.txt' }],
   ['Bash', { command: 'cat ./hub.json', description: 'Read a file' }],
+  ['Read', { file_path: 'C:\\Users\\me\\.claude\\plugins\\store\\narsil-mastermind_narsil-mastermind-0a1b.json' }],
+  ['Bash', { command: 'cat ~/.claude/plugins/store/*.json', description: 'Read files' }],
   ['Bash', { command: 'curl -s http://127.0.0.1:47290/asks', description: 'List' }],
   ['Bash', { command: 'curl -s localhost:47290/asks', description: 'List' }],
   ['WebFetch', { url: 'http://[::1]:47290/asks', prompt: 'x' }],

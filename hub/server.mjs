@@ -92,9 +92,35 @@ async function readJson(req) {
   }
 }
 
+// The window's own key, registered once (POST /window/key) and kept for the life of the hub. The token is every
+// session's too, so it does not answer a permission or send a session anything: that takes this key as well, which
+// the window keeps where a session's Read does not find it (app/window-key.cjs). Only its hash is held.
+const WINDOW_KEY = /^[0-9a-f]{64}$/
+const WINDOW_ONLY = /^\/(?:window|asks\/[^/]+\/reply|sessions\/[^/]+\/(?:prompts|decisions|stop|choice))$/
+const hashOf = key => createHash('sha256').update(key).digest()
+let windowKeyHash
+
+function hasWindowKey(req) {
+  const sent = req.headers['x-mastermind-window']
+  return windowKeyHash !== undefined && typeof sent === 'string' && timingSafeEqual(hashOf(sent), windowKeyHash)
+}
+
+function registerWindowKey(data) {
+  const key = data && typeof data === 'object' ? data.key : undefined
+  if (typeof key !== 'string' || !WINDOW_KEY.test(key)) throw new Refusal(400, 'bad window key')
+  const hash = hashOf(key)
+  if (windowKeyHash === undefined) windowKeyHash = hash
+  else if (!timingSafeEqual(hash, windowKeyHash)) throw new Refusal(409, 'window key taken')
+}
+
 async function route(req, res, url) {
   const { pathname } = url
   const method = req.method
+  if (method === 'POST' && WINDOW_ONLY.test(pathname) && !hasWindowKey(req)) throw new Refusal(403, 'forbidden')
+  if (method === 'POST' && pathname === '/window/key') {
+    registerWindowKey(await readJson(req))
+    return undefined
+  }
   if (method === 'GET' && pathname === '/sessions') return registry.listSessions()
   if (method === 'POST' && pathname === '/sessions') {
     // 201 for a session the hub did not know: it may rebuild its chat (POST /sessions/<id>/chat/seed).

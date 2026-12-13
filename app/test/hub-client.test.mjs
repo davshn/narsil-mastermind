@@ -17,9 +17,9 @@ function stateDir(t) {
   return dir
 }
 
-function startHub(t, dir, token = 'window-token') {
+function startHub(t, dir, token = 'window-token', port = '0') {
   const child = spawn(process.execPath, [serverPath], {
-    env: { ...process.env, MASTERMIND_PORT: '0', MASTERMIND_TOKEN: token, MASTERMIND_STATE_DIR: dir },
+    env: { ...process.env, MASTERMIND_PORT: port, MASTERMIND_TOKEN: token, MASTERMIND_STATE_DIR: dir },
   })
   t.after(() => child.kill())
   return new Promise((resolve, reject) => {
@@ -68,13 +68,61 @@ test('a token the hub does not take is refused', async t => {
   assert.equal(reply.status, 403)
 })
 
+const KEY = 'c'.repeat(64)
+const OTHER_KEY = 'd'.repeat(64)
+
 test("the window's beat makes the hub count it as open", async t => {
   const dir = stateDir(t)
   await startHub(t, dir)
-  const hub = createHubClient({ stateDir: dir })
+  const hub = createHubClient({ stateDir: dir, windowKey: () => KEY })
   assert.deepEqual((await hub.request('GET', '/window')).json, { open: false })
   await hub.beat()
   assert.deepEqual((await hub.request('GET', '/window')).json, { open: true })
+})
+
+test('a client with the token and no window key reads the hub, and its beat and its messages are refused', async t => {
+  const dir = stateDir(t)
+  await startHub(t, dir)
+  const hub = createHubClient({ stateDir: dir })
+
+  assert.equal((await hub.request('GET', '/sessions')).ok, true)
+  assert.equal((await hub.beat()).status, 403)
+  assert.equal((await hub.request('POST', '/sessions/local_a1/prompts', { text: 'hola' })).status, 403)
+})
+
+test('a hub that started again with the same token gets the window key again, with no request lost', async t => {
+  const dir = stateDir(t)
+  const first = await startHub(t, dir)
+  const hub = createHubClient({ stateDir: dir, windowKey: () => KEY })
+  assert.equal((await hub.beat()).ok, true)
+
+  // The same port and token, as the mod's hub has after a restart: nothing in hub.json tells the window it is a new one.
+  first.child.kill()
+  await new Promise(resolve => first.child.on('exit', resolve))
+  await startHub(t, dir, 'window-token', String(first.port))
+
+  assert.equal((await hub.beat()).ok, true)
+  assert.deepEqual((await hub.request('GET', '/window')).json, { open: true })
+})
+
+test('when another program registered its key first, the window is told once, still reads, and takes over after a restart', async t => {
+  const dir = stateDir(t)
+  const first = await startHub(t, dir)
+  const thief = createHubClient({ stateDir: dir, windowKey: () => OTHER_KEY })
+  assert.equal((await thief.beat()).ok, true)
+
+  let told = 0
+  const hub = createHubClient({ stateDir: dir, windowKey: () => KEY, onDisplaced: () => told++ })
+  assert.equal((await hub.beat()).status, 403)
+  assert.equal((await hub.beat()).status, 403)
+  assert.equal((await hub.request('GET', '/sessions')).ok, true)
+  assert.equal(told, 1)
+
+  first.child.kill()
+  await new Promise(resolve => first.child.on('exit', resolve))
+  await startHub(t, dir, 'next-token')
+  assert.equal((await hub.beat()).ok, true)
+  assert.equal(told, 1)
 })
 
 test('a new hub (a new hub.json) is found without restarting the window', async t => {
