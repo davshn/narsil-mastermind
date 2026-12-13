@@ -13,20 +13,8 @@
     <h1>Narsil Mastermind</h1>
     <nav class="top-actions" aria-label="Herramientas">
       <button type="button" id="open-browser" aria-pressed="false" title="Abrir el navegador sobre el mapa">Navegador</button>
-      <span class="top-switch">
-        <button type="button" id="switch-remote" aria-haspopup="menu" title="Pedir a Claude que active o desactive el control remoto de la conversación elegida">Control remoto ▾</button>
-        <span id="switch-remote-menu" class="top-menu" role="menu" hidden>
-          <button type="button" role="menuitem" data-on="true">Activar</button>
-          <button type="button" role="menuitem" data-on="false">Desactivar</button>
-        </span>
-      </span>
-      <span class="top-switch">
-        <button type="button" id="switch-autofix" aria-haspopup="menu" title="Pedir a Claude que active o desactive el Auto-fix del pull request de la conversación elegida">Auto-fix ▾</button>
-        <span id="switch-autofix-menu" class="top-menu" role="menu" hidden>
-          <button type="button" role="menuitem" data-on="true">Activar</button>
-          <button type="button" role="menuitem" data-on="false">Desactivar</button>
-        </span>
-      </span>
+      <button type="button" id="switch-remote" class="top-switch" role="switch" aria-checked="false" disabled><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>Control remoto</button>
+      <button type="button" id="switch-autofix" class="top-switch" role="switch" aria-checked="false" disabled><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>Auto-fix</button>
       <button type="button" id="open-terminal" aria-pressed="false" title="Abrir una terminal en la carpeta de la conversación elegida">Terminal</button>
     </nav>
     <span id="level" class="level" hidden title="Nivel de Narsil"></span>

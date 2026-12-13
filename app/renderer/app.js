@@ -55,7 +55,7 @@ const input = $('chat-input')
 const note = $('chat-note')
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
-setupSwitches(api, $, () => current, text => (note.textContent = text))
+const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
 const attachedList = $('attached')
 const attachButton = $('attach')
@@ -592,7 +592,10 @@ async function tick() {
 
   const before = current?.sessionId
   current = next.shown
-  if (current?.sessionId !== before) drawnChat = undefined
+  if (current?.sessionId !== before) {
+    drawnChat = undefined
+    void refreshSwitches()
+  }
   const chat = current === undefined ? [] : await api.chat(current.sessionId)
   if (chat !== null) showChat(chat)
   const queue = current === undefined ? [] : await api.queue(current.sessionId)
@@ -1306,8 +1309,9 @@ newForm.addEventListener('submit', event => {
 /** Removes a conversation from the list and has another conversation archive it in the Claude app. */
 async function removeConversation(row) {
   if (!window.confirm(`¿Quitar ${row.name} de la lista y archivarla en Claude?`)) return
-  const by = actorFor(row.sessionId)
-  if (by) await api.prompt(by.sessionId, archiveOrder({ sessionId: row.sessionId, name: row.name }))
+  const order = archiveOrder({ sessionId: row.sessionId, name: row.name })
+  const by = order ? actorFor(row.sessionId) : undefined
+  if (by) await api.prompt(by.sessionId, order)
   await api.forget(row.sessionId)
   conversationOrder = conversationOrder.filter(id => id !== row.sessionId)
   saveOrder()
