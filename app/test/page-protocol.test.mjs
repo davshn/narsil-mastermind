@@ -1,0 +1,91 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import assert from 'node:assert/strict'
+
+import pageProtocol from '../page-protocol.cjs'
+
+const { PAGE_SCHEME, PAGE_URL, pageFile, pageResponse } = pageProtocol
+const APP = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
+
+// An app folder of the test's own: a page, its xterm, and files beside them the page has no business with.
+function appDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'mastermind-page-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const folder of ['renderer/narsil', 'node_modules/@xterm/xterm/lib', 'node_modules/other', 'voice']) mkdirSync(join(dir, folder), { recursive: true })
+  writeFileSync(join(dir, 'renderer/index.html'), '<!doctype html>')
+  writeFileSync(join(dir, 'renderer/app.js'), 'export {}')
+  writeFileSync(join(dir, 'renderer/narsil/hola.webp'), 'webp')
+  writeFileSync(join(dir, 'renderer/notes.txt'), 'notes')
+  writeFileSync(join(dir, 'node_modules/@xterm/xterm/lib/xterm.mjs'), 'export {}')
+  writeFileSync(join(dir, 'node_modules/other/index.js'), 'secret()')
+  writeFileSync(join(dir, 'main.cjs'), 'secret()')
+  writeFileSync(join(dir, 'voice/key.js'), 'secret()')
+  return dir
+}
+
+test("the window's page is at the scheme's own address", () => {
+  assert.equal(PAGE_URL, `${PAGE_SCHEME}://app/renderer/index.html`)
+  assert.equal(pageFile(PAGE_URL, APP)?.file, join(APP, 'renderer', 'index.html'))
+})
+
+test('the scheme serves the page, its modules, its art and xterm, each as its type', async t => {
+  const dir = appDir(t)
+  const served = [
+    ['renderer/index.html', 'text/html; charset=utf-8', '<!doctype html>'],
+    ['renderer/app.js', 'text/javascript; charset=utf-8', 'export {}'],
+    ['renderer/narsil/hola.webp', 'image/webp', 'webp'],
+    ['node_modules/@xterm/xterm/lib/xterm.mjs', 'text/javascript; charset=utf-8', 'export {}'],
+    ['renderer/app.js?v=2#top', 'text/javascript; charset=utf-8', 'export {}'],
+  ]
+  for (const [path, type, text] of served) {
+    const response = await pageResponse(new Request(`${PAGE_SCHEME}://app/${path}`), dir)
+    assert.equal(response.status, 200, path)
+    assert.equal(response.headers.get('content-type'), type, path)
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff', path)
+    assert.equal(await response.text(), text, path)
+  }
+})
+
+test('nothing else on the disk is served: not the main process, another package, another type or a way out', async t => {
+  const dir = appDir(t)
+  const refused = [
+    'main.cjs',
+    'voice/key.js',
+    'node_modules/other/index.js',
+    'renderer/notes.txt',
+    'renderer/',
+    'renderer',
+    '',
+    'renderer/../main.cjs',
+    'renderer/%2e%2e/main.cjs',
+    'renderer/..%2fmain.cjs',
+    'renderer/..%5cmain.cjs',
+    'renderer\\..\\main.cjs',
+    'renderer/%2e%2e%2f%2e%2e%2fmain.cjs',
+    'renderer/app.js%00.html',
+    'renderer/app.js:stream',
+    'renderer/C:/Windows/win.ini',
+    'node_modules/@xterm/../other/index.js',
+    'node_modules/@xterm%2f..%2fother/index.js',
+    'renderer/%zz',
+  ]
+  for (const path of refused) {
+    const url = `${PAGE_SCHEME}://app/${path}`
+    assert.equal(pageFile(url, dir), undefined, path)
+    assert.equal((await pageResponse(new Request(url), dir)).status, 404, path)
+  }
+  assert.equal((await pageResponse(new Request(`${PAGE_SCHEME}://app/renderer/missing.js`), dir)).status, 404)
+  for (const url of [`${PAGE_SCHEME}://other/renderer/index.html`, `${PAGE_SCHEME}://app:80/renderer/index.html`, 'file:///renderer/index.html', 'https://app/renderer/index.html', 'not a url']) {
+    assert.equal(pageFile(url, dir), undefined, url)
+  }
+})
+
+test('only a GET is answered', async t => {
+  const dir = appDir(t)
+  for (const method of ['POST', 'PUT', 'DELETE']) {
+    assert.equal((await pageResponse(new Request(PAGE_URL, { method }), dir)).status, 404, method)
+  }
+})
