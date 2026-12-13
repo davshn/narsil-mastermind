@@ -19,8 +19,19 @@ function stateDir(t) {
   return dir
 }
 
-// Starts a hub and resolves once it says which port it listens on.
-function startHub(t, env = {}) {
+const WINDOW_KEY = 'a'.repeat(64)
+const OTHER_KEY = 'b'.repeat(64)
+
+// Starts a hub and resolves once it says which port it listens on, with the window's key registered unless
+// options.windowKey is null.
+async function startHub(t, env = {}, options = {}) {
+  const hub = await spawnHub(t, env)
+  const { windowKey = WINDOW_KEY } = options
+  if (windowKey !== null) await call(hub.port, 'POST', '/window/key', { body: { key: windowKey } })
+  return hub
+}
+
+function spawnHub(t, env) {
   const child = spawn(process.execPath, [serverPath], {
     env: { ...process.env, MASTERMIND_PORT: '0', MASTERMIND_TOKEN: TOKEN, MASTERMIND_STATE_DIR: stateDir(t), ...env },
   })
@@ -36,11 +47,12 @@ function startHub(t, env = {}) {
   })
 }
 
-// One request to the hub. The token is sent unless options.token says otherwise.
+// One request to the hub. The token and the window's key are sent unless options say otherwise.
 function call(port, method, path, options = {}) {
-  const { body, token = TOKEN, host = `127.0.0.1:${port}`, raw } = options
+  const { body, token = TOKEN, windowKey = WINDOW_KEY, host = `127.0.0.1:${port}`, raw } = options
   const headers = { host, ...options.headers }
   if (token !== null) headers['x-mastermind-token'] = token
+  if (windowKey !== null) headers['x-mastermind-window'] = windowKey
   const payload = raw ?? (body === undefined ? undefined : JSON.stringify(body))
   if (payload !== undefined) headers['content-type'] = 'application/json'
   return new Promise((resolve, reject) => {
@@ -995,4 +1007,54 @@ test("a second hub on a busy port leaves the first one's hub.json alone", async 
   t.after(() => second.kill())
   await exited(second)
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'hub.json'), 'utf8')), { port, token: TOKEN, pid: child.pid })
+})
+
+const WINDOW_ONLY = [
+  '/window',
+  '/asks/any/reply',
+  '/sessions/local_a1/prompts',
+  '/sessions/local_a1/decisions',
+  '/sessions/local_a1/stop',
+  '/sessions/local_a1/choice',
+]
+
+test("the token alone answers no ask and sends a session nothing: that takes the window's key", async t => {
+  const { port } = await startHub(t)
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' } })
+  const { json } = await call(port, 'POST', '/asks', { body: { sessionId: 'local_a1', kind: 'permission', tool: 'Bash', summary: 'ls' }, windowKey: null })
+
+  for (const windowKey of [null, OTHER_KEY, '', WINDOW_KEY.slice(1)]) {
+    for (const path of WINDOW_ONLY) assert.equal((await call(port, 'POST', path, { body: {}, windowKey })).status, 403, `${path} ${windowKey}`)
+    assert.equal((await call(port, 'POST', `/asks/${json.id}/reply`, { body: { decision: 'allow' }, windowKey })).status, 403)
+  }
+  assert.deepEqual((await call(port, 'GET', `/asks/${json.id}`, { windowKey: null })).json, { status: 'pending' })
+  assert.deepEqual((await call(port, 'GET', '/window', { windowKey: null })).json, { open: false })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/prompts', { windowKey: null })).json, [])
+
+  assert.equal((await call(port, 'POST', `/asks/${json.id}/reply`, { body: { decision: 'allow' } })).status, 204)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/prompts', { body: { text: 'hola' } })).status, 204)
+  assert.equal((await call(port, 'POST', '/window')).status, 204)
+})
+
+test("the window's key alone, without the token, opens nothing", async t => {
+  const { port } = await startHub(t)
+  for (const path of WINDOW_ONLY) assert.equal((await call(port, 'POST', path, { body: {}, token: null })).status, 403, path)
+})
+
+test('the first key registered is the window for the life of the hub: the same again is taken, another is refused', async t => {
+  const { port } = await startHub(t, {}, { windowKey: null })
+  assert.equal((await call(port, 'POST', '/window')).status, 403)
+
+  assert.equal((await call(port, 'POST', '/window/key', { body: { key: WINDOW_KEY }, token: null })).status, 403)
+  for (const key of [undefined, 7, '', 'short', 'A'.repeat(64), 'a'.repeat(65), [WINDOW_KEY]]) {
+    assert.equal((await call(port, 'POST', '/window/key', { body: { key } })).status, 400, String(key))
+  }
+  assert.equal((await call(port, 'POST', '/window')).status, 403)
+
+  assert.equal((await call(port, 'POST', '/window/key', { body: { key: WINDOW_KEY } })).status, 204)
+  assert.equal((await call(port, 'POST', '/window/key', { body: { key: WINDOW_KEY } })).status, 204)
+  const other = await call(port, 'POST', '/window/key', { body: { key: OTHER_KEY }, windowKey: OTHER_KEY })
+  assert.equal(other.status, 409)
+  assert.equal((await call(port, 'POST', '/window', { windowKey: OTHER_KEY })).status, 403)
+  assert.equal((await call(port, 'POST', '/window')).status, 204)
 })

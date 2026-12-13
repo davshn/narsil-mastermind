@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { attachmentsDir, isAttachment } from './attachments'
+import { touchesHub } from './hub-guard'
 import { chatFromMessages, fitting } from './chat'
 import { bossSections, isOrchestrator, noteBrief, planLimits, registerBoss, reportStatus, startBoss } from './boss/register'
 import { readBranch, readCi, readPrs } from './boss/repo'
@@ -334,6 +335,13 @@ async function isWindowAttachment($: EngineInterface, input: unknown): Promise<b
   const localAppData = await $.env.get('LOCALAPPDATA')
   const dir = attachmentsDir({ ...(stateDir ? { stateDir } : {}), ...(localAppData ? { localAppData } : {}) })
   return dir !== undefined && isAttachment(filePath, dir)
+}
+
+// A call on the hub's own files or port (hub-guard.ts): Claude asks it itself, the window and the voice never answer it.
+async function namesHub($: EngineInterface, input: unknown): Promise<boolean> {
+  const stateDir = await $.env.get('MASTERMIND_STATE_DIR')
+  const localAppData = await $.env.get('LOCALAPPDATA')
+  return touchesHub(input, { ...(stateDir ? { stateDir } : {}), ...(localAppData ? { localAppData } : {}) })
 }
 
 // The window's messages, submitted in order as your own words: while the session's own turn runs they enter it, after
@@ -709,6 +717,7 @@ export const register: Register = on => {
     if (!isAskingTool(e.tool_name) && e.permission_mode !== 'bypassPermissions') setMood($, 'asking')
     const summary = permissionSummary(e.tool_name, e.tool_input)
     if (summary === undefined || e.tool_name === 'AskUserQuestion') return next(e)
+    if (await namesHub($, e.tool_input).catch(() => true)) return next(e)
     const voice = await askByVoice($, { kind: 'permission', tool: e.tool_name, summary }, permissionDecision).catch(() => undefined)
     return voice ?? next(e)
   })
