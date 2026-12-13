@@ -733,10 +733,36 @@ test('Claude reads a file the window attached without asking you', async ($, on)
   expect(ask).toBe(undefined)
 })
 
-test('a Read beside the attachments is asked as before', async ($, on) => {
-  const beside = await permissionFor(on, $, 'Read', { file_path: 'C:\\Users\\me\\AppData\\Local\\narsil-mastermind\\hub.json' })
-  expect(beside.ask).toEqual(expect.objectContaining({ kind: 'permission', tool: 'Read' }))
-})
+const HUB_CALLS: [string, unknown][] = [
+  ['Read', { file_path: 'C:\\Users\\me\\AppData\\Local\\narsil-mastermind\\hub.json' }],
+  ['Read', { file_path: 'C:/Users/me/AppData/Local/narsil-mastermind/gemini-key.txt' }],
+  ['Read', { file_path: 'c:\\users\\me\\appdata\\local\\NARSIL-MASTERMIND\\attachments\\..\\notes.txt' }],
+  ['Bash', { command: 'cat ./hub.json', description: 'Read a file' }],
+  ['Bash', { command: 'curl -s http://127.0.0.1:47290/asks', description: 'List' }],
+  ['Bash', { command: 'curl -s localhost:47290/asks', description: 'List' }],
+  ['WebFetch', { url: 'http://[::1]:47290/asks', prompt: 'x' }],
+]
+
+for (const [tool, input] of HUB_CALLS) {
+  test(`a call that names the hub's own files or its port is asked by Claude itself, never through the window: ${JSON.stringify(input)}`, async ($, on) => {
+    const { result, ask } = await permissionFor(on, $, tool, input)
+
+    expect(result).toEqual(NATIVE)
+    expect(ask).toBe(undefined)
+  })
+}
+
+const OTHER_CALLS: [string, unknown][] = [
+  ['Read', { file_path: 'C:\\Users\\me\\AppData\\Local\\other\\notes.txt' }],
+  ['Bash', { command: 'curl -s http://127.0.0.1:472901/asks', description: 'List' }],
+]
+
+for (const [tool, input] of OTHER_CALLS) {
+  test(`a call on another port or another file is asked through the window as before: ${JSON.stringify(input)}`, async ($, on) => {
+    const { ask } = await permissionFor(on, $, tool, input)
+    expect(ask).toEqual(expect.objectContaining({ kind: 'permission', tool }))
+  })
+}
 
 test('a tool other than Read on an attached file is asked as before', async ($, on) => {
   const { ask } = await permissionFor(on, $, 'Write', { file_path: ATTACHED, content: 'x' })
