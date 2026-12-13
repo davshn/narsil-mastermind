@@ -4,6 +4,11 @@
 import { randomUUID } from 'node:crypto'
 
 export const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
+// What one session may leave waiting in the hub: messages its mod has not taken, and asks nobody answered.
+const PROMPTS_MAX = 50
+const ASKS_MAX = 20
+const QUESTIONS_MAX = 10
+const OPTIONS_MAX = 10
 const STATUSES = new Set(['error', 'waiting', 'working', 'done', 'idle'])
 // What comes first in the list: an error, then what needs you, then what works.
 const PRIORITY = { error: 0, waiting: 1, working: 2, done: 3, idle: 4 }
@@ -221,7 +226,7 @@ export function createRegistry(now = () => Date.now()) {
 
   function reportSession(data) {
     if (!data || typeof data !== 'object') throw new Refusal(400, 'bad session')
-    if (!SESSION_ID.test(data.sessionId ?? '')) throw new Refusal(400, 'bad session id')
+    if (typeof data.sessionId !== 'string' || !SESSION_ID.test(data.sessionId)) throw new Refusal(400, 'bad session id')
     if (!STATUSES.has(data.status)) throw new Refusal(400, 'bad status')
     const session = {
       sessionId: data.sessionId,
@@ -303,6 +308,7 @@ export function createRegistry(now = () => Date.now()) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
     const value = text(data?.text, 20_000)?.trim()
     if (!value) throw new Refusal(400, 'a prompt has text')
+    if ((prompts.get(sessionId) ?? []).length >= PROMPTS_MAX) throw new Refusal(429, 'too many prompts')
     prompts.set(sessionId, [...(prompts.get(sessionId) ?? []), { id: `q${++promptSeq}`, text: value }])
   }
 
@@ -469,18 +475,37 @@ export function createRegistry(now = () => Date.now()) {
   // Open-ended: the session waits while the window is open, so the window shows no countdown.
   const openEnded = data => (data.openEnded === true ? { openEnded: true } : {})
 
+  // The questions of an ask as the window shows them (app/renderer/asks.js): what has no text or no options is left
+  // out, and the rest is cut to size.
+  function questionsOf(value) {
+    if (!Array.isArray(value)) return []
+    return value
+      .flatMap(q => {
+        const question = text(q?.question)
+        if (!question || !Array.isArray(q.options)) return []
+        const options = q.options
+          .flatMap(o => (text(o?.label, 500) ? [{ label: text(o.label, 500), description: text(o.description, 1000) ?? '' }] : []))
+          .slice(0, OPTIONS_MAX)
+        return [{ question, header: text(q.header, 200) ?? '', multiSelect: q.multiSelect === true, options }]
+      })
+      .slice(0, QUESTIONS_MAX)
+  }
+
   function openAsk(data) {
     forgetAnswered()
     if (!data || typeof data !== 'object') throw new Refusal(400, 'bad ask')
-    if (!SESSION_ID.test(data.sessionId ?? '')) throw new Refusal(400, 'bad session id')
+    if (typeof data.sessionId !== 'string' || !SESSION_ID.test(data.sessionId)) throw new Refusal(400, 'bad session id')
+    if (!sessions.has(data.sessionId)) throw new Refusal(404, 'unknown session')
+    if (pendingAsks().filter(ask => ask.sessionId === data.sessionId).length >= ASKS_MAX) throw new Refusal(429, 'too many asks')
     const base = { id: randomUUID(), sessionId: data.sessionId, kind: data.kind, openedAt: now() }
     let ask
     if (data.kind === 'permission') {
       if (!text(data.tool, 200)) throw new Refusal(400, 'a permission names its tool')
       ask = { ...base, tool: text(data.tool, 200), summary: text(data.summary) ?? '', ...openEnded(data) }
     } else if (data.kind === 'question') {
-      if (!Array.isArray(data.questions) || data.questions.length === 0) throw new Refusal(400, 'a question carries its questions')
-      ask = { ...base, questions: data.questions, ...openEnded(data) }
+      const questions = questionsOf(data.questions)
+      if (questions.length === 0) throw new Refusal(400, 'a question carries its questions')
+      ask = { ...base, questions, ...openEnded(data) }
     } else {
       throw new Refusal(400, 'unknown ask kind')
     }

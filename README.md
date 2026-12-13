@@ -154,7 +154,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 | `POST /sessions/<id>/chat` | `{ from: "you" | "claude", text }` | `204`. A chat entry; `text` up to 100,000 characters. |
 | `GET /sessions/<id>/chat` | | The newest 200 entries, oldest first, as `[{ from, text, at }]`. |
 | `POST /sessions/<id>/chat/seed` | `{ entries: [{ from, text }] }` | `{ seeded: true }`. The chat rebuilt from the conversation, which replaces what the hub held for the session; entries without a speaker or text are dropped, the newest 200 kept. |
-| `POST /sessions/<id>/prompts` | `{ text }` | `204`. Queues a dictated prompt for the session; `400` without text or for a malformed id, `404` for a session the hub does not know. Needs the window's key. |
+| `POST /sessions/<id>/prompts` | `{ text }` | `204`. Queues a dictated prompt for the session; `400` without text or for a malformed id, `404` for a session the hub does not know, `429` once 50 wait for the session's mod. Needs the window's key. |
 | `GET /sessions/<id>/prompts` | | The queued prompts, oldest first, as `[{ id, text }]`; reading them takes them from the queue. With `?slash=keep`, as the mod reads while a turn runs, those that read as a slash command (`/name` then a space or the end) stay queued. |
 | `GET /sessions/<id>/queue` | | The queued prompts as `[{ id, text }]`, left in the queue: what the window shows as waiting. |
 | `DELETE /sessions/<id>/prompts/<promptId>` | | `204`. Takes a queued prompt back; `404` once the mod took it or for a session the hub does not know, `400` for a malformed id. |
@@ -169,7 +169,7 @@ Only requests addressed to `127.0.0.1:<port>` or `localhost:<port>` are answered
 | `POST /window/key` | `{ key }` | `204`. Registers the window's key, 64 lower-case hex digits: the first one a hub is given is its window's for as long as it runs, and the same key again is taken. `409` for another key, `400` for a malformed one. |
 | `POST /window` | | `204`. The window's beat. Needs the window's key. |
 | `GET /window` | | `{ open }`: whether the window beat within `MASTERMIND_WINDOW_MS`. The mods wait for a voice reply only while it is open. |
-| `POST /asks` | `{ sessionId, kind: "permission", tool, summary, openEnded? }` or `{ sessionId, kind: "question", questions, openEnded? }` | `201 { id }`. Opens an ask that waits for a reply. `openEnded: true` tells the window the session waits with no time limit. |
+| `POST /asks` | `{ sessionId, kind: "permission", tool, summary, openEnded? }` or `{ sessionId, kind: "question", questions, openEnded? }` | `201 { id }`. Opens an ask that waits for a reply. `openEnded: true` tells the window the session waits with no time limit. `400` for a session id that is not text or is malformed, `404` for a session the hub does not know, `429` once 20 asks of the session are pending. `questions` are kept as the window shows them, up to 10 of `{ question, header, multiSelect, options }` with up to 10 `{ label, description }` each, cut to size; one without text or options is dropped, and `400` when none is left. |
 | `GET /asks` | | The asks still waiting. |
 | `GET /asks/<id>?wait=<ms>` | | `{ status: "pending" }`, `{ status: "answered", reply }` or `{ status: "withdrawn" }`. With `wait`, it answers as soon as the ask settles, or after `wait` ms (at most 30 s). |
 | `POST /asks/<id>/reply` | `{ decision: "allow" \| "deny", reason }` for a permission, `{ answers }` for a question | `204`; `409` once already answered. Needs the window's key. |
