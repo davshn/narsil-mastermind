@@ -5,9 +5,14 @@
 const { existsSync, readdirSync } = require('node:fs')
 const path = require('node:path')
 
-/** MASTERMIND_PROJECTS_DIR, else the folder that holds this repository (E:\Proyectos for its app folder). */
+/**
+ * MASTERMIND_PROJECTS_DIR, else the folder that holds this repository (E:\Proyectos for its app folder), or the one
+ * above when that is a folder of worktrees (E:\Proyectos\narsil-mastermind-worktrees).
+ */
 function projectsDir(env = process.env, appDir = __dirname) {
-  return env.MASTERMIND_PROJECTS_DIR || path.dirname(path.dirname(appDir))
+  if (env.MASTERMIND_PROJECTS_DIR) return env.MASTERMIND_PROJECTS_DIR
+  const holder = path.dirname(path.dirname(appDir))
+  return path.basename(holder).endsWith('-worktrees') ? path.dirname(holder) : holder
 }
 
 /** { name, path } of each repository in root, by name; none when root cannot be read. */
