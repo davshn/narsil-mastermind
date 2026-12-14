@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
-import { folderHash } from './registry.mjs'
+import { createRegistry, folderHash } from './registry.mjs'
 
 const serverPath = fileURLToPath(new URL('./server.mjs', import.meta.url))
 const TOKEN = 'test-token'
@@ -862,6 +862,40 @@ test('a stop needs a turn running: refused without one, and dropped once the ses
   assert.equal((await call(port, 'GET', '/sessions')).json[0].running, undefined)
   await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', running: true } })
   assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/stop')).json, { stop: false })
+})
+
+test('only the window asks to archive a session, and the session itself takes it once', async t => {
+  const { port } = await startHub(t)
+  assert.equal((await call(port, 'POST', '/archives', { body: { sessionId: 'local_a1' }, windowKey: null })).status, 403)
+  assert.equal((await call(port, 'POST', '/archives', { body: { sessionId: '../a1' } })).status, 400)
+  assert.equal((await call(port, 'GET', '/archives?session=../a1')).status, 400)
+  assert.equal((await call(port, 'POST', '/archives', { body: { sessionId: 'local_a1' } })).status, 204)
+
+  assert.deepEqual((await call(port, 'GET', '/archives?session=local_b2')).json, [])
+  assert.deepEqual((await call(port, 'GET', '/archives?session=local_a1')).json, [{ sessionId: 'local_a1' }])
+  assert.deepEqual((await call(port, 'GET', '/archives?session=local_a1')).json, [])
+})
+
+test('an archive its own session has not taken goes to any session after 15 seconds, and is dropped after 5 minutes', () => {
+  let at = 1_000_000
+  const registry = createRegistry(() => at)
+  registry.queueArchive({ sessionId: 'local_a1' })
+  at += 14_999
+  assert.deepEqual(registry.takeArchives('local_b2'), [])
+  at += 1
+  assert.deepEqual(registry.takeArchives('local_b2'), [{ sessionId: 'local_a1' }])
+  assert.deepEqual(registry.takeArchives('local_a1'), [])
+
+  registry.queueArchive({ sessionId: 'local_c3' })
+  at += 5 * 60_000 + 1
+  assert.deepEqual(registry.takeArchives('local_c3'), [])
+})
+
+test('the hub holds up to 50 archives waiting; asking again for one waiting is no new one', () => {
+  const registry = createRegistry(() => 1_000_000)
+  for (let i = 0; i < 50; i++) registry.queueArchive({ sessionId: `local_s${i}` })
+  registry.queueArchive({ sessionId: 'local_s0' })
+  assert.throws(() => registry.queueArchive({ sessionId: 'local_s50' }), { status: 429 })
 })
 
 test('a session report says whether its last turn was stopped; anything but true is dropped', async t => {

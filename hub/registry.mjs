@@ -345,6 +345,34 @@ export function createRegistry(now = () => Date.now()) {
     return { stop: stops.delete(sessionId) }
   }
 
+  // The sessions the window asked to archive in the Claude app, until a mod takes one: the session's own at once, any
+  // other once it waited ARCHIVE_ANY_MS (its own may not be running), and none once ARCHIVE_TTL_MS went by.
+  const archives = new Map()
+  const ARCHIVES_MAX = 50
+  const ARCHIVE_ANY_MS = 15_000
+  const ARCHIVE_TTL_MS = 5 * 60_000
+
+  function queueArchive(data) {
+    const sessionId = data?.sessionId
+    if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) throw new Refusal(400, 'bad session id')
+    if (!archives.has(sessionId) && archives.size >= ARCHIVES_MAX) throw new Refusal(429, 'too many archives waiting')
+    archives.set(sessionId, now())
+  }
+
+  function takeArchives(sessionId) {
+    if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) throw new Refusal(400, 'bad session id')
+    const taken = []
+    for (const [target, at] of archives) {
+      const waited = now() - at
+      if (waited > ARCHIVE_TTL_MS) archives.delete(target)
+      else if (target === sessionId || waited >= ARCHIVE_ANY_MS) {
+        archives.delete(target)
+        taken.push({ sessionId: target })
+      }
+    }
+    return taken
+  }
+
   // The window's decisions on proposed ideas, until the session's mod takes them.
   const decisions = new Map()
   const DECISIONS_MAX = 50
@@ -589,6 +617,8 @@ export function createRegistry(now = () => Date.now()) {
     takeDecisions,
     queueStop,
     takeStop,
+    queueArchive,
+    takeArchives,
     choose,
     readChoice,
     addChat,

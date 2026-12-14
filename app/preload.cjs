@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('mastermind', {
   queue: call('queue'),
   unqueue: call('unqueue'),
   stop: call('stop'),
+  archive: call('archive'),
   project: call('project'),
   audit: call('audit'),
   // Calls back with the session the window is asked to show (idea or orchestrator mode opened there).
