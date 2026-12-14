@@ -2,7 +2,7 @@
 
 A voice assistant for Claude Code, for one person on Windows. From one window it orchestrates work across repositories (the rules of narsil-boss), facilitates projects (the actions of narsil-idea), and approves permissions and answers Claude's questions by voice. All the work still happens in Claude Code, on the Claude subscription.
 
-It is at its tenth and last step: the hub, the mod, the window, the project facilitator, the orchestrator, the voice input, Gemini's spoken voice and approving by voice work, and it replaces narsil-boss and narsil-idea, whose rules, templates and decisions now live here. The project record, with the brief, ideas and plan, is in `docs/project/PROJECT.md`.
+It is at its tenth and last step: the hub, the mod, the window, the project facilitator, the orchestrator, the voice input, Gemini's spoken voice and approving by voice work, and it replaces narsil-boss and narsil-idea, whose rules, templates and decisions now live here.
 
 ## Install
 
