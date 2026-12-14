@@ -35,6 +35,21 @@ import { createSwitcher } from './switch.js'
 import { orchestrationWarnings } from './warnings.js'
 
 const api = window.mastermind
+
+// The start-up plays once the window is shown, as it loads hidden while it is placed; the page stays hidden until
+// then (styles.css), and starts anyway after START_WAIT_MS. Its class goes once it is over, so a part shown again
+// later does not replay it.
+const START_WAIT_MS = 10_000
+const START_MS = 3000
+let hasStarted = false
+const startUp = () => {
+  if (hasStarted) return
+  hasStarted = true
+  document.documentElement.classList.replace('preboot', 'booting')
+  setTimeout(() => document.documentElement.classList.remove('booting'), START_MS)
+}
+void Promise.resolve(api.whenShown?.()).then(startUp, startUp)
+setTimeout(startUp, START_WAIT_MS)
 const POLL_MS = 1000
 const ASK_POLL_MS = 250
 /** The map is redrawn at most this often, as in narsil-check: each redraw replaces the whole SVG. */
