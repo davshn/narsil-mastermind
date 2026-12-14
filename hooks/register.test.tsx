@@ -1000,6 +1000,20 @@ test("Claude's suggested next prompt goes with the report at once, until the nex
   expect(last()?.suggestion).toBe(undefined)
 })
 
+test('without a way to ask a model, a finished turn with the window open still reports, and guesses nothing', async ($, on) => {
+  const mod = engine(on)
+  mod.hub.isWindowOpen = true
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: '¿lo hago?', turnId: 't1' } as never)
+  await $.turn.complete({ ...(complete('answer') as object), answer: '¿Apruebas el plan?' } as never)
+  await clock.settle()
+  const last = mod.posts.filter(p => p.path === '/sessions').at(-1)?.body
+  expect(last?.status).toBe('done')
+  expect(last?.suggestion).toBe(undefined)
+})
+
 test('a stop from the window ends the running turn within a second, and the session reports it stopped until its next turn', async ($, on) => {
   const mod = engine(on)
   const clock = mock.clock(on, { now: 1_000_000 })
