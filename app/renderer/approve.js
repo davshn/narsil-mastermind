@@ -51,15 +51,16 @@ export const plain = text =>
 
 /** Whether text holds «Confirmo» in any form (Confirmó, confirmo). */
 const hasConfirm = text => plain(String(text ?? '')).includes('confirm')
-/** «Narsil» (and the ear's other spellings of it) spelled out, so the ear does not take it for the wake word. */
-export const spellWake = text => text.replace(/nar\s?[sc]il/gi, word => word.replace(/\s/g, '').toUpperCase().split('').join(' '))
-/** A session's name as read: without «Narsil», which is the wake word; never «Confirmo». */
+/**
+ * A session's name as read: whole, never «Confirmo». «Narsil» is said as it is: the ear does not take the window's
+ * own voice for the wake word (voice.speaking).
+ */
 export const spokenName = name => {
-  const left = String(name ?? '').replace(/nar\s?[sc]il[\s_-]*/gi, '').replace(/ · /g, ', ').trim()
+  const left = String(name ?? '').replace(/ · /g, ', ').trim()
   return left && !hasConfirm(left) ? left : 'una sesión'
 }
 
-const oneLine = text => spellWake(String(text ?? '').replace(/`/g, '').replace(/\s+/g, ' ').trim())
+const oneLine = text => String(text ?? '').replace(/`/g, '').replace(/\s+/g, ' ').trim()
 const sentence = text => (/[.!?…:;]$/.test(text) ? text : `${text}.`)
 const msLeft = (ask, now) => (ask.openEnded === true ? Infinity : typeof ask.openedAt === 'number' ? ask.openedAt + ASK_WAIT_MS - now : 0)
 /** For this long after a question closed while it waited for its answer, a dictation is taken as that late answer. */

@@ -72,8 +72,13 @@ function createVoice({
   maxMs = 60_000,
   // The page chimes as a dictation opens; what the microphone hears this long is neither sent nor taken for speech.
   chimeMs = 300,
+  // After the window stops speaking, "Narsil" is still taken for its own voice this long: the recognizer's delay.
+  speakingTailMs = 3_000,
 }) {
   let earState = { ear: 'off' }
+  // The window reads aloud, saying "Narsil" too: the ear hears it, so the word opens nothing until speakingTailMs after.
+  let isSpeaking = false
+  let spokeUntil = -Infinity
   // The ear's voice ticks of the last few seconds: { at, isTalking }.
   let ticks = []
   let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming, isReply, text }
@@ -221,6 +226,11 @@ function createVoice({
       begin()
     },
     state,
+    // Whether the window is reading aloud now.
+    speaking(isOn) {
+      if (isSpeaking && !isOn) spokeUntil = now()
+      isSpeaking = isOn === true
+    },
     // One of the ear's events; a muted ear's last ones count for nothing.
     hear(event) {
       if (earState.ear === 'muted') return
@@ -240,8 +250,12 @@ function createVoice({
           // While dictating, the words are the dictation's: "Confirmo" in a
           // sentence approves nothing, and "Narsil" opens nothing.
           if (dictation) return
-          // "Narsil" inside other talk (a video, people nearby), or rejected by the recognizer, opens nothing.
-          if (event.word === 'wake') return WAKE_CONFIDENCES.has(event.confidence) && isolatedAt(now(), WAKE_WORD) ? begin() : undefined
+          // "Narsil" inside other talk (a video, people nearby), rejected by the recognizer, or in the window's own
+          // voice, opens nothing.
+          if (event.word === 'wake') {
+            const isOwnVoice = isSpeaking || now() - spokeUntil < speakingTailMs
+            return !isOwnVoice && WAKE_CONFIDENCES.has(event.confidence) && isolatedAt(now(), WAKE_WORD) ? begin() : undefined
+          }
           return publish({ type: 'confirm', confidence: CONFIDENCES.has(event.confidence) ? event.confidence : 'Low', isolated: isolatedAt(now(), CONFIRM_WORD) })
         case 'voice': {
           const at = now()

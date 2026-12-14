@@ -98,6 +98,11 @@ ipcMain.handle('voice:mute', (event, isOn) => {
   voice?.mute(isOn)
   return voice?.state() ?? VOICE_OFF
 })
+// The page reads aloud, or stopped: "Narsil" in its own voice opens no dictation.
+ipcMain.handle('voice:speaking', (event, isOn) => {
+  if (isPage(event) && typeof isOn === 'boolean') voice?.speaking(isOn)
+  return null
+})
 
 // The window's voice out: the page asks for each piece it reads, and gets the
 // audio from Fish Audio. MASTERMIND_TTS_ENDPOINT points it at a stand-in (a check).

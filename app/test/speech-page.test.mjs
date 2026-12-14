@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { createReader, createSpeaker, pieces, reportSpeech, spokenText } from '../renderer/speech.js'
+import { SPOKEN_WAIT_MS, briefText, createReader, createSpeaker, pieces, reportSpeech, spokenText } from '../renderer/speech.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
-test('an answer is read whole, without code blocks, tables, long paths or link addresses', () => {
+test('an answer is read whole, without code blocks, tables, paths or link addresses', () => {
   const answer = [
     '## Listo',
     '',
@@ -86,6 +86,52 @@ test('switching to a session, its last answer is read: a report as a report, not
   assert.equal(reader.last('pet', [{ from: 'you', text: 'hola', at: 1 }]), undefined)
   assert.equal(reader.last('pet', [{ from: 'claude', text: '```\nx\n```', at: 1 }]), undefined)
   assert.equal(reader.last('pet', []), undefined)
+})
+
+test('no path or file name is read, however short, while a slash between words is kept', () => {
+  assert.equal(spokenText('Cambié `hooks/speak.ts` y speech.js, también README.md (Sí / No).'), 'Cambié y, también (Sí / No).')
+  assert.equal(spokenText('Probé la v1.2 y pasa.'), 'Probé la v1.2 y pasa.')
+})
+
+test('without a summary, only the first two sentences are read, without titles', () => {
+  const answer = '## Resultado\n\nPrimera frase. Segunda frase. Tercera frase.\n\n- Un punto más.'
+  assert.equal(briefText(answer), 'Primera frase. Segunda frase.')
+  assert.equal(briefText('# Solo un título'), '')
+})
+
+test('the reader never reads entries a session rebuilt, which are already old', () => {
+  const reader = createReader()
+  assert.deepEqual(reader.chat('local_a', 'pet', [{ from: 'claude', text: 'Vieja.', at: 1 }], 0), [])
+  const seeded = [
+    { from: 'you', text: 'hola', at: 5, seeded: true },
+    { from: 'claude', text: 'Respuesta vieja.', at: 6, seeded: true },
+  ]
+  assert.deepEqual(reader.chat('local_a', 'pet', seeded, 0), [])
+  assert.deepEqual(reader.chat('local_a', 'pet', [...seeded, { from: 'claude', text: 'Nueva.', at: 7 }], 0), ['Nueva.'])
+})
+
+test('an answer being summarized is read by its summary once it comes, or briefly once the wait is over, in order', () => {
+  const reader = createReader()
+  assert.deepEqual(reader.chat('local_a', 'pet', [], 0), [])
+  const long = 'Primera frase. Segunda frase. Tercera frase.'
+  const waiting = [{ from: 'claude', text: long, at: 1, summarizing: true }]
+  assert.deepEqual(reader.chat('local_a', 'pet', waiting, 1000), [])
+  const report = { from: 'claude', text: 'STATUS: done\nDECISION: none\nSUMMARY: Listo.', at: 2 }
+  assert.deepEqual(reader.chat('local_a', 'pet', [...waiting, report], 2000), [])
+  const summarized = [{ from: 'claude', text: long, at: 1, spoken: 'En resumen, todo bien.' }, report]
+  assert.deepEqual(reader.chat('local_a', 'pet', summarized, 3000), ['En resumen, todo bien.', 'pet terminó. Listo.'])
+  assert.deepEqual(reader.chat('local_a', 'pet', summarized, 4000), [])
+
+  const late = [...summarized, { from: 'claude', text: long, at: 3, summarizing: true }]
+  assert.deepEqual(reader.chat('local_a', 'pet', late, 5000), [])
+  assert.deepEqual(reader.chat('local_a', 'pet', late, 5000 + SPOKEN_WAIT_MS), ['Primera frase. Segunda frase.'])
+})
+
+test('switching to a session, its last answer is read by its summary when it has one', () => {
+  const reader = createReader()
+  const chat = [{ from: 'claude', text: 'Primera. Segunda. Tercera.', at: 1, seeded: true, spoken: 'Un resumen.' }]
+  assert.equal(reader.last('pet', chat), 'Un resumen.')
+  assert.equal(reader.last('pet', [{ from: 'claude', text: '# Título\n\nPrimera. Segunda. Tercera.', at: 1 }]), 'Primera. Segunda.')
 })
 
 test('the reader says a warning once, when it appears, not those there at the start', () => {

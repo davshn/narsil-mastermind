@@ -457,6 +457,23 @@ test('Narsil heard 3 s after its burst ended, or after 3.2 s of voice, opens not
   assert.equal(opens.length, 0)
 })
 
+test('while the window speaks, and 3 s after, Narsil opens nothing, so its own voice does not; Confirmo still counts', () => {
+  const { voice, opens, at, last, narsil } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.speaking(true)
+  narsil()
+  assert.equal(opens.length, 0)
+  voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
+  assert.equal(last('confirm').confidence, 'High')
+  voice.speaking(false)
+  narsil()
+  assert.equal(opens.length, 0)
+  at(3_000)
+  narsil()
+  assert.equal(opens.length, 1)
+})
+
 test('muting stops the ear and drops a dictation; nothing heard meanwhile counts, until unmuted', async () => {
   const context = setup()
   const { voice, ear, opens, published, last, narsil } = context
