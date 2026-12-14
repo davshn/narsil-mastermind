@@ -241,6 +241,37 @@ test('a body over the size limit is refused and the hub stays up', async t => {
   assert.equal((await call(port, 'GET', '/sessions')).status, 200)
 })
 
+// Sends a body of `size` bytes over a raw connection and reads nothing for a moment, as a busy client does: what
+// the hub answered, the connection error the client met, and whether the connection closed.
+function sendOversized(port, size) {
+  return new Promise(resolve => {
+    let text = ''
+    let error
+    const socket = connect(port, '127.0.0.1')
+    socket.pause()
+    socket.on('data', chunk => (text += chunk))
+    socket.on('error', e => (error = e.code))
+    socket.on('close', () => resolve({ status: Number(/^HTTP\/1\.1 (\d+)/.exec(text)?.[1]) || undefined, error, isClosed: true }))
+    socket.write(`POST /sessions HTTP/1.1\r\nhost: 127.0.0.1:${port}\r\nx-mastermind-token: ${TOKEN}\r\ncontent-type: application/json\r\ncontent-length: ${size}\r\n\r\n`)
+    for (let sent = 0; sent < size; sent += 1_000_000) socket.write('x'.repeat(Math.min(1_000_000, size - sent)))
+    setTimeout(() => socket.resume(), 300)
+    setTimeout(() => resolve({ status: undefined, error: 'timeout', isClosed: false }), 10_000)
+  })
+}
+
+test('a client still sending a refused body gets its 413 once it reads, and the hub then closes the connection', async t => {
+  const { port } = await startHub(t)
+  for (let i = 0; i < 5; i++) assert.deepEqual(await sendOversized(port, 3_000_000), { status: 413, error: undefined, isClosed: true })
+  assert.equal((await call(port, 'GET', '/sessions')).status, 200)
+})
+
+test('a client that keeps sending a refused body past what the hub drains is cut off, and the hub stays up', async t => {
+  const { port } = await startHub(t)
+  const outcome = await sendOversized(port, 30_000_000)
+  assert.equal(outcome.isClosed, true)
+  assert.equal((await call(port, 'GET', '/sessions')).status, 200)
+})
+
 test('a hub started without a token refuses every protected request', async t => {
   const { port } = await startHub(t, { MASTERMIND_TOKEN: '' })
   assert.equal((await call(port, 'GET', '/sessions', { token: '' })).status, 403)

@@ -30,6 +30,9 @@ const WINDOW_MS = Number(process.env.MASTERMIND_WINDOW_MS ?? 10_000)
 // The longest a reader may wait for an ask to settle in one request.
 const MAX_WAIT_MS = 30_000
 const MAX_BODY = 1_000_000
+// What the hub reads and drops of a body over the limit before it answers 413; a client that sends more, or for longer, is cut off.
+const DRAIN_MAX = 8_000_000
+const DRAIN_MS = 5000
 // Where the hub leaves hub.json ({ port, token, pid }) for the window: a folder
 // of the user's own, so only they (and what runs as them) can read the token.
 const STATE_DIR =
@@ -93,17 +96,27 @@ function readBody(req) {
   if (signedBodies.has(req)) return Promise.resolve(signedBodies.get(req))
   return new Promise((resolve, reject) => {
     let body = ''
-    const onData = chunk => {
-      body += chunk
-      if (body.length > MAX_BODY) {
-        // Stop reading, answer 413, and close the connection once it is sent.
-        req.off('data', onData)
-        req.pause()
-        reject(new Refusal(413, 'too large'))
+    let dropped = 0
+    let timer
+    const cut = () => req.destroy()
+    req.on('data', chunk => {
+      if (timer) {
+        dropped += chunk.length
+        if (dropped > DRAIN_MAX) cut()
+        return
       }
-    }
-    req.on('data', onData)
-    req.on('end', () => resolve(body))
+      body += chunk
+      if (body.length <= MAX_BODY) return
+      // Read the rest without keeping it, so the 413 is not lost to a reset when the connection closes.
+      body = ''
+      timer = setTimeout(cut, DRAIN_MS)
+      timer.unref()
+    })
+    req.on('close', () => {
+      clearTimeout(timer)
+      if (timer && !req.complete) reject(new Refusal(413, 'too large'))
+    })
+    req.on('end', () => (timer ? reject(new Refusal(413, 'too large')) : resolve(body)))
   })
 }
 
@@ -299,7 +312,6 @@ const server = createServer(async (req, res) => {
     if (error instanceof Refusal && error.status === 413) {
       res.setHeader('connection', 'close')
       send(413, { error: error.message })
-      res.on('finish', () => req.destroy())
     } else if (error instanceof Refusal) send(error.status, { error: error.message })
     else send(500, { error: 'internal error' })
   }
