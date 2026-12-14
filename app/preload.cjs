@@ -98,6 +98,8 @@ contextBridge.exposeInMainWorld('mastermind', {
   newConversation: (folder, prompt) => ipcRenderer.invoke('claude:new', String(folder ?? ''), String(prompt ?? '')),
   // Sends the draft the Claude app shows: 'sent', 'not-front' when Claude's window could not come to the front, else false.
   sendDraft: () => ipcRenderer.invoke('claude:send-draft'),
+  // Resolves true once the window is shown (it loads hidden while it is placed), false if it closes first.
+  whenShown: () => ipcRenderer.invoke('window:shown'),
   // Calls back with { type: 'away', leftAt } when you leave the computer and { type: 'back' } when you return.
   onPresence: callback => {
     const listener = (_, event) => callback(event)

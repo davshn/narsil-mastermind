@@ -40,6 +40,7 @@ const { endpointFrom, languageCodesFor, openDictation, readGeminiKey } = require
 const { createListener } = require('./voice/listener.cjs')
 const { dictationVocabulary, projectNames } = require('./voice/vocabulary.cjs')
 const { createSayer, readFishKey, readFishVoice, speechEndpointFrom, synthesize } = require('./voice/speech.cjs')
+const { whenShown } = require('./shown.cjs')
 
 // The hub counts the window as open for 10 s after a beat.
 const BEAT_MS = 3000
@@ -87,6 +88,9 @@ for (const name of Object.keys(bridge)) {
 const VOICE_OFF = { type: 'state', ear: 'off', dictation: 'idle' }
 let voice
 ipcMain.handle('voice:state', event => (isPage(event) ? (voice?.state() ?? VOICE_OFF) : null))
+// The window the page is in, for the page to wait until it is shown before its start-up plays.
+let pageWindow
+ipcMain.handle('window:shown', event => (isPage(event) && pageWindow ? whenShown(pageWindow, { isNeverShown: Boolean(SCREENSHOT) }) : false))
 ipcMain.handle('voice:dictate', (event, options) => {
   if (isPage(event)) voice?.dictate({ reply: options?.reply === true })
   return null
@@ -290,6 +294,7 @@ function openWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
     },
   })
+  pageWindow = window
   // The page never leaves itself, nor opens another.
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

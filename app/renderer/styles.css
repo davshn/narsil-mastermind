@@ -308,29 +308,45 @@ body {
 .panel { transition: filter .6s ease; }
 .panel.is-fresh { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 75%, transparent)); }
 
-/* Starting up, once as the page loads: the bar drops in, each panel's frame opens from its top left corner and its
-   brackets flash, the map comes out of a blur, then each title with its rule, then what the panels hold. The panels
-   go in turn, left column, chat, right column. Each animation only holds its first state before it starts, so once
-   they end every element is as its own rules draw it. */
+/* Starting up, once the window is shown (app.js moves the page from preboot to booting): a bright line sweeps down
+   the window, the bar drops in, each panel's frame opens from its top left corner with a bright edge that settles
+   and its brackets flash, its glass fills in, the map comes out of a glow, then each title with its rule, then what
+   the panels hold. The panels go in turn, left column, chat, right column. Each animation only holds its first state
+   before it starts, so once they end every element is as its own rules draw it. Until then the page stays hidden,
+   at most ten seconds, should the start never come. */
 @media (prefers-reduced-motion: no-preference) {
-  .top { animation: boot-drop .4s ease-out backwards; }
-  #brief { --boot: 100ms; }
-  #ideas { --boot: 170ms; }
-  #chat { --boot: 240ms; }
-  #conversations { --boot: 310ms; }
-  #plan { --boot: 380ms; }
-  #warnings { --boot: 450ms; }
-  .panel > .frame { animation: boot-frame .5s cubic-bezier(.2, .7, .2, 1) var(--boot, 0ms) backwards; }
-  .panel::before, .panel::after { animation: boot-flash .5s ease-out calc(var(--boot, 0ms) + 350ms) backwards; }
-  .map-area { animation: boot-map .8s ease-out .3s backwards; }
-  .panel h2 { animation: boot-fade .35s ease-out calc(var(--boot, 0ms) + 500ms) backwards; }
-  .panel h2::after { transform-origin: left center; animation: boot-rule .5s ease-out calc(var(--boot, 0ms) + 600ms) backwards; }
-  .panel .body > :not(h2) { animation: boot-fade .5s ease-out calc(var(--boot, 0ms) + 700ms) backwards; }
+  .preboot :is(.top, .stage) { opacity: 0; animation: boot-reveal 0s 10s forwards; }
+  .booting body::after {
+    content: ""; position: fixed; z-index: 20; inset: 0 0 auto; height: 2px; pointer-events: none; opacity: 0;
+    background: var(--accent); box-shadow: 0 0 16px 5px color-mix(in srgb, var(--accent) 60%, transparent);
+    animation: boot-scan 1.1s cubic-bezier(.5, 0, .5, 1) .05s;
+  }
+  .booting .top { animation: boot-drop .5s ease-out .1s backwards; }
+  .booting #brief { --boot: 150ms; }
+  .booting #ideas { --boot: 250ms; }
+  .booting #chat { --boot: 350ms; }
+  .booting #conversations { --boot: 450ms; }
+  .booting #plan { --boot: 550ms; }
+  .booting #warnings { --boot: 650ms; }
+  .booting .panel > .frame {
+    animation: boot-frame .7s cubic-bezier(.2, .7, .2, 1) var(--boot, 0ms) backwards, boot-edge 1.3s ease-out var(--boot, 0ms) backwards;
+  }
+  .booting .panel .body { animation: boot-glass .8s ease-out calc(var(--boot, 0ms) + 300ms) backwards; }
+  .booting .panel::before, .booting .panel::after { animation: boot-flash .7s ease-out calc(var(--boot, 0ms) + 450ms) backwards; }
+  .booting .map-area { animation: boot-map 1s ease-out .35s backwards; }
+  .booting .panel h2 { animation: boot-title .45s ease-out calc(var(--boot, 0ms) + 600ms) backwards; }
+  .booting .panel h2::after { transform-origin: left center; animation: boot-rule .6s ease-out calc(var(--boot, 0ms) + 700ms) backwards; }
+  .booting .panel .body > :not(h2) { animation: boot-fade .6s ease-out calc(var(--boot, 0ms) + 900ms) backwards; }
 }
-@keyframes boot-drop { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes boot-reveal { to { opacity: 1; } }
+@keyframes boot-scan { from { opacity: 1; transform: translateY(0); } 85% { opacity: 1; } to { opacity: 0; transform: translateY(100vh); } }
+@keyframes boot-drop { from { opacity: 0; transform: translateY(-14px); } }
 @keyframes boot-frame { from { clip-path: polygon(0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0); } }
-@keyframes boot-flash { from { opacity: 0; } 60% { opacity: 1; filter: brightness(1.9); } }
-@keyframes boot-map { from { opacity: 0; filter: blur(6px) brightness(1.8); } }
+@keyframes boot-edge { from { filter: brightness(2.4) saturate(1.4); } }
+@keyframes boot-glass { from { opacity: .25; } }
+@keyframes boot-flash { from { opacity: 0; } 45% { opacity: 1; filter: brightness(2.6); } }
+@keyframes boot-map { from { opacity: 0; filter: blur(10px) brightness(2.2); } }
+@keyframes boot-title { from { opacity: 0; transform: translateX(-10px); } }
 @keyframes boot-fade { from { opacity: 0; } }
 @keyframes boot-rule { from { transform: scaleX(0); } }
 .warn.is-fresh { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--amber) 85%, transparent)); }
