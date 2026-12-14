@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import { ALLOW, ASK_WAIT_MS } from '../renderer/asks.js'
-import { CONFIRM_GRACE_MS, SUMMARY_MAX, answerFrom, spellWake, approvalNote, createApprover, permissionSpeech, questionSpeech } from '../renderer/approve.js'
+import { CONFIRM_GRACE_MS, SUMMARY_MAX, answerFrom, approvalNote, createApprover, permissionSpeech, questionSpeech, spokenName } from '../renderer/approve.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
@@ -317,10 +317,10 @@ test('the card says what the voice is doing', () => {
   assert.equal(approvalNote(undefined), undefined)
 })
 
-test('a reading never says the two words: what holds Confirmo stays on its card, Narsil is spelled out or left out', async () => {
+test('a reading never says Confirmo: what holds it stays on its card; Narsil is said as it is', async () => {
   const said = setup({ name: 'narsil-mastermind' })
   said.approver.asks([permission('p1', { summary: 'cd E:/narsil-pet && npm test' })])
-  assert.equal(said.spoken[0].text, 'mastermind pide permiso para Bash: cd E:/N A R S I L-pet && npm test. ¿Lo apruebas?')
+  assert.equal(said.spoken[0].text, 'narsil-mastermind pide permiso para Bash: cd E:/narsil-pet && npm test. ¿Lo apruebas?')
 
   const confirmo = setup()
   confirmo.approver.asks([permission('p1', { summary: 'echo Confirmo' })])
@@ -345,7 +345,7 @@ test('a reading never says the two words: what holds Confirmo stays on its card,
   assert.deepEqual(answer.steps.at(-1), ['q1', 'card', 'words'])
   answer.at(5_000)
   assert.equal(answer.heard(), false)
-  for (const context of [said, confirmo, label, answer]) for (const reading of context.spoken) assert.doesNotMatch(reading.text, /confirm|narsil/i)
+  for (const context of [said, confirmo, label, answer]) for (const reading of context.spoken) assert.doesNotMatch(reading.text, /confirm/i)
 })
 
 test('the rest of the reading waits while an ask waits for Confirmo or for its answer', async () => {
@@ -400,13 +400,15 @@ test('a Confirmo that was not a word on its own approves nothing', async () => {
   assert.equal(context.heard(), true)
 })
 
-test('Narsil is spelled out in anything the window reads, so its own voice does not wake a dictation', () => {
-  assert.equal(spellWake('Narsil Mastermind y narsil-pet; Nar sil, Narcil.'), 'N A R S I L Mastermind y N A R S I L-pet; N A R S I L, N A R C I L.')
-  assert.equal(spellWake('Sin la palabra.'), 'Sin la palabra.')
+test('a session name is read whole, Narsil included, and never as Confirmo', () => {
+  assert.equal(spokenName('Narsil Mastermind'), 'Narsil Mastermind')
+  assert.equal(spokenName('narsil-pet · voz'), 'narsil-pet, voz')
+  assert.equal(spokenName('confirmo-app'), 'una sesión')
+  assert.equal(spokenName('  '), 'una sesión')
 })
 
 test('a session told apart by its worktree is read with a comma, not the dot the window shows', () => {
-  assert.equal(permissionSpeech('narsil-mastermind · voice-attachments', permission('p', { summary: '' })).text, 'mastermind, voice-attachments pide permiso para Bash. ¿Lo apruebas?')
+  assert.equal(permissionSpeech('narsil-mastermind · voice-attachments', permission('p', { summary: '' })).text, 'narsil-mastermind, voice-attachments pide permiso para Bash. ¿Lo apruebas?')
 })
 
 test('options are read and named by number up to ten', () => {
