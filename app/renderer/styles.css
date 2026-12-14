@@ -1,5 +1,5 @@
-/* The concept's look: panels with cut corners and an aqua to blue edge that glows, in the tones of the Web3
-   portfolio (portfolio-v3, src/styles/global.css). Dark by night and light by day: main.cjs sets the page's
+/* The concept's look: a head-up display, with panels cut at the corners, an aqua to blue edge that glows, lit
+   brackets at the cuts and a faint grid behind, in the tones of the Web3 portfolio (portfolio-v3, src/styles/global.css). Dark by night and light by day: main.cjs sets the page's
    color scheme by the hour (daylight.cjs), and every color below comes from these variables. */
 :root {
   color-scheme: dark;
@@ -24,10 +24,17 @@
     radial-gradient(ellipse 55% 48% at 72% 40%, rgba(55, 210, 204, 0.16), transparent 75%),
     radial-gradient(ellipse 48% 42% at 22% 65%, rgba(65, 133, 225, 0.14), transparent 75%);
   --cut: 16px;
+  --tech: Bahnschrift, "Segoe UI", system-ui, sans-serif;
+  --grid-line: color-mix(in srgb, var(--accent) 6%, transparent);
+  --grid:
+    linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 28px 28px;
+  --notch: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
 }
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
+    --grid-line: color-mix(in srgb, var(--accent-2) 7%, transparent);
     --bg: #f2f5f5;
     --ink: #11181c;
     --muted: #65747c;
@@ -56,17 +63,21 @@ html, body { height: 100%; margin: 0; }
 body {
   display: grid;
   grid-template-rows: auto 1fr;
-  background: var(--ambient), var(--bg);
+  background: var(--ambient), var(--grid), var(--bg);
   color: var(--ink);
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
 }
 
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 22px 0; }
-.top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .04em; color: var(--accent); }
+.top h1 {
+  margin: 0; padding: 3px 14px; font: 600 15px var(--tech); letter-spacing: .12em; color: var(--accent);
+  border-inline: 2px solid var(--accent); clip-path: var(--notch);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 50%, color-mix(in srgb, var(--accent) 16%, transparent));
+}
 .hub { margin-left: auto; font-size: 12px; color: var(--muted); }
 .top-actions { display: flex; gap: 6px; }
-.top-actions button { padding: 3px 10px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 8px; background: transparent; color: var(--ink); font: 12px system-ui, sans-serif; cursor: pointer; }
+.top-actions button { padding: 4px 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 0; clip-path: var(--notch); background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--ink); font: 12.5px var(--tech); letter-spacing: .03em; cursor: pointer; }
 .top-actions button:hover { color: var(--accent); }
 .top-actions button.top-switch { display: inline-flex; align-items: center; gap: 7px; }
 .top-actions button.top-switch:disabled { opacity: 0.45; cursor: default; color: var(--ink); }
@@ -77,26 +88,26 @@ body {
 .top-switch[aria-busy="true"] .switch-track { animation: switch-wait 1.2s ease-in-out infinite; }
 @keyframes switch-wait { 50% { opacity: 0.4; } }
 .top-actions button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
-.browser { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; background: var(--well); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.browser { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 3px; background: var(--well); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .browser[hidden] { display: none; }
 .browser-bar { display: flex; gap: 6px; align-items: center; }
-.browser-bar button { width: 30px; height: 28px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+.browser-bar button { width: 30px; height: 28px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 3px; background: transparent; color: var(--ink); cursor: pointer; }
 .browser-bar button:disabled { opacity: 0.35; cursor: default; }
-.browser-bar input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 6px; background: var(--bg); color: var(--ink); font: 13px system-ui, sans-serif; }
+.browser-bar input { flex: 1; min-width: 0; height: 28px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 3px; background: var(--bg); color: var(--ink); font: 13px system-ui, sans-serif; }
 .browser.loading .browser-bar input { border-color: var(--accent); }
-.term-panel { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 12px; background: #0a0e12; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.term-panel { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 3px; background: #0a0e12; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .term-panel[hidden] { display: none; }
 .term-bar { display: flex; gap: 6px; align-items: center; color: #d8e1e8; font: 12px system-ui, sans-serif; }
 .term-folder { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.8; }
-.term-bar button { height: 26px; padding: 0 10px; border: 1px solid #5fd3c655; border-radius: 6px; background: transparent; color: #d8e1e8; cursor: pointer; font: inherit; }
+.term-bar button { height: 26px; padding: 0 10px; border: 1px solid #5fd3c655; border-radius: 3px; background: transparent; color: #d8e1e8; cursor: pointer; font: inherit; }
 .term-bar button:hover { color: #5fd3c6; }
 .term-screen { flex: 1; min-height: 0; }
-.browser-view { flex: 1; min-height: 0; border-radius: 8px; background: #fff; }
+.browser-view { flex: 1; min-height: 0; border-radius: 3px; background: #fff; }
 /* The plan's limits: each a chip filled as far as it is used, amber at the spending brake. */
 .limits { margin-left: auto; display: flex; gap: 10px; }
 .limits + .hub { margin-left: 6px; }
 .limit {
-  padding: 3px 10px; border-radius: 999px; font-size: 12px; color: var(--ink); white-space: nowrap;
+  padding: 3px 10px; border-radius: 3px; font-size: 12px; color: var(--ink); white-space: nowrap;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   background: linear-gradient(to right, color-mix(in srgb, var(--accent) 22%, transparent) var(--used), transparent var(--used));
 }
@@ -104,7 +115,7 @@ body {
 .hub.down { color: var(--amber); }
 /* Narsil's level, before the limits. */
 .level {
-  margin-left: auto; padding: 3px 10px; border-radius: 999px; font-size: 12px; color: var(--ink); white-space: nowrap;
+  margin-left: auto; padding: 3px 10px; border-radius: 3px; font-size: 12px; color: var(--ink); white-space: nowrap;
   border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
   background: color-mix(in srgb, var(--amber) 14%, transparent);
 }
@@ -122,7 +133,16 @@ body {
 .center { gap: 10px; }
 
 /* A panel: the glow on the outer box, the edge on the frame, the content on the body; both cut at the corners. */
-.panel { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 28%, transparent)); min-height: 0; }
+.panel { position: relative; filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 28%, transparent)); min-height: 0; }
+/* A lit bracket over the top left and bottom right cuts: an edge, the cut and the other edge, drawn as one bent bar. */
+.panel::before, .panel::after {
+  content: ""; position: absolute; z-index: 1; width: calc(var(--cut) + 22px); height: calc(var(--cut) + 22px); pointer-events: none;
+  background: var(--accent);
+  clip-path: polygon(0 100%, 0 var(--cut), var(--cut) 0, 100% 0, 100% 3px, calc(var(--cut) + 1.3px) 3px, 3px calc(var(--cut) + 1.3px), 3px 100%);
+}
+.panel::before { top: 0; left: 0; }
+.panel::after { right: 0; bottom: 0; transform: rotate(180deg); }
+.warn::before, .warn::after { background: var(--amber); }
 .panel.grow { flex: 1; }
 .frame, .body {
   height: 100%;
@@ -134,7 +154,22 @@ body {
   display: flex; flex-direction: column; gap: 8px; padding: 12px 18px 14px; overflow: hidden;
   background: linear-gradient(160deg, var(--panel), var(--panel-2));
 }
-.panel h2 { margin: 0; font-size: 17px; font-weight: 600; color: var(--ink); }
+/* The title: a pointer before it and a rule after it that runs to the edge and ends in a mark. */
+.panel h2 { margin: 0; display: flex; align-items: center; gap: 10px; font: 600 16px var(--tech); letter-spacing: .06em; color: var(--ink); }
+.panel h2::before { content: ""; flex: none; width: 7px; height: 10px; background: var(--accent); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.panel h2::after {
+  content: ""; order: 1; flex: 1; min-width: 12px; height: 5px;
+  background:
+    linear-gradient(var(--accent), var(--accent)) right center / 2px 5px no-repeat,
+    linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)) left center / calc(100% - 5px) 1px no-repeat;
+}
+.panel h2 > * { order: 2; }
+.warn h2::before { background: var(--amber); }
+.warn h2::after {
+  background:
+    linear-gradient(var(--amber), var(--amber)) right center / 2px 5px no-repeat,
+    linear-gradient(90deg, color-mix(in srgb, var(--amber) 55%, transparent), color-mix(in srgb, var(--amber) 12%, transparent)) left center / calc(100% - 5px) 1px no-repeat;
+}
 .empty { margin: 0; color: var(--muted); font-size: 13px; }
 
 .warn { filter: drop-shadow(0 0 9px color-mix(in srgb, var(--amber) 45%, transparent)); }
@@ -158,7 +193,7 @@ body {
 .content .idea.discarded { color: var(--muted); }
 .content .idea.discarded .text { text-decoration: line-through; }
 .content .badge {
-  margin-left: auto; flex: none; padding: 0 6px; border-radius: 6px; font-size: 11px;
+  margin-left: auto; flex: none; padding: 0 6px; border-radius: 3px; font-size: 11px;
   color: var(--accent-2); border: 1px solid color-mix(in srgb, var(--accent-2) 50%, transparent);
 }
 /* Plan: the conversation's steps, the one in progress lit, each with who runs it. */
@@ -167,7 +202,7 @@ body {
 .content .step.completed { color: var(--muted); }
 .content .step.in_progress .text { color: var(--ink); font-weight: 600; }
 .content .step .runner {
-  margin-left: auto; flex: none; max-width: 45%; padding: 0 6px; border-radius: 6px; font-size: 11px;
+  margin-left: auto; flex: none; max-width: 45%; padding: 0 6px; border-radius: 3px; font-size: 11px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--muted); border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
 }
@@ -183,7 +218,7 @@ body {
 .content .proposal .error { color: var(--accent-2); font-size: 12px; }
 .content .proposal .project { color: var(--accent); font-size: 12px; }
 .content .proposal button {
-  flex: none; width: 26px; height: 26px; border-radius: 6px; cursor: pointer; font: inherit; line-height: 1;
+  flex: none; width: 26px; height: 26px; border-radius: 3px; cursor: pointer; font: inherit; line-height: 1;
   background: none; color: var(--muted); border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent);
 }
 .content .proposal .approve:hover, .content .proposal .approve:focus-visible { color: var(--accent); border-color: var(--accent); }
@@ -191,7 +226,7 @@ body {
 /* Plan with no steps: the repository's open pull requests, each opened in the browser. */
 .content ul.prs { list-style: none; padding-left: 0; margin: 0; }
 .content .pr {
-  display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 3px 4px; border: 0; border-radius: 6px;
+  display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 3px 4px; border: 0; border-radius: 3px;
   background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .content .pr:hover, .content .pr:focus-visible { background: color-mix(in srgb, var(--accent) 15%, transparent); }
@@ -213,7 +248,7 @@ body {
 .conversation.state-error { --state: #f0435a; }
 .conversation-main {
   flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 8px;
-  padding: 6px 8px; border-radius: 8px; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+  padding: 6px 8px; border-radius: 3px; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
   background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid transparent; border-left: 3px solid var(--state);
 }
 .conversation-main:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -221,10 +256,10 @@ body {
   cursor: default; border-color: var(--accent); border-left-color: var(--state);
   background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 35%, transparent);
 }
-.conversation-state { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; color: var(--state); white-space: nowrap; }
+.conversation-state { font-family: var(--tech); font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--state); white-space: nowrap; }
 .conversation-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .conversation-here {
-  padding: 0 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+  padding: 0 6px; border-radius: 3px; font-size: 10.5px; font-weight: 700;
   color: var(--on-accent); background: var(--accent);
 }
 .conversation-meta { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
@@ -236,27 +271,27 @@ body {
 .conversation-percent.level-ok, .conversation-percent.level-high, .conversation-percent.level-full { font-weight: 700; color: var(--level); }
 .conversation-cache { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .conversation-open {
-  flex: none; width: 28px; border-radius: 8px; font: inherit; font-size: 14px; cursor: pointer; color: var(--accent);
+  flex: none; width: 28px; border-radius: 3px; font: inherit; font-size: 14px; cursor: pointer; color: var(--accent);
   background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .conversation-open:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .conversation-remove { color: var(--muted); border-color: color-mix(in srgb, var(--ink) 20%, transparent); }
 .conversation-remove:hover { color: #f0435a; background: color-mix(in srgb, #f0435a 14%, transparent); }
-.panel h2.with-action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel h2.with-action { gap: 10px; }
 .conversation-add {
-  width: 26px; height: 26px; border-radius: 8px; font: inherit; font-size: 17px; line-height: 1; cursor: pointer; color: var(--accent);
+  width: 26px; height: 26px; border-radius: 3px; font: inherit; font-size: 17px; line-height: 1; cursor: pointer; color: var(--accent);
   background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .conversation-add:hover, .conversation-add[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.new-conversation { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 8px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.new-conversation { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; padding: 8px; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .new-conversation[hidden] { display: none; }
 .new-conversation select, .new-conversation input {
-  padding: 5px 8px; border-radius: 6px; font: inherit; font-size: 13px;
+  padding: 5px 8px; border-radius: 3px; font: inherit; font-size: 13px;
   background: var(--panel-2); color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
 }
 .new-conversation-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .new-conversation-actions button {
-  padding: 4px 12px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink);
+  padding: 4px 12px; border-radius: 3px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink);
   background: color-mix(in srgb, var(--ink) 6%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent);
 }
 .new-conversation-actions button[type="submit"] { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
@@ -285,7 +320,7 @@ body {
 .map.on-core { cursor: pointer; }
 .tune {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2; width: 330px;
-  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 3px;
   background: var(--raised); border: 1.5px solid var(--accent-2);
   box-shadow: 0 0 18px color-mix(in srgb, var(--accent-2) 40%, transparent), 0 8px 24px var(--drop);
 }
@@ -294,11 +329,11 @@ body {
 .tune-note { margin: 0; color: var(--muted); font-size: 12px; }
 .tune label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 .tune select {
-  flex: 0 0 190px; padding: 5px 8px; border-radius: 6px; font: inherit; color: var(--ink);
+  flex: 0 0 190px; padding: 5px 8px; border-radius: 3px; font: inherit; color: var(--ink);
   background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .tune-actions { display: flex; gap: 10px; margin-top: 4px; }
-.tune button { padding: 6px 16px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+.tune button { padding: 6px 16px; border-radius: 3px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
 .tune button.primary { background: var(--accent-2); color: var(--on-accent-2); }
 .tune button.secondary { background: transparent; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
 
@@ -306,7 +341,7 @@ body {
 #chat { flex: 0 0 auto; }
 #chat .body { height: clamp(300px, 42vh, 520px); }
 .chat-log { flex: 1; min-height: 0; margin: 0; padding: 0 4px 0 0; list-style: none; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-.chat-log > li { max-width: 88%; padding: 6px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-log > li { max-width: 88%; padding: 6px 10px; border-radius: 3px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-log li.you { align-self: flex-end; background: color-mix(in srgb, var(--accent-2) 22%, transparent); }
 .chat-log li.claude { align-self: flex-start; background: color-mix(in srgb, var(--accent) 10%, transparent); white-space: normal; }
 .chat-log li.claude.live { opacity: 0.75; }
@@ -324,7 +359,7 @@ body {
 .chat-log li.claude li { margin: 2px 0; }
 .chat-log li.claude li > :is(p, ul, ol) { margin: 0; }
 .chat-log li.claude code { padding: 1px 4px; border-radius: 4px; background: var(--well); font: 0.92em Consolas, "Cascadia Mono", monospace; }
-.chat-log li.claude pre { padding: 8px 10px; border-radius: 8px; background: var(--well); white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-log li.claude pre { padding: 8px 10px; border-radius: 3px; background: var(--well); white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-log li.claude pre code { padding: 0; background: none; }
 .chat-log li.claude blockquote { padding-left: 10px; border-left: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); color: var(--muted); }
 .chat-log li.claude hr { border: 0; border-top: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); margin: 10px 0; }
@@ -344,7 +379,7 @@ body {
 .chat-log li.activity ul li.run { color: var(--accent); }
 .chat-log li:is(.you, .claude):not(.queued) { position: relative; }
 .chat-log li.claude pre { position: relative; padding-right: 36px; }
-.chat-log button.copy { position: absolute; top: 4px; right: 4px; padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 6px; background: var(--well); color: var(--ink); font: 0.85em system-ui, sans-serif; cursor: pointer; opacity: 0; transition: opacity 0.15s; white-space: nowrap; }
+.chat-log button.copy { position: absolute; top: 4px; right: 4px; padding: 1px 6px; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 3px; background: var(--well); color: var(--ink); font: 0.85em system-ui, sans-serif; cursor: pointer; opacity: 0; transition: opacity 0.15s; white-space: nowrap; }
 .chat-log li > button.copy { top: auto; bottom: -10px; right: 8px; }
 .chat-log li:hover > button.copy, .chat-log pre:hover > button.copy, .chat-log button.copy:focus-visible, .chat-log button.copy.done { opacity: 0.9; }
 .chat-log button.copy:hover { opacity: 1; color: var(--accent); }
@@ -358,15 +393,15 @@ body {
 /* The session's slash commands, over the box while it starts with a slash. */
 .command-list {
   position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 5; min-width: 320px; max-width: 70%; margin: 0; padding: 4px;
-  list-style: none; background: var(--field); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 8px;
+  list-style: none; background: var(--field); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 3px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 40%);
 }
-.command-list li { display: flex; gap: 10px; align-items: baseline; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+.command-list li { display: flex; gap: 10px; align-items: baseline; padding: 5px 8px; border-radius: 3px; cursor: pointer; }
 .command-list li[aria-selected='true'], .command-list li:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .command-list .name { color: var(--accent); white-space: nowrap; }
 .command-list .description { color: var(--muted); font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-form textarea {
-  flex: 1; padding: 9px 12px; border-radius: 8px; font: inherit; line-height: 1.4; color: var(--ink);
+  flex: 1; padding: 9px 14px; border-radius: 0; clip-path: var(--notch); font: inherit; line-height: 1.4; color: var(--ink);
   background: var(--field); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   resize: none; max-height: calc(8 * 1.4em + 20px); overflow-y: auto; box-sizing: border-box;
 }
@@ -378,6 +413,9 @@ body {
 .mic svg { width: 20px; height: 20px; }
 .mic:disabled { opacity: .55; cursor: not-allowed; }
 .mic:not(:disabled) { cursor: pointer; }
+/* The round buttons beside the box wear a scale around them, as the dials of a display. */
+:is(.mic, .speaker, .pause, .attach) { outline: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 3px; }
+:is(.mic, .speaker, .pause, .attach):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 /* Dictating: amber, breathing, so it shows the microphone is being sent. */
 .mic[aria-pressed="true"] { background: var(--amber); box-shadow: 0 0 16px color-mix(in srgb, var(--amber) 80%, transparent); animation: listening 1.2s ease-in-out infinite; }
 @keyframes listening { 50% { box-shadow: 0 0 4px color-mix(in srgb, var(--amber) 40%, transparent); } }
@@ -417,7 +455,7 @@ body {
 .attached[hidden] { display: none; }
 .attached { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .attached-file {
-  display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 3px 4px 3px 10px; border-radius: 999px; font-size: 12px;
+  display: flex; align-items: center; gap: 6px; max-width: 260px; padding: 3px 4px 3px 10px; border-radius: 3px; font-size: 12px;
   background: color-mix(in srgb, var(--accent) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .attached-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -431,12 +469,12 @@ body {
 /* The question the session's last wrap_up left you, above the box: its replies sent with a touch or said aloud. */
 .next-step[hidden] { display: none; }
 .next-step {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 12px; border-radius: 3px;
   background: color-mix(in srgb, var(--accent-2) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent-2) 45%, transparent);
 }
 .next-step .ask { flex: 1 1 260px; margin: 0; font-weight: 600; }
 .next-step .replies { display: flex; gap: 8px; }
-.next-step button { padding: 6px 14px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+.next-step button { padding: 6px 14px; border-radius: 3px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
 .next-step button.primary { background: var(--accent-2); color: var(--on-accent-2); }
 .next-step button.secondary { background: transparent; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
 .next-step button:disabled { opacity: .5; cursor: default; }
@@ -452,19 +490,19 @@ body {
 }
 .asks > :first-child { margin-top: auto; }
 .card {
-  flex: 0 0 auto; padding: 12px 16px 14px; border-radius: 12px;
+  flex: 0 0 auto; padding: 12px 16px 14px; border-radius: 3px;
   background: var(--raised); border: 1.5px solid var(--accent);
   box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 35%, transparent), 0 8px 24px var(--drop);
 }
 .card.question { border-color: var(--accent-2); box-shadow: 0 0 18px color-mix(in srgb, var(--accent-2) 40%, transparent), 0 8px 24px var(--drop); }
 .card.sent { opacity: .5; }
 .card-head { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
-.card-head .tag { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.card-head .tag { padding: 2px 8px; border-radius: 3px; font-family: var(--tech); letter-spacing: .04em; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
 .card.question .tag { background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
 .card-head .left { margin-left: auto; font-variant-numeric: tabular-nums; }
 .card .tool { margin: 8px 0 6px; font-weight: 600; font-size: 15px; }
 .card .summary {
-  margin: 0; max-height: 30vh; overflow: auto; padding: 8px 10px; border-radius: 8px;
+  margin: 0; max-height: 30vh; overflow: auto; padding: 8px 10px; border-radius: 3px;
   background: var(--well); font: 12.5px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .card .actions { display: flex; gap: 10px; margin-top: 12px; }
@@ -475,7 +513,7 @@ body {
 .briefing .tag { background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
 .briefing ul { margin: 10px 0 12px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }
 .briefing .actions { display: flex; justify-content: flex-end; }
-.card button { padding: 7px 18px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
+.card button { padding: 7px 18px; border-radius: 3px; font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; }
 .card button.primary { background: var(--accent); color: var(--on-accent); }
 .card.question button.primary { background: var(--accent-2); color: var(--on-accent-2); }
 .card button.secondary { background: transparent; color: var(--ink); border-color: color-mix(in srgb, var(--ink) 35%, transparent); }
@@ -486,14 +524,14 @@ body {
 .card-voice:empty { display: none; }
 .card fieldset { margin: 10px 0 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
 .card legend { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; font-weight: 600; }
-.card .chip { padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); font-size: 11px; font-weight: 600; }
-.card .option { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 3%, transparent); cursor: pointer; }
+.card .chip { padding: 1px 7px; border-radius: 3px; background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); font-size: 11px; font-weight: 600; }
+.card .option { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 3%, transparent); cursor: pointer; }
 .card .option:has(input:checked) { background: color-mix(in srgb, var(--accent-2) 18%, transparent); }
 .card .option input { margin-top: 3px; accent-color: var(--accent-2); }
 .card .option-text { display: flex; flex-direction: column; }
 .card .option-desc { color: var(--muted); font-size: 12.5px; }
 .card .other {
-  padding: 6px 10px; border-radius: 8px; font: inherit; color: var(--ink);
+  padding: 6px 10px; border-radius: 3px; font: inherit; color: var(--ink);
   background: var(--field); border: 1px solid color-mix(in srgb, var(--accent-2) 35%, transparent);
 }
 
