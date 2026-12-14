@@ -154,7 +154,17 @@ test('the core breathes, and keeps a pulse that grows with the voice while the w
   assert.equal(svg.match(/<circle class="voice-pulse[ "]/g)?.length, 2)
   assert.ok(svg.includes('.voicing .core-breath{display:none}'))
   assert.ok(svg.includes('var(--voice,0)'))
-  assert.ok(svg.includes('@media (prefers-reduced-motion: reduce){.voicing .voice-pulse{transform:none}}'))
+  assert.ok(svg.includes('@media (prefers-reduced-motion: reduce){.voicing .voice-pulse{transform:none}.voicing .eq{display:none}}'))
+})
+
+test('while the window speaks, 48 bars around the core follow the 24 bands of the voice, mirrored left and right', () => {
+  const svg = drawMap(run([]), 2000, null)
+  const bars = [...svg.matchAll(/<rect class="eq" [^>]*style="transform:scale\(1,calc\(\.06 \+ var\(--b(\d+),0\) \* \.94\)\)"/g)].map(m => Number(m[1]))
+  assert.equal(bars.length, 48)
+  assert.deepEqual(bars.slice(0, 24), Array.from({ length: 24 }, (_, k) => k))
+  assert.deepEqual(bars.slice(24), Array.from({ length: 24 }, (_, k) => 23 - k))
+  assert.ok(svg.includes('.eq{display:none}.voicing .eq{display:inline}'))
+  assert.ok(svg.includes('.voicing .hud-spin{display:none}'))
 })
 
 test('nothing a session sends becomes markup in the drawing', () => {

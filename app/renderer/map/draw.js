@@ -5,6 +5,7 @@
 // Compiled to JavaScript for the window from its TypeScript source.
 import { shortModel } from './model.js';
 import { STATIONS } from './stations.js';
+import { BANDS } from '../voice-pulse.js';
 import { WORDS } from './words.js';
 /** The most the Svg element takes, in characters. */
 export const SVG_LIMIT = 131072;
@@ -383,7 +384,9 @@ function drawWith(board, now, narsil) {
         `<style>.voice-pulse{opacity:0;transform-origin:${CX}px ${CY}px}.voicing .core-breath{display:none}` +
             `.voicing .voice-pulse{opacity:calc(.1 + var(--voice,0) * .4);transform:scale(calc(1 + var(--voice,0) * .4))}` +
             `.voicing .voice-pulse.ring{opacity:calc(.35 + var(--voice,0) * .65)}` +
-            `@media (prefers-reduced-motion: reduce){.voicing .voice-pulse{transform:none}}</style>` +
+            `.eq{display:none}.voicing .eq{display:inline}.voicing .hud-spin{display:none}` +
+            `@media (prefers-reduced-motion: reduce){.voicing .voice-pulse{transform:none}.voicing .eq{display:none}}</style>` +
+            equalizer(c) +
             `<circle class="voice-pulse" cx="${CX}" cy="${CY}" r="${CORE + 4}" fill="${c.accent}"/>` +
             `<circle class="voice-pulse ring" cx="${CX}" cy="${CY}" r="${CORE + 4}" fill="none" stroke="${c.hot}" stroke-width="1.5"/>` +
             `<circle class="core-breath" cx="${CX}" cy="${CY}" r="${CORE + 6}" fill="${c.accent}" opacity=".08">` +
@@ -438,6 +441,25 @@ function drawWith(board, now, narsil) {
     }
     // Twice the viewBox, so the picture fills whatever room the pane gives it.
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}">${lightRules()}${body}</svg>`;
+}
+/** Where the equalizer's bars start, out from the core's centre, and how long the loudest one grows. */
+const EQ_BASE = CORE + 9;
+const EQ_LENGTH = 30;
+/**
+ * The radial equalizer: a bar for each band on each side, the lowest at the top, each as long as its band
+ * (--b0 to --b23, 0 to 1, set by app.js) and kept to a dot in silence.
+ */
+function equalizer(c) {
+    const count = BANDS * 2;
+    let bars = '';
+    for (let k = 0; k < count; k++) {
+        const band = k < BANDS ? k : count - 1 - k;
+        const angle = n1(((k + 0.5) * 360) / count);
+        bars +=
+            `<g transform="rotate(${angle} ${CX} ${CY})"><rect class="eq" x="${n1(CX - 1.1)}" y="${CY - EQ_BASE - EQ_LENGTH}" width="2.2" height="${EQ_LENGTH}" rx="1" fill="${c.hot}" ` +
+                `style="transform:scale(1,calc(.06 + var(--b${band},0) * .94))"/></g>`;
+    }
+    return `<style>.eq{transform-origin:${CX}px ${CY - EQ_BASE}px}</style>${bars}`;
 }
 /**
  * The rings of a head-up display around the core: a scale with a long mark toward each station, and a segmented

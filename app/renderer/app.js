@@ -151,15 +151,20 @@ function play(audio) {
 }
 
 const voiceSamples = new Float32Array(1024)
+const voiceFrequencies = new Uint8Array(512)
 const voicePulse = createVoicePulse({
   read: () => {
-    if (!voiceMeter) return []
+    if (!voiceMeter) return undefined
     voiceMeter.getFloatTimeDomainData(voiceSamples)
-    return voiceSamples
+    voiceMeter.getByteFrequencyData(voiceFrequencies)
+    return { samples: voiceSamples, frequencies: voiceFrequencies, sampleRate: audioContext.sampleRate }
   },
   frame: run => requestAnimationFrame(run),
   cancel: id => cancelAnimationFrame(id),
-  set: level => map.style.setProperty('--voice', level.toFixed(3)),
+  set: (level, bands) => {
+    map.style.setProperty('--voice', level.toFixed(3))
+    bands.forEach((band, k) => map.style.setProperty(`--b${k}`, band.toFixed(3)))
+  },
 })
 
 let isSpeaking = false
