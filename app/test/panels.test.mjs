@@ -285,6 +285,16 @@ test('Warnings shows the orchestration warnings with or without a project, and a
   assert.equal(slots.warnings.panel.classes.has('is-fresh'), true)
 })
 
+test('a panel that glows is handed to reveal with its content, and not on its first drawing', () => {
+  const slots = Object.fromEntries(PANELS.map(name => [name, { content: new Node('div'), panel: new Node('article') }]))
+  const revealed = []
+  const panels = createPanels(slots, { setTimer: () => {}, reveal: (name, content) => revealed.push([name, content]) })
+  panels.show(null, { alerts: ['pet espera una decisión.'] })
+  assert.deepEqual(revealed, [])
+  panels.show(null, { alerts: ['pet está bloqueada.'] })
+  assert.deepEqual(revealed, [['warnings', slots.warnings.content]])
+})
+
 test('the same warnings are not drawn again', () => {
   const { panels, slots } = page()
   const alerts = ['pet espera una decisión.']
