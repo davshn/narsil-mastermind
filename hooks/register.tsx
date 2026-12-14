@@ -14,6 +14,7 @@ import { hostSessionId, isWindowOpen, openWindow } from './window'
 import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
 import type { XpReason } from './xp'
 import { endMood, isAskingTool, isQuietTool, toolMood } from './mood'
+import { spokenSummary } from './speak'
 import { guessNext } from './suggest'
 import type { Mood } from './mood'
 import { PROPOSE_TOOL_NAME, applyDecisions, hasProposals, projectName, proposalFields, proposeIdea, readTasks, startProposals } from './proposals/register'
@@ -452,6 +453,24 @@ function chat($: EngineInterface, from: 'you' | 'claude', text: string): void {
   void hubFetch($, `/sessions/${sessionId}/chat`, { method: 'POST', body: { from, text } })
 }
 
+// A turn's answer, sent as being summarized, then its spoken summary from Haiku, which the window reads in its place.
+// A report is read by its own lines, so it is sent as it is; with the window closed the summary is not asked, and an
+// empty one tells the hub there is none.
+async function chatAnswer($: EngineInterface, answer: string): Promise<void> {
+  if (!sessionId || !answer.trim()) return
+  if (reportStatus(answer)) return chat($, 'claude', answer)
+  const id = sessionId
+  const sent = await hubFetch($, `/sessions/${id}/chat`, { method: 'POST', body: { from: 'claude', text: answer, summarizing: true } })
+  const at = sent.ok ? parse(sent.text)?.at : undefined
+  if (typeof at !== 'number') return
+  let spoken: string | undefined
+  try {
+    if (await isWindowOpen($)) spoken = await spokenSummary(request => $.model.complete(request), answer)
+  } finally {
+    await hubFetch($, `/sessions/${id}/chat/spoken`, { method: 'POST', body: { at, spoken: spoken ?? '' } })
+  }
+}
+
 // Sends the reply as written so far; a step that has written nothing yet keeps the last one shown until the turn ends.
 async function sendLive($: EngineInterface): Promise<void> {
   if (!sessionId || liveText === sentLive || (liveText === '' && mainTurn !== undefined)) return
@@ -573,7 +592,8 @@ export const register: Register = on => {
     isPaused = e.reason === 'aborted'
     turnsEnded++
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
-    if (!e.isAborted) chat($, 'claude', e.answer)
+    if (!e.isAborted && e.reason === 'answer') void chatAnswer($, e.answer).catch(() => undefined)
+    else if (!e.isAborted) chat($, 'claude', e.answer)
     if (e.reason === 'answer') void offerGuess($, e.answer).catch(() => undefined)
     liveText = ''
     liveTimer?.cancel()

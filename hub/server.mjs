@@ -220,12 +220,17 @@ async function route(req, res, url) {
     if (!SESSION_ID.test(seedPath[1])) throw new Refusal(400, 'bad session id')
     return registry.seedChat(seedPath[1], await readJson(req))
   }
+  const spokenPath = pathname.match(/^\/sessions\/([^/]+)\/chat\/spoken$/)
+  if (method === 'POST' && spokenPath) {
+    if (!SESSION_ID.test(spokenPath[1])) throw new Refusal(400, 'bad session id')
+    registry.setSpoken(spokenPath[1], await readJson(req))
+    return undefined
+  }
   const chatPath = pathname.match(/^\/sessions\/([^/]+)\/chat$/)
   if (chatPath && (method === 'POST' || method === 'GET')) {
     if (!SESSION_ID.test(chatPath[1])) throw new Refusal(400, 'bad session id')
     if (method === 'GET') return registry.readChat(chatPath[1])
-    registry.addChat(chatPath[1], await readJson(req))
-    return undefined
+    return registry.addChat(chatPath[1], await readJson(req))
   }
   const commandsPath = pathname.match(/^\/sessions\/([^/]+)\/commands$/)
   if (commandsPath && (method === 'POST' || method === 'GET')) {

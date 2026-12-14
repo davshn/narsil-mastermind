@@ -997,7 +997,7 @@ test('the chat keeps a session\'s prompts and answers, oldest first, the newest 
   await session(port)
   for (let i = 1; i <= 202; i++) {
     const from = i % 2 ? 'you' : 'claude'
-    assert.equal((await call(port, 'POST', '/sessions/local_a1/chat', { body: { from, text: `message ${i}` } })).status, 204)
+    assert.equal((await call(port, 'POST', '/sessions/local_a1/chat', { body: { from, text: `message ${i}` } })).status, 200)
   }
   const chat = (await call(port, 'GET', '/sessions/local_a1/chat')).json
   assert.equal(chat.length, 200)
@@ -1036,6 +1036,51 @@ test('a seed drops entries without text or a speaker, and is refused for a sessi
   assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/chat')).json.map(e => [e.from, e.text]), [['you', 'hola'], ['claude', 'listo']])
   assert.equal((await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries: 'x' } })).status, 400)
   assert.equal((await call(port, 'POST', '/sessions/local_zz/chat/seed', { body: { entries: [] } })).status, 404)
+})
+
+test('a seeded entry is marked as seeded, and keeps the spoken summary the hub held for the same answer', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  const sent = await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'claude', text: 'Una respuesta larga', summarizing: true } })
+  await call(port, 'POST', '/sessions/local_a1/chat/spoken', { body: { at: sent.json.at, spoken: 'Un resumen.' } })
+  const entries = [{ from: 'you', text: 'hola' }, { from: 'claude', text: 'Una respuesta larga' }]
+  await call(port, 'POST', '/sessions/local_a1/chat/seed', { body: { entries } })
+  const chat = (await call(port, 'GET', '/sessions/local_a1/chat')).json
+  assert.deepEqual(
+    chat.map(({ at, ...entry }) => entry),
+    [
+      { from: 'you', text: 'hola', seeded: true },
+      { from: 'claude', text: 'Una respuesta larga', seeded: true, spoken: 'Un resumen.' },
+    ],
+  )
+})
+
+test('an answer sent as being summarized waits for its spoken summary, which an empty one gives up', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  const sent = await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'claude', text: 'Respuesta', summarizing: true } })
+  assert.equal(sent.status, 200)
+  assert.equal(typeof sent.json.at, 'number')
+  const [waiting] = (await call(port, 'GET', '/sessions/local_a1/chat')).json
+  assert.deepEqual(waiting, { from: 'claude', text: 'Respuesta', at: sent.json.at, summarizing: true })
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat/spoken', { body: { at: sent.json.at, spoken: 'Resumen.' } })).status, 204)
+  const [summarized] = (await call(port, 'GET', '/sessions/local_a1/chat')).json
+  assert.deepEqual(summarized, { from: 'claude', text: 'Respuesta', at: sent.json.at, spoken: 'Resumen.' })
+
+  const other = await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'claude', text: 'Otra', summarizing: true } })
+  await call(port, 'POST', '/sessions/local_a1/chat/spoken', { body: { at: other.json.at, spoken: '' } })
+  assert.deepEqual((await call(port, 'GET', '/sessions/local_a1/chat')).json.at(-1), { from: 'claude', text: 'Otra', at: other.json.at })
+})
+
+test('a spoken summary needs an answer of the session at that time, and a session the hub knows', async t => {
+  const { port } = await startHub(t)
+  await session(port)
+  const said = await call(port, 'POST', '/sessions/local_a1/chat', { body: { from: 'you', text: 'hola' } })
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat/spoken', { body: { at: said.json.at, spoken: 'x' } })).status, 404)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat/spoken', { body: { at: 1, spoken: 'x' } })).status, 404)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat/spoken', { body: { at: 'x', spoken: 'x' } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_a1/chat/spoken', { body: { at: said.json.at, spoken: 3 } })).status, 400)
+  assert.equal((await call(port, 'POST', '/sessions/local_zz/chat/spoken', { body: { at: 1, spoken: 'x' } })).status, 404)
 })
 
 test('a chat entry needs text, a speaker and a session the hub knows', async t => {
