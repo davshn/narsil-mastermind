@@ -33,3 +33,8 @@ test('the projects folder is MASTERMIND_PROJECTS_DIR, else the one holding this 
   assert.equal(projectsDir({ MASTERMIND_PROJECTS_DIR: 'D:\\Code' }, 'E:\\Proyectos\\narsil-mastermind\\app'), 'D:\\Code')
   assert.equal(projectsDir({}, join('E:', 'Proyectos', 'narsil-mastermind', 'app')), join('E:', 'Proyectos'))
 })
+
+test('a window launched from a worktree finds the projects folder above the worktrees folder', () => {
+  assert.equal(projectsDir({}, join('E:', 'Proyectos', 'narsil-mastermind-worktrees', 'switches', 'app')), join('E:', 'Proyectos'))
+  assert.equal(projectsDir({ MASTERMIND_PROJECTS_DIR: 'D:\\Code' }, join('E:', 'Proyectos', 'narsil-mastermind-worktrees', 'switches', 'app')), 'D:\\Code')
+})
