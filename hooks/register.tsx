@@ -14,6 +14,7 @@ import { hostSessionId, isWindowOpen, openWindow } from './window'
 import { XP_GAIN, XP_KEY, isTestCommand, progressOf, xpOf } from './xp'
 import type { XpReason } from './xp'
 import { endMood, isAskingTool, isQuietTool, toolMood } from './mood'
+import { guessNext } from './suggest'
 import type { Mood } from './mood'
 import { PROPOSE_TOOL_NAME, applyDecisions, hasProposals, projectName, proposalFields, proposeIdea, readTasks, startProposals } from './proposals/register'
 import { WARNINGS_TOOL_NAME, clearNext, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
@@ -64,6 +65,8 @@ let mainTurn: string | undefined
 let isPaused = false
 // The prompt the Claude app suggests after a turn, which the window's chat offers too; gone once a turn starts.
 let suggestion: string | undefined
+// Your last message to the main conversation, which the window's own guess at your next one reads.
+let lastSaid = ''
 // Messages the chat took as they entered a running turn: one that then starts a turn of its own is not shown again.
 let saidMidTurn: string[] = []
 // The text of the conversation's step being written, and what of it the hub has.
@@ -431,6 +434,17 @@ async function gainXp($: EngineInterface, reason: XpReason): Promise<void> {
   xp = after
 }
 
+// The window's own guess at your next message, while it is open and the engine offered none: dropped once another
+// turn starts or a guess of the engine's arrives first.
+async function offerGuess($: EngineInterface, answer: string): Promise<void> {
+  const turn = turnsEnded
+  if (suggestion || !(await isWindowOpen($))) return
+  const guess = await guessNext(request => $.model.complete(request), lastSaid, answer)
+  if (!guess || turnsEnded !== turn || mainTurn !== undefined || suggestion) return
+  suggestion = guess
+  await report($)
+}
+
 // The chat the window shows: what you said and what Claude answered, in this
 // session's main conversation only. Sent without waiting.
 function chat($: EngineInterface, from: 'you' | 'claude', text: string): void {
@@ -463,6 +477,7 @@ export const register: Register = on => {
     mainTurn = undefined
     isPaused = false
     suggestion = undefined
+    lastSaid = ''
     saidMidTurn = []
     liveText = ''
     sentLive = ''
@@ -524,6 +539,7 @@ export const register: Register = on => {
       const shown = saidMidTurn.indexOf(e.text)
       if (shown >= 0) saidMidTurn.splice(shown, 1)
       else chat($, 'you', e.text)
+      lastSaid = e.text
       // Your first message opens the window when it is closed by then, without holding the turn.
       if (!hasPrompted) {
         hasPrompted = true
@@ -558,6 +574,7 @@ export const register: Register = on => {
     turnsEnded++
     outcome = e.reason === 'answer' ? 'done' : e.reason === 'aborted' ? 'idle' : 'error'
     if (!e.isAborted) chat($, 'claude', e.answer)
+    if (e.reason === 'answer') void offerGuess($, e.answer).catch(() => undefined)
     liveText = ''
     liveTimer?.cancel()
     liveTimer = undefined
