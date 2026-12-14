@@ -25,6 +25,7 @@ import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { createReader, createSpeaker } from './speech.js'
+import { createVoicePulse } from './voice-pulse.js'
 import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
@@ -109,9 +110,16 @@ let drawnNarsil
 // warnings. The speaker button mutes it (kept across restarts); a dictation stops it.
 const MUTED_KEY = 'mastermind.muted'
 let audioContext
+// The voice goes through this on its way out, so the core's pulse can follow how loud it is.
+let voiceMeter
 /** Plays base64 audio (MP3 or WAV); done resolves when it ends, is stopped, or cannot play. */
 function play(audio) {
   audioContext ??= new AudioContext()
+  if (!voiceMeter) {
+    voiceMeter = audioContext.createAnalyser()
+    voiceMeter.fftSize = 1024
+    voiceMeter.connect(audioContext.destination)
+  }
   const bytes = Uint8Array.from(atob(audio), c => c.charCodeAt(0))
   let source
   let isStopped = false
@@ -122,7 +130,7 @@ function play(audio) {
       if (isStopped) return finish()
       source = audioContext.createBufferSource()
       source.buffer = buffer
-      source.connect(audioContext.destination)
+      source.connect(voiceMeter)
       source.onended = () => finish()
       source.start()
     },
@@ -141,6 +149,18 @@ function play(audio) {
     },
   }
 }
+
+const voiceSamples = new Float32Array(1024)
+const voicePulse = createVoicePulse({
+  read: () => {
+    if (!voiceMeter) return []
+    voiceMeter.getFloatTimeDomainData(voiceSamples)
+    return voiceSamples
+  },
+  frame: run => requestAnimationFrame(run),
+  cancel: id => cancelAnimationFrame(id),
+  set: level => map.style.setProperty('--voice', level.toFixed(3)),
+})
 
 let isSpeaking = false
 const showSpeaker = () => {
@@ -183,6 +203,9 @@ const speaker = createSpeaker({
   onState: state => {
     isSpeaking = state === 'speaking'
     void api.voice?.speaking?.(isSpeaking)
+    map.classList.toggle('voicing', isSpeaking)
+    if (isSpeaking) voicePulse.start()
+    else voicePulse.stop()
     showSpeaker()
     if (state === 'idle' && replier.idle({ shown: current?.sessionId, isMuted: speaker.isMuted(), isHeld: isAskHeld })) {
       void api.voice?.dictate({ reply: true })
