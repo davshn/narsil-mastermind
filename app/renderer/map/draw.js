@@ -375,11 +375,18 @@ function drawWith(board, now, narsil) {
             `<g><animateTransform attributeName="transform" type="rotate" from="0 ${spin}" to="360 ${spin}" begin="${clock(-((now + (k * lap) / crew.length) % lap))}" dur="${clock(lap)}" repeatCount="indefinite"/>` +
                 `<circle cx="${n1(agentsAt.x)}" cy="${n1(agentsAt.y - NODE - 6)}" r="3" fill="${c.hot}"/></g>`;
     });
-    // The core breathes at rest and quickens while something runs.
+    // The core breathes at rest and quickens while something runs; while the window speaks (the map's class voicing),
+    // the breath gives way to a pulse that grows and glows with the voice (--voice, 0 to 1, set by app.js).
     const period = anyRunning ? 1600 : 4800;
     const breath = `begin="${clock(-(now % period))}" dur="${clock(period)}" repeatCount="indefinite"`;
     body +=
-        `<circle cx="${CX}" cy="${CY}" r="${CORE + 6}" fill="${c.accent}" opacity=".08">` +
+        `<style>.voice-pulse{opacity:0;transform-origin:${CX}px ${CY}px}.voicing .core-breath{display:none}` +
+            `.voicing .voice-pulse{opacity:calc(.1 + var(--voice,0) * .4);transform:scale(calc(1 + var(--voice,0) * .4))}` +
+            `.voicing .voice-pulse.ring{opacity:calc(.35 + var(--voice,0) * .65)}` +
+            `@media (prefers-reduced-motion: reduce){.voicing .voice-pulse{transform:none}}</style>` +
+            `<circle class="voice-pulse" cx="${CX}" cy="${CY}" r="${CORE + 4}" fill="${c.accent}"/>` +
+            `<circle class="voice-pulse ring" cx="${CX}" cy="${CY}" r="${CORE + 4}" fill="none" stroke="${c.hot}" stroke-width="1.5"/>` +
+            `<circle class="core-breath" cx="${CX}" cy="${CY}" r="${CORE + 6}" fill="${c.accent}" opacity=".08">` +
             `<animate attributeName="r" values="${CORE + 3};${CORE + 13};${CORE + 3}" ${breath}/>` +
             `<animate attributeName="opacity" values=".05;${anyRunning ? '.24' : '.12'};.05" ${breath}/></circle>` +
             `<circle cx="${CX}" cy="${CY}" r="${CORE}" fill="${c.raised}" stroke="${anyRunning ? c.accent : c.line}" stroke-width="1.3"/>` +

@@ -148,6 +148,15 @@ test('with Narsil drawn over it, the core is left empty: no picture and no name'
   assert.ok(!svg.includes('NARSIL'))
 })
 
+test('the core breathes, and keeps a pulse that grows with the voice while the window speaks', () => {
+  const svg = drawMap(run([]), 2000, null)
+  assert.match(svg, /<circle class="core-breath" [^>]*>/)
+  assert.equal(svg.match(/<circle class="voice-pulse[ "]/g)?.length, 2)
+  assert.ok(svg.includes('.voicing .core-breath{display:none}'))
+  assert.ok(svg.includes('var(--voice,0)'))
+  assert.ok(svg.includes('@media (prefers-reduced-motion: reduce){.voicing .voice-pulse{transform:none}}'))
+})
+
 test('nothing a session sends becomes markup in the drawing', () => {
   const b = run([{ kind: 'begin', id: 'a', station: 'model', label: '<img src=x onerror=alert(1)>', model: '<script>x</script>', step: 1 }])
   const svg = drawMap(b, 2000, null)
