@@ -16,6 +16,7 @@ import type { XpReason } from './xp'
 import { endMood, isAskingTool, isQuietTool, toolMood } from './mood'
 import { spokenSummary } from './speak'
 import { guessNext } from './suggest'
+import { takeArchives } from './archive'
 import type { Mood } from './mood'
 import { PROPOSE_TOOL_NAME, applyDecisions, hasProposals, projectName, proposalFields, proposeIdea, readTasks, startProposals } from './proposals/register'
 import { WARNINGS_TOOL_NAME, clearNext, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
@@ -421,6 +422,8 @@ async function beat($: EngineInterface): Promise<void> {
   await readChoice($).catch(() => undefined)
   await report($).catch(() => undefined)
   await submitDictated($).catch(() => undefined)
+  // Off the beat: the app's tool waits while it asks the owner.
+  if (!isTurnRunning) void takeArchives($, sessionId).catch(() => undefined)
   // The owner's approvals from the window's Ideas: what changed goes out at once.
   if (hasProposals() && (await applyDecisions($, sessionId, await project($)))) await report($).catch(() => undefined)
   // Off the beat's own work: what it reads goes with the next report.

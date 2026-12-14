@@ -133,7 +133,7 @@ async function readJson(req) {
 // session's too, so it does not answer a permission or send a session anything: that takes this key as well, which
 // the window keeps where a session's Read does not find it (app/window-key.cjs). Only its hash is held.
 const WINDOW_KEY = /^[0-9a-f]{64}$/
-const WINDOW_ONLY = /^\/(?:window|asks\/[^/]+\/reply|sessions\/[^/]+\/(?:prompts|decisions|stop|choice))$/
+const WINDOW_ONLY = /^\/(?:window|archives|asks\/[^/]+\/reply|sessions\/[^/]+\/(?:prompts|decisions|stop|choice))$/
 const hashOf = key => createHash('sha256').update(key).digest()
 let windowKeyHash
 
@@ -202,6 +202,11 @@ async function route(req, res, url) {
     registry.queueDecision(decisionPath[1], await readJson(req))
     return undefined
   }
+  if (pathname === '/archives' && method === 'POST') {
+    registry.queueArchive(await readJson(req))
+    return undefined
+  }
+  if (pathname === '/archives' && method === 'GET') return registry.takeArchives(url.searchParams.get('session') ?? '')
   const stopPath = pathname.match(/^\/sessions\/([^/]+)\/stop$/)
   if (stopPath && (method === 'POST' || method === 'GET')) {
     if (!SESSION_ID.test(stopPath[1])) throw new Refusal(400, 'bad session id')

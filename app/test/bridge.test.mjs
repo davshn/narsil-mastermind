@@ -80,6 +80,15 @@ test('stop asks the hub to stop a session, and refuses a malformed id', async ()
   assert.deepEqual(hub.calls, [['POST', '/sessions/local_a1/stop', {}]])
 })
 
+test('archive asks the hub to archive a session in the Claude app, and refuses a malformed id', async () => {
+  const hub = fakeHub()
+  const bridge = createBridge(hub)
+  assert.equal(await bridge.archive('local_a1'), true)
+  assert.equal(await bridge.archive('../quit'), null)
+  assert.equal(await bridge.archive(undefined), null)
+  assert.deepEqual(hub.calls, [['POST', '/archives', { sessionId: 'local_a1' }]])
+})
+
 test('what the page sends is checked before it reaches the hub', async () => {
   const hub = fakeHub()
   const bridge = createBridge(hub)

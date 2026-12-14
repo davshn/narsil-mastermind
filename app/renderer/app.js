@@ -13,7 +13,7 @@ import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { archiveOrder, newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
+import { newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -1236,11 +1236,11 @@ function opens(text) {
 }
 
 // The conversation told to act for the window: the orchestrator, else the session shown, never the one acted on.
-const actorFor = (unlike = undefined) =>
-  [knownSessions.find(session => session.role === 'orchestrator'), current, ...knownSessions].find(session => session && session.sessionId !== unlike)
-
-/** Opens a draft of a new conversation in the repository in the Claude app, then follows it once it reports. */
-function openConversation(repo, task) {
+/**
+ * Opens a draft of a new conversation in the repository in the Claude app, then follows it once it reports; `purpose`
+ * says what the draft is for («para programar la tarea»).
+ */
+function openConversation(repo, task, purpose = '') {
   const name = spokenName(repo.name)
   draft = undefined
   void api.newConversation(repo.path, task).then(isOpen => {
@@ -1248,7 +1248,7 @@ function openConversation(repo, task) {
     openingIn = { path: repo.path, name, known: new Set(knownSessions.map(session => session.sessionId)), until: Date.now() + OPEN_AWAIT_MS }
     if (!task) return sayOpen(`Abrí una conversación en ${name} en la app de Claude: escribe para qué es y envíala.`)
     draft = { name, until: Date.now() + DRAFT_SEND_MS }
-    sayOpen(`Abrí una conversación en ${name} en la app de Claude. ¿La envío? Di «Confirmo», o envíala tú.`)
+    sayOpen(`Abrí una conversación en ${name}${purpose ? ` ${purpose}` : ''} en la app de Claude. ¿La envío? Di «Confirmo», o envíala tú.`)
   })
 }
 
@@ -1307,18 +1307,16 @@ newForm.addEventListener('submit', event => {
   openConversation(repo, newTask.value.trim() || undefined)
 })
 
-/** Removes a conversation from the list and has another conversation archive it in the Claude app. */
+/** Removes a conversation from the list and has the hub ask a session's mod to archive it in the Claude app. */
 async function removeConversation(row) {
   if (!window.confirm(`¿Quitar ${row.name} de la lista y archivarla en Claude?`)) return
-  const order = archiveOrder({ sessionId: row.sessionId, name: row.name })
-  const by = order ? actorFor(row.sessionId) : undefined
-  if (by) await api.prompt(by.sessionId, order)
+  const isAsked = (await api.archive(row.sessionId)) === true
   await api.forget(row.sessionId)
   conversationOrder = conversationOrder.filter(id => id !== row.sessionId)
   saveOrder()
   if (chosen === row.sessionId) chosen = undefined
   const name = spokenName(row.name)
-  sayOpen(by ? `Quité ${name}; la estoy archivando en Claude.` : `Quité ${name} de la lista; no hay otra conversación que la archive en Claude.`)
+  sayOpen(isAsked ? `Quité ${name}; la estoy archivando en Claude.` : `Quité ${name} de la lista; no pude pedir que la archiven en Claude.`)
   void tick()
 }
 
@@ -1336,14 +1334,7 @@ function schedules(text) {
     sayOpen(`Dime qué debe hacer la tarea en ${name} y cuándo.`)
     return true
   }
-  const by = knownSessions.find(session => session.role === 'orchestrator') ?? current
-  if (!by) {
-    sayOpen('No hay ninguna conversación abierta que pueda programarla.')
-    return true
-  }
-  void api.prompt(by.sessionId, scheduleOrder(asked.repo, asked.task)).then(isQueued => {
-    sayOpen(isQueued ? `Programando una tarea en ${name}.` : 'No se pudo pedir: el hub no lo aceptó.')
-  })
+  openConversation(asked.repo, scheduleOrder(asked.repo, asked.task), 'para programar la tarea')
   return true
 }
 

@@ -60,36 +60,6 @@ export function openFrom(text, repos) {
   return task ? { repo, task } : { repo }
 }
 
-const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
-const NAME_MAX = 60
-
-// A session's name is its own title or its folder's: in the order it is letters, digits, spaces, dots, dashes and
-// underscores only, so nothing in it reads as part of the order.
-function plainName(name) {
-  if (typeof name !== 'string') return ''
-  return name
-    .replace(/\s+/g, ' ')
-    .replace(/[^\p{L}\p{N} ._-]/gu, '')
-    .replace(/ {2,}/g, ' ')
-    .trim()
-    .slice(0, NAME_MAX)
-    .trim()
-}
-
-/**
- * What another conversation is told when the window removes a session: archive it in the Claude app, nothing else.
- * Undefined for an id that is not a session's.
- */
-export function archiveOrder({ sessionId, name }) {
-  if (typeof sessionId !== 'string' || !SESSION_ID.test(sessionId)) return undefined
-  const named = plainName(name)
-  return [
-    `Archiva la sesión \`${sessionId}\`${named ? ` (${named})` : ''}, quitada desde la ventana de Narsil Mastermind:`,
-    `\`archive_session\` con session_id "${sessionId}" y reason "Quitada desde Narsil Mastermind".`,
-    'No hagas nada más y responde en una línea.',
-  ].join('\n')
-}
-
 const folderOf = cwd => String(cwd ?? '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase()
 
 /** The session to follow: one the window did not know before, working in that folder or in a worktree of it. */

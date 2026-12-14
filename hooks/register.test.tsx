@@ -18,9 +18,10 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
   // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
   // prompts: the session's dictated prompts queued in the hub.
   // stop: whether the window asked to stop the session, taken once. aborts: the turns the mod ended.
+  // archives: the sessions the window asked to archive, taken once.
   // choice: the model and effort chosen for the session in the window. isNew: the next report is the hub's first.
   // health: what GET /health answers past its name; a hub of another plugin folder unless a test says otherwise.
-  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], stop: false, choice: {} as unknown, isNew: false, health: { version: 'v', root: 'C:/elsewhere' } as Record<string, unknown>, pending: [] as unknown[] }
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], stop: false, archives: [] as unknown[], choice: {} as unknown, isNew: false, health: { version: 'v', root: 'C:/elsewhere' } as Record<string, unknown>, pending: [] as unknown[] }
   const posts: Post[] = []
   const calls: string[] = []
   // The headers of every request sent to the hub's port.
@@ -86,6 +87,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
       return json(200, taken)
     }
     if (method === 'GET' && path === '/sessions/local_abc-123/choice') return json(200, hub.choice)
+    if (method === 'GET' && path === '/archives?session=local_abc-123') return json(200, hub.archives.splice(0))
     if (method === 'GET' && path === '/sessions/local_abc-123/stop') {
       const stop = hub.stop
       hub.stop = false
@@ -1090,6 +1092,52 @@ test('a stop from the window ends the running turn within a second, and the sess
   await $.turn.start({ text: 'Continúa donde lo dejaste.', turnId: 't2' } as never)
   await clock.settle()
   expect(last()?.paused).toBe(undefined)
+})
+
+// The app's archive tool, as the mod calls it: what it was asked, answered as the app answers once approved.
+function archiveTool(on: On) {
+  const archived: Record<string, unknown>[] = []
+  on('tool.call', { tool: 'mcp__ccd_session_mgmt__archive_session' } as never, (_, e) => {
+    const { tool, tool_use_id: _id, ...input } = e as unknown as Record<string, unknown>
+    archived.push(input)
+    return { result: 'Archived.' } as never
+  })
+  return archived
+}
+
+test('an idle session archives what the window asked with the app tool, without a turn, and itself last', async ($, on) => {
+  const mod = engine(on)
+  const archived = archiveTool(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  mod.hub.archives = [{ sessionId: 'local_abc-123' }, { sessionId: 'local_old-9' }, { sessionId: '../etc' }, {}]
+  await clock.advance(5000)
+
+  const reason = 'Quitada desde Narsil Mastermind'
+  expect(archived).toEqual([
+    { session_id: 'local_old-9', reason },
+    { session_id: 'self', reason },
+  ])
+  expect(mod.hub.archives).toEqual([])
+  expect(mod.posts.filter(p => p.path === '/sessions').every(p => p.body.status !== 'working')).toBe(true)
+})
+
+test('a session asks the hub for archives only while no turn of its own runs', async ($, on) => {
+  const mod = engine(on)
+  const archived = archiveTool(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  mod.hub.archives = [{ sessionId: 'local_old-9' }]
+  await clock.advance(10_000)
+  expect(mod.calls.filter(c => c.startsWith('GET /archives'))).toEqual([])
+  expect(archived).toEqual([])
+
+  await $.turn.complete(complete('answer'))
+  await clock.advance(5000)
+  expect(archived).toEqual([{ session_id: 'local_old-9', reason: 'Quitada desde Narsil Mastermind' }])
 })
 
 test('a turn ended any other way is not stopped, and the stop is asked for only while a turn of the session runs', async ($, on) => {

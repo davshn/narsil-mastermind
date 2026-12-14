@@ -109,6 +109,8 @@ function createBridge(hub, projects = { read: async () => null }, audits = { rea
     live: sessionId => (SESSION_ID.test(String(sessionId)) ? read('GET', `/sessions/${sessionId}/live`) : Promise.resolve(null)),
     commands: sessionId => (SESSION_ID.test(String(sessionId)) ? read('GET', `/sessions/${sessionId}/commands`) : Promise.resolve(null)),
     stop: sessionId => (SESSION_ID.test(String(sessionId)) ? send(`/sessions/${sessionId}/stop`, {}) : Promise.resolve(null)),
+    // Archiving a session in the Claude app: its own mod, or another's if its own is not running, calls the app's tool.
+    archive: sessionId => (SESSION_ID.test(String(sessionId)) ? send('/archives', { sessionId }) : Promise.resolve(null)),
     forget: async sessionId => (SESSION_ID.test(String(sessionId)) && (await hub.request('DELETE', `/sessions/${sessionId}`)).ok ? true : null),
     // The model and effort the session's mod sends with each step of its main conversation; answers the choice held.
     choose: (sessionId, choice) => {
