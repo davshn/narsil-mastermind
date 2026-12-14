@@ -891,6 +891,17 @@ test('an archive its own session has not taken goes to any session after 15 seco
   assert.deepEqual(registry.takeArchives('local_c3'), [])
 })
 
+test('another session does not take the archive of a session running a turn, which waits for its own mod', () => {
+  let at = 1_000_000
+  const registry = createRegistry(() => at)
+  registry.reportSession({ sessionId: 'local_a1', cwd: 'E:/x', status: 'working', running: true })
+  registry.queueArchive({ sessionId: 'local_a1' })
+  at += 60_000
+  assert.deepEqual(registry.takeArchives('local_b2'), [])
+  registry.reportSession({ sessionId: 'local_a1', cwd: 'E:/x', status: 'idle' })
+  assert.deepEqual(registry.takeArchives('local_b2'), [{ sessionId: 'local_a1' }])
+})
+
 test('the hub holds up to 50 archives waiting; asking again for one waiting is no new one', () => {
   const registry = createRegistry(() => 1_000_000)
   for (let i = 0; i < 50; i++) registry.queueArchive({ sessionId: `local_s${i}` })

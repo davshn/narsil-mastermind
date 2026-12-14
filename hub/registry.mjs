@@ -346,7 +346,8 @@ export function createRegistry(now = () => Date.now()) {
   }
 
   // The sessions the window asked to archive in the Claude app, until a mod takes one: the session's own at once, any
-  // other once it waited ARCHIVE_ANY_MS (its own may not be running), and none once ARCHIVE_TTL_MS went by.
+  // other once it waited ARCHIVE_ANY_MS (its own may not be running) and only while the session runs no turn, which the
+  // app would refuse to archive; none once ARCHIVE_TTL_MS went by.
   const archives = new Map()
   const ARCHIVES_MAX = 50
   const ARCHIVE_ANY_MS = 15_000
@@ -365,7 +366,7 @@ export function createRegistry(now = () => Date.now()) {
     for (const [target, at] of archives) {
       const waited = now() - at
       if (waited > ARCHIVE_TTL_MS) archives.delete(target)
-      else if (target === sessionId || waited >= ARCHIVE_ANY_MS) {
+      else if (target === sessionId || (waited >= ARCHIVE_ANY_MS && sessions.get(target)?.running !== true)) {
         archives.delete(target)
         taken.push({ sessionId: target })
       }
