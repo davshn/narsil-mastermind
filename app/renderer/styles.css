@@ -307,6 +307,32 @@ body {
 /* A panel whose content just changed glows a little brighter for a moment. */
 .panel { transition: filter .6s ease; }
 .panel.is-fresh { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 75%, transparent)); }
+
+/* Starting up, once as the page loads: the bar drops in, each panel's frame opens from its top left corner and its
+   brackets flash, the map comes out of a blur, then each title with its rule, then what the panels hold. The panels
+   go in turn, left column, chat, right column. Each animation only holds its first state before it starts, so once
+   they end every element is as its own rules draw it. */
+@media (prefers-reduced-motion: no-preference) {
+  .top { animation: boot-drop .4s ease-out backwards; }
+  #brief { --boot: 100ms; }
+  #ideas { --boot: 170ms; }
+  #chat { --boot: 240ms; }
+  #conversations { --boot: 310ms; }
+  #plan { --boot: 380ms; }
+  #warnings { --boot: 450ms; }
+  .panel > .frame { animation: boot-frame .5s cubic-bezier(.2, .7, .2, 1) var(--boot, 0ms) backwards; }
+  .panel::before, .panel::after { animation: boot-flash .5s ease-out calc(var(--boot, 0ms) + 350ms) backwards; }
+  .map-area { animation: boot-map .8s ease-out .3s backwards; }
+  .panel h2 { animation: boot-fade .35s ease-out calc(var(--boot, 0ms) + 500ms) backwards; }
+  .panel h2::after { transform-origin: left center; animation: boot-rule .5s ease-out calc(var(--boot, 0ms) + 600ms) backwards; }
+  .panel .body > :not(h2) { animation: boot-fade .5s ease-out calc(var(--boot, 0ms) + 700ms) backwards; }
+}
+@keyframes boot-drop { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes boot-frame { from { clip-path: polygon(0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0); } }
+@keyframes boot-flash { from { opacity: 0; } 60% { opacity: 1; filter: brightness(1.9); } }
+@keyframes boot-map { from { opacity: 0; filter: blur(6px) brightness(1.8); } }
+@keyframes boot-fade { from { opacity: 0; } }
+@keyframes boot-rule { from { transform: scaleX(0); } }
 .warn.is-fresh { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--amber) 85%, transparent)); }
 
 #brief .body { min-height: 84px; }
