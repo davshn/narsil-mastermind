@@ -69,7 +69,9 @@ const CORE = 54;
 export const CORE_AT = { x: CX, y: CY, r: CORE };
 /** Where spokes and pulses meet the core: outside the context ring. */
 const HUB = CORE + 8;
-const FONT = 'font-family="SF Mono, ui-monospace, Menlo, monospace"';
+const FONT = 'font-family="Bahnschrift, Segoe UI, sans-serif"';
+/** How long the segmented ring around the core takes to go round once. */
+const SPIN_MS = 120_000;
 // How long each moment of the map lasts, in milliseconds.
 export const PULSE_MS = 800;
 const RIPPLE_MS = 450;
@@ -89,6 +91,8 @@ const indexOf = (id) => STATIONS.findIndex(s => s.id === id);
 const n1 = (v) => (Math.round(v * 10) / 10).toString();
 /** A moment on the drawing's own clock, which starts at zero each time it is drawn; a past moment is negative. */
 const clock = (ms) => `${(ms / 1000).toFixed(3)}s`;
+/** A station's node: a hexagon with flat top and bottom, its corners `r` from the centre. */
+const hexagon = (x, y, r) => Array.from({ length: 6 }, (_, k) => `${n1(x + r * Math.cos((k * Math.PI) / 3))},${n1(y + r * Math.sin((k * Math.PI) / 3))}`).join(' ');
 /** Where a straight line from `from` to `to` meets the circle of radius `r` around `from`. */
 function edge(from, to, r) {
     const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
@@ -225,16 +229,17 @@ function station(s, i, { entries, board, now, c, names }) {
         under += hand(NODE + 4, 2.2, 60_000, false) + hand(NODE + 8, 1.2, 600_000, true);
     }
     // A lit node wears a ring of its color while something runs; afterwards the ring fades back to the resting line.
-    const lit = `<circle cx="${x}" cy="${y}" r="${NODE}" fill="none" stroke="${color}" stroke-width="1.2"`;
+    const node = hexagon(p.x, p.y, NODE + 2);
+    const lit = `<polygon points="${node}" fill="none" stroke="${color}" stroke-width="1.4"`;
     const cooling = running.length > 0
         ? `${lit}/>`
         : isLit || isAlarm
-            ? `${lit} opacity="0"><animate attributeName="opacity" values="1;0" begin="${clock(-fade)}" dur="${clock(span)}" fill="freeze"/></circle>`
+            ? `${lit} opacity="0"><animate attributeName="opacity" values="1;0" begin="${clock(-fade)}" dur="${clock(span)}" fill="freeze"/></polygon>`
             : '';
     const glyphColor = isAlarm ? c.red : isLit ? hot : s.id === 'memory' && count > 0 ? main : c.ash;
     // The words stand on a rim of the ground's own color, so a line that passes behind them never strikes them through.
     const rim = `paint-order="stroke" stroke="${c.ground}" stroke-width="3.5" stroke-linejoin="round"`;
-    let over = `<circle cx="${x}" cy="${y}" r="${NODE}" fill="${c.raised}" stroke="${c.line}" stroke-width="1.2"/>${cooling}` +
+    let over = `<polygon points="${node}" fill="${c.raised}" stroke="${c.line}" stroke-width="1.2"/>${cooling}` +
         `<path transform="translate(${x} ${y}) scale(1.3)" d="${s.icon}" fill="none" stroke="${glyphColor}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>` +
         `<text x="${x}" y="${n1(p.y + NODE + 18)}" text-anchor="middle" ${FONT} font-size="16" font-weight="600" ${rim} fill="${c.bone}">${names[s.id]}</text>`;
     if (count > 0) {
@@ -310,7 +315,7 @@ function drawWith(board, now, narsil) {
     // No ground of its own: the pane shows through, and the rim around the words is the pane's color.
     let body = '';
     // Contours around the core.
-    for (const [rx, ry] of [[76, 72], [110, 103], [144, 134]]) {
+    for (const [rx, ry] of [[110, 103], [144, 134]]) {
         body += `<ellipse cx="${CX}" cy="${CY}" rx="${rx}" ry="${ry}" fill="none" stroke="${c.line}" stroke-width=".7" opacity=".45" stroke-dasharray="2 5"/>`;
     }
     // Spokes first, then whatever flies along them, then the nodes on top.
@@ -327,6 +332,7 @@ function drawWith(board, now, narsil) {
     });
     const scene = { entries: recent, board, now, c, names: WORDS.stations };
     const drawn = STATIONS.map((s, i) => station(s, i, scene));
+    body += hud(now, c);
     body += drawn.map(d => d.under).join('');
     body += trail(recent, now, c);
     /** The two ends of an entry's spoke: where it starts (the core or the agents station) and its own station. */
@@ -425,6 +431,21 @@ function drawWith(board, now, narsil) {
     }
     // Twice the viewBox, so the picture fills whatever room the pane gives it.
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 2}" height="${H * 2}">${lightRules()}${body}</svg>`;
+}
+/**
+ * The rings of a head-up display around the core: a scale with a long mark toward each station, and a segmented
+ * ring that turns once in SPIN_MS, kept still where the person asked for less motion.
+ */
+function hud(now, c) {
+    const ring = (r) => `cx="${CX}" cy="${CY}" r="${r}" fill="none" transform="rotate(-90 ${CX} ${CY})"`;
+    const step = 360 / STATIONS.length;
+    return (`<style>.hud-spin{transform-origin:${CX}px ${CY}px;animation:hud-spin ${clock(SPIN_MS)} linear infinite}` +
+        `@keyframes hud-spin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion: reduce){.hud-spin{animation:none}}</style>` +
+        `<circle ${ring(CORE + 19)} stroke="${c.line}" stroke-width="5" pathLength="360" stroke-dasharray=".5 4.5" stroke-dashoffset=".25"/>` +
+        `<circle ${ring(CORE + 19)} stroke="${c.accent}" stroke-width="8" pathLength="360" stroke-dasharray="1 ${step - 1}" stroke-dashoffset=".5" opacity=".75"/>` +
+        `<g class="hud-spin" style="animation-delay:${clock(-(now % SPIN_MS))}">` +
+        `<circle ${ring(CORE + 29)} stroke="${c.accent}" stroke-width="2.4" pathLength="100" stroke-dasharray="18 3 6 3 30 6 4 30" opacity=".55"/></g>` +
+        `<circle ${ring(CORE + 34)} stroke="${c.line}" stroke-width=".8" opacity=".8"/>`);
 }
 function escapeXml(text) {
     return text.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
