@@ -75,6 +75,7 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
       return { value: { status: 201, ok: true, headers: {}, text: '' } }
     }
     if (method === 'GET' && path === '/window') return json(200, { open: hub.isWindowOpen })
+    if (method === 'POST' && path === '/sessions/local_abc-123/chat') return json(200, { at: 1234 })
     if (method === 'POST' && path === '/asks') return json(201, { id: 'ask-1' })
     if (method === 'GET' && path === '/asks') return json(200, hub.pending)
     if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
@@ -541,7 +542,7 @@ test('your message and the answer show on the map and in the chat', async ($, on
   ])
   expect(chats(mod.posts)).toEqual([
     { from: 'you', text: 'Fix the login' },
-    { from: 'claude', text: 'Fixed: the token expired.' },
+    { from: 'claude', text: 'Fixed: the token expired.', summarizing: true },
   ])
 })
 
@@ -1014,6 +1015,54 @@ test('without a way to ask a model, a finished turn with the window open still r
   const last = mod.posts.filter(p => p.path === '/sessions').at(-1)?.body
   expect(last?.status).toBe('done')
   expect(last?.suggestion).toBe(undefined)
+})
+
+test('an answer goes to the chat as being summarized, then its summary from Haiku while the window is open', async ($, on) => {
+  const asked: { system?: string; prompt?: string }[] = []
+  on('model.complete', (_, e) => {
+    asked.push(e as never)
+    const isSummary = String((e as { system?: string }).system).includes('aloud')
+    return { value: { isAnswered: true, text: isSummary ? 'Arreglé el login.' : 'NONE', usage: { input_tokens: 1, output_tokens: 1 }, model: 'haiku' } } as never
+  })
+  const mod = engine(on)
+  mod.hub.isWindowOpen = true
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'arréglalo', turnId: 't1' } as never)
+  await $.turn.complete({ ...(complete('answer') as object), answer: '## Hecho\n\nCambié `hooks/login.ts`.' } as never)
+  await clock.settle()
+
+  expect(chats(mod.posts).at(-1)).toEqual({ from: 'claude', text: '## Hecho\n\nCambié `hooks/login.ts`.', summarizing: true })
+  const spoken = mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat/spoken').map(p => p.body)
+  expect(spoken).toEqual([{ at: 1234, spoken: 'Arreglé el login.' }])
+  expect(asked.some(request => String(request.prompt).includes('hooks/login.ts'))).toBe(true)
+})
+
+test('a report goes to the chat as it is, and with the window closed no summary is asked', async ($, on) => {
+  let asked = 0
+  on('model.complete', () => {
+    asked++
+    return { value: { isAnswered: true, text: 'NONE', usage: { input_tokens: 1, output_tokens: 1 }, model: 'haiku' } } as never
+  })
+  const mod = engine(on)
+  const clock = mock.clock(on, { now: 1_000_000 })
+  await start($)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await $.turn.complete({ ...(complete('answer') as object), answer: 'Respuesta larga.' } as never)
+  await clock.settle()
+  await $.turn.start({ text: 'go', turnId: 't2' } as never)
+  await $.turn.complete({ ...(complete('answer') as object), answer: 'STATUS: done\nDECISION: none\nSUMMARY: Listo.' } as never)
+  await clock.settle()
+
+  expect(chats(mod.posts).slice(-3)).toEqual([
+    { from: 'claude', text: 'Respuesta larga.', summarizing: true },
+    { from: 'you', text: 'go' },
+    { from: 'claude', text: 'STATUS: done\nDECISION: none\nSUMMARY: Listo.' },
+  ])
+  expect(mod.posts.filter(p => p.path === '/sessions/local_abc-123/chat/spoken').map(p => p.body)).toEqual([{ at: 1234, spoken: '' }])
+  expect(asked).toBe(0)
 })
 
 test('a stop from the window ends the running turn within a second, and the session reports it stopped until its next turn', async ($, on) => {

@@ -2,7 +2,7 @@
 // draws its mind map, its chat and its folder's project, and queues what the
 // person writes or dictates, reads aloud what is new, and approves by voice.
 import { activityHead, activityMark, createActivity, withActivity } from './activity.js'
-import { approvalNote, createApprover, spellWake, spokenName } from './approve.js'
+import { approvalNote, createApprover, spokenName } from './approve.js'
 import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { setupBrowser } from './browser.js'
 import { setupSwitches } from './switches.js'
@@ -182,6 +182,7 @@ const speaker = createSpeaker({
   play,
   onState: state => {
     isSpeaking = state === 'speaking'
+    void api.voice?.speaking?.(isSpeaking)
     showSpeaker()
     if (state === 'idle' && replier.idle({ shown: current?.sessionId, isMuted: speaker.isMuted(), isHeld: isAskHeld })) {
       void api.voice?.dictate({ reply: true })
@@ -262,7 +263,7 @@ function showBriefing(said) {
   card.append(head, list, actions)
   briefingCard.replaceChildren(card)
   briefingCard.hidden = false
-  speaker.add(spellWake(briefingText(said)))
+  speaker.add(briefingText(said))
 }
 
 function followBriefing(sessions) {
@@ -583,7 +584,7 @@ async function tick() {
   showLevel(sessions)
   knownSessions = sessions
   followBriefing(sessions)
-  for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(spellWake(line))
+  for (const line of notices.sessions(sessions, next.shown?.sessionId)) speaker.add(line)
   names = new Map(sessions.map(s => [s.sessionId, sessionName(s, sessions)]))
   const events = await api.events(boards.since)
   if (events !== null) {
@@ -609,11 +610,11 @@ async function tick() {
     if (taken) tell(taken)
     const answers = reader.chat(current.sessionId, sessionName(current), chat)
     if (answers.length > 0 && !speaker.isMuted()) replier.answered(current.sessionId, chat, { isAsked: (current.next?.replies.length ?? 0) > 0 })
-    for (const text of answers) speaker.add(spellWake(text))
+    for (const text of answers) speaker.add(text)
     if (readOnShow === current.sessionId) {
       readOnShow = undefined
       const last = reader.last(sessionName(current), chat)
-      speaker.add(spellWake(last ?? 'Todavía no tiene respuestas.'))
+      speaker.add(last ?? 'Todavía no tiene respuestas.')
     }
   }
   drawBoard(current?.sessionId !== before)
@@ -628,8 +629,7 @@ async function tick() {
   // already drawn is named so it is not sent again; another session starts without one.
   // Warnings also says what every session needs: the spending brake, what waits on you, CI and branches.
   const alerts = orchestrationWarnings(sessions)
-  // «Narsil» read aloud would wake a dictation: it is spelled out.
-  for (const line of reader.warnings(alerts)) speaker.add(spellWake(line))
+  for (const line of reader.warnings(alerts)) speaker.add(line)
   const isNewSession = current?.sessionId !== projectOf
   const known = isNewSession ? undefined : heldPicture
   const record = current === undefined ? { project: null } : await api.project(current.sessionId, known)

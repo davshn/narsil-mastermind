@@ -10,20 +10,33 @@ const STATUS_WORDS = {
 }
 const NO_DECISION = /^(none|ninguna|no|-)\.?$/i
 const ENDS_SENTENCE = /[.!?…:;]$/
-// Longer than this, a path is not read.
-const PATH_MAX = 25
+const SENTENCE_END = /(?<=[.!?…]["»)\]]*)\s+/
+// A path (a slash or backslash between letters) or a file name (a name and a usual file extension), as one token.
+const PATH = /[\p{L}\p{N}_.~:-][\\/][\p{L}\p{N}_.~-]/u
+const FILE_NAME =
+  /^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*\.(c?js|mjs|jsx|tsx?|json|md|txt|ya?ml|toml|html?|css|py|go|rs|kts?|java|cs|swift|rb|php|sh|ps1|sql|xml|lock|log|env)$/iu
+// Without a summary, an answer is read by this many sentences.
+const BRIEF_SENTENCES = 2
+/** How long an answer being summarized waits for its summary before it is read briefly. */
+export const SPOKEN_WAIT_MS = 20_000
 // What one request asks Fish Audio to say, at most: about 20 s of speech, which its free model makes in about 10 s,
 // so the next piece is ready before this one ends. Longer pieces took it over 30 s.
 const PIECE_MAX = 300
 
-// One line of Markdown as it is heard: no marks, links by their text, no addresses or long paths.
+// A word as it is heard: none for a path or a file name, with the marks around it kept.
+function speakWord(token) {
+  const [, before, core, after] = /^([("'«“¿¡]*)(.*?)([)"'»”.,;:!?]*)$/su.exec(token)
+  return core && (PATH.test(core) || FILE_NAME.test(core)) ? `${before}${after}` : token
+}
+
+// One line of Markdown as it is heard: no marks, links by their text, no addresses, paths or file names.
 function speakLine(line) {
   return line
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d{1,3}[.)]\s+)/, '')
-    .replace(/`([^`]+)`/g, (_, code) => (code.length > PATH_MAX && /[\\/]/.test(code) ? '' : code))
+    .replace(/`([^`]+)`/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/https?:\/\/\S+/g, '')
-    .replace(/\S*[\\/]\S*/g, token => (token.length > PATH_MAX ? '' : token))
+    .replace(/\S+/g, speakWord)
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1$2')
     .replace(/\s+/g, ' ')
@@ -31,7 +44,7 @@ function speakLine(line) {
     .trim()
 }
 
-/** An answer as it is read: whole, without code blocks, tables, link addresses or long paths. */
+/** An answer as it is read: whole, without code blocks, tables, link addresses, paths or file names. */
 export function spokenText(markdown) {
   const withoutCode = String(markdown ?? '').replace(/^\s*(```|~~~)[^\n]*\n[\s\S]*?(^\s*\1\s*$|$(?![\s\S]))/gm, '\n')
   const sentences = []
@@ -42,6 +55,15 @@ export function spokenText(markdown) {
     sentences.push(ENDS_SENTENCE.test(line) ? line : `${line}.`)
   }
   return sentences.join(' ')
+}
+
+/** An answer without its summary, as it is read: its first sentences, without titles. */
+export function briefText(markdown) {
+  const body = String(markdown ?? '')
+    .split(/\r?\n/)
+    .filter(line => !/^\s{0,3}#{1,6}\s/.test(line))
+    .join('\n')
+  return spokenText(body).split(SENTENCE_END).slice(0, BRIEF_SENTENCES).join(' ')
 }
 
 // A report field's text: its line, and the lines after it up to the next field.
@@ -73,7 +95,7 @@ export function reportSpeech(text, name) {
 export function pieces(text, max = PIECE_MAX) {
   // A sentence ends at its marks followed by a space: a dot inside README.md or v1.2 does not end one.
   const sentences = String(text ?? '')
-    .split(/(?<=[.!?…]["»)\]]*)\s+/)
+    .split(SENTENCE_END)
     .map(s => s.trim())
     .filter(Boolean)
   const out = []
@@ -99,35 +121,52 @@ export function pieces(text, max = PIECE_MAX) {
   return out
 }
 
+// An answer as it is read: a report by its own lines, else by its spoken summary, else briefly.
+function answerSpeech(entry, name) {
+  return reportSpeech(entry.text, name) ?? (typeof entry.spoken === 'string' && entry.spoken.trim() ? spokenText(entry.spoken) : briefText(entry.text))
+}
+
 /**
  * Decides what is new to read: the shown session's answers that arrive while it is shown (reports with the decision
- * first), and warnings when they appear. What is there when the window opens, or switches session, is not read.
+ * first), and warnings when they appear. What is there when the window opens, or switches session, is not read, nor
+ * what a session rebuilt (seeded), which is already old. An answer being summarized waits for its summary, up to
+ * SPOKEN_WAIT_MS, and the ones after it wait with it, so they are read in order.
  */
 export function createReader() {
   let shown
   let lastAt = -Infinity
+  // The answers taken and not read yet, oldest first: { at, takenAt }.
+  let waiting = []
   let seenWarnings
 
   return {
-    chat(sessionId, name, chat) {
+    chat(sessionId, name, chat, now = Date.now()) {
       const latest = chat.reduce((most, entry) => Math.max(most, entry.at ?? -Infinity), -Infinity)
       if (sessionId !== shown) {
         shown = sessionId
         lastAt = latest
+        waiting = []
         return []
       }
-      const fresh = chat.filter(entry => (entry.at ?? -Infinity) > lastAt)
+      for (const entry of chat) {
+        if ((entry.at ?? -Infinity) > lastAt && entry.from === 'claude' && entry.seeded !== true) waiting.push({ at: entry.at, takenAt: now })
+      }
       lastAt = Math.max(lastAt, latest)
-      return fresh
-        .filter(entry => entry.from === 'claude')
-        .map(entry => reportSpeech(entry.text, name) ?? spokenText(entry.text))
-        .filter(text => text !== '')
+      const read = []
+      while (waiting.length > 0) {
+        const entry = chat.find(item => item.at === waiting[0].at && item.from === 'claude')
+        if (entry?.summarizing === true && now - waiting[0].takenAt < SPOKEN_WAIT_MS) break
+        waiting.shift()
+        // Gone from the chat (a session rebuilt it): not read.
+        if (entry) read.push(answerSpeech(entry, name))
+      }
+      return read.filter(text => text !== '')
     },
-    /** What is read on switching to a session: its last answer, a report as a report; undefined when it has none. */
+    /** What is read on switching to a session: its last answer, as answers are read; undefined when it has none. */
     last(name, chat) {
       const entry = chat.filter(item => item.from === 'claude' && typeof item.text === 'string').at(-1)
       if (!entry) return undefined
-      return (reportSpeech(entry.text, name) ?? spokenText(entry.text)) || undefined
+      return answerSpeech(entry, name) || undefined
     },
     warnings(lines) {
       const before = seenWarnings

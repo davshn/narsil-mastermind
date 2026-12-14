@@ -110,6 +110,8 @@ contextBridge.exposeInMainWorld('mastermind', {
     dictate: options => ipcRenderer.invoke('voice:dictate', { reply: options?.reply === true }),
     // Mutes the microphone (true) or turns it back on (false), kept across restarts; answers the voice's state.
     mute: isOn => ipcRenderer.invoke('voice:mute', isOn === true),
+    // Tells the voice whether the page is reading aloud, so "Narsil" in its own voice opens nothing.
+    speaking: isOn => ipcRenderer.invoke('voice:speaking', isOn === true),
     // Fish Audio's voice for a piece of text: { audio, tier? } (base64 MP3) or { error, message?, tier? };
     // tier 'paid' when the paid model read it.
     say: text => ipcRenderer.invoke('voice:say', text),

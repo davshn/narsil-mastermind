@@ -107,14 +107,14 @@ function setup() {
   return { switcher, spoken, shown, at: ms => (clock += ms) }
 }
 
-test('the window shows the session named and says so, without «Narsil», which would wake the ear', () => {
+test('the window shows the session named and says so, by its whole name', () => {
   const { switcher, spoken, shown } = setup()
   assert.equal(switcher.dictation('ve a la conversación narsil-pet', SESSIONS, 'check'), true)
   assert.deepEqual(shown, ['pet'])
-  assert.deepEqual(spoken, ['Ahora veo pet.'])
+  assert.deepEqual(spoken, ['Ahora veo narsil-pet.'])
   assert.equal(switcher.dictation('ve a la conversación check', SESSIONS, 'check'), true)
   assert.deepEqual(shown, ['pet'])
-  assert.equal(spoken.at(-1), 'Ya estás en check.')
+  assert.equal(spoken.at(-1), 'Ya estás en narsil-check.')
   assert.equal(switcher.dictation('sigue la que más me necesita', SESSIONS, 'check'), false)
   assert.deepEqual(shown, ['pet'])
 })
@@ -130,7 +130,7 @@ test('a name that fits several reads them numbered, and «la dos» picks one', (
   const { switcher, spoken, shown } = setup()
   assert.equal(switcher.dictation('ve a la conversación mastermind', SESSIONS, 'pet'), true)
   assert.deepEqual(shown, [])
-  assert.deepEqual(spoken, ['Hay dos con ese nombre. Uno: mastermind, en reposo. Dos: Orquestadora, en reposo. ¿Cuál? Dicta su número.'])
+  assert.deepEqual(spoken, ['Hay dos con ese nombre. Uno: narsil-mastermind, en reposo. Dos: Orquestadora, en reposo. ¿Cuál? Dicta su número.'])
   assert.equal(switcher.dictation('la dos', SESSIONS, 'pet'), true)
   assert.deepEqual(shown, ['boss'])
   assert.equal(spoken.at(-1), 'Ahora veo Orquestadora.')

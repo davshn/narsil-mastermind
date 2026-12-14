@@ -204,6 +204,7 @@ const SESSION_FIELDS = {
 // A session's chat: what you said and what Claude answered, the newest kept.
 const CHAT_LIMIT = 200
 const CHAT_TEXT_LIMIT = 100_000
+const SPOKEN_LIMIT = 2000
 
 // A refusal the server answers with its status code.
 export class Refusal extends Error {
@@ -455,23 +456,44 @@ export function createRegistry(now = () => Date.now()) {
     if (data?.from !== 'you' && data?.from !== 'claude') throw new Refusal(400, 'from is you or claude')
     const value = text(data.text, CHAT_TEXT_LIMIT)
     if (!value?.trim()) throw new Refusal(400, 'a chat entry has text')
-    const chat = [...(chats.get(sessionId) ?? []), { from: data.from, text: value, at: now() }]
+    const at = now()
+    // An answer the session is summarizing for the window to read waits for that summary (setSpoken).
+    const entry = { from: data.from, text: value, at, ...(data.from === 'claude' && data.summarizing === true ? { summarizing: true } : {}) }
+    const chat = [...(chats.get(sessionId) ?? []), entry]
     chats.set(sessionId, chat.slice(-CHAT_LIMIT))
     if (data.from === 'claude') lives.delete(sessionId)
+    return { at }
+  }
+
+  // The spoken summary of the answer sent at `at`; an empty one says there is none.
+  function setSpoken(sessionId, data) {
+    if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
+    if (typeof data?.at !== 'number' || typeof data.spoken !== 'string') throw new Refusal(400, 'a summary has at and spoken')
+    const entry = (chats.get(sessionId) ?? []).find(item => item.at === data.at && item.from === 'claude')
+    if (!entry) throw new Refusal(404, 'no answer at that time')
+    delete entry.summarizing
+    const spoken = text(data.spoken, SPOKEN_LIMIT)?.trim()
+    if (spoken) entry.spoken = spoken
   }
 
   // The chat a session rebuilt from its own conversation, which holds everything the hub was sent: it replaces what
   // the hub held, so nothing shows twice. Its entries keep their order, one millisecond apart, before any sent later.
+  // They are marked seeded, which the window does not read aloud, and keep the summary of an answer the hub held.
   function seedChat(sessionId, data) {
     if (!sessions.has(sessionId)) throw new Refusal(404, 'unknown session')
     if (!Array.isArray(data?.entries)) throw new Refusal(400, 'a seed has entries')
     const kept = data.entries
       .filter(entry => (entry?.from === 'you' || entry?.from === 'claude') && text(entry.text, CHAT_TEXT_LIMIT)?.trim())
       .slice(-CHAT_LIMIT)
+    const summaries = new Map((chats.get(sessionId) ?? []).filter(entry => entry.spoken).map(entry => [entry.text, entry.spoken]))
     const start = now() - kept.length
     chats.set(
       sessionId,
-      kept.map((entry, i) => ({ from: entry.from, text: text(entry.text, CHAT_TEXT_LIMIT), at: start + i })),
+      kept.map((entry, i) => {
+        const value = text(entry.text, CHAT_TEXT_LIMIT)
+        const spoken = entry.from === 'claude' ? summaries.get(value) : undefined
+        return { from: entry.from, text: value, at: start + i, seeded: true, ...(spoken ? { spoken } : {}) }
+      }),
     )
     return { seeded: true }
   }
@@ -624,6 +646,7 @@ export function createRegistry(now = () => Date.now()) {
     readChoice,
     addChat,
     seedChat,
+    setSpoken,
     readChat,
     setLive,
     setCommands,
