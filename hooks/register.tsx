@@ -244,10 +244,10 @@ async function sendCommands($: EngineInterface): Promise<void> {
 
 // A window message shaped as a slash command, with what follows the name; known says whether the session has it.
 async function slashCommand($: EngineInterface, text: string): Promise<{ command: string; args: string; isKnown: boolean } | undefined> {
-  const typed = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/.exec(text.trim())
-  if (!typed) return undefined
+  const [, command, args = ''] = /^\/([^\s/]+)(?:\s+([\s\S]*))?$/.exec(text.trim()) ?? []
+  if (!command) return undefined
   const known = await $.command.list().catch(() => [])
-  return { command: typed[1], args: typed[2] ?? '', isKnown: known.some(c => c.name === typed[1]) }
+  return { command, args, isKnown: known.some(c => c.name === command) }
 }
 
 // Runs it as if typed in the app, once the session is idle: its line and its output show in the chat.

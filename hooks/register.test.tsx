@@ -304,7 +304,7 @@ async function hubOf($: Parameters<TestBody>[0], on: On, health: (root: string) 
     const path = e.path.replace(/\\/g, '/')
     const name = Object.keys(HUB_FILES).find(file => path.endsWith(`/hub/${file}`))
     if (name) mod.hub.health = health(path.slice(0, -`/hub/${name}`.length))
-    return { value: name ? HUB_FILES[name] : '' }
+    return { value: (name && HUB_FILES[name]) ?? '' }
   })
   const clock = mock.clock(on, { now: 1_000_000 })
   await start($)
@@ -332,7 +332,7 @@ test('a hub with older code waits while an ask waits on you, and is told to quit
     const path = e.path.replace(/\\/g, '/')
     const name = Object.keys(HUB_FILES).find(file => path.endsWith(`/hub/${file}`))
     if (name) mod.hub.health = { version: 'old', root: path.slice(0, -`/hub/${name}`.length) }
-    return { value: name ? HUB_FILES[name] : '' }
+    return { value: (name && HUB_FILES[name]) ?? '' }
   })
   const clock = mock.clock(on, { now: 1_000_000 })
   await start($)
@@ -984,17 +984,17 @@ test("Claude's suggested next prompt goes with the report at once, until the nex
   const last = () => mod.posts.filter(p => p.path === '/sessions').at(-1)?.body
   expect(last()?.suggestion).toBe(undefined)
 
-  await $.prompt.suggest({ text: '  corre las pruebas  ' })
+  await $.prompt.suggest({ text: '  corre las pruebas  ', origin: { kind: 'suggestion' } })
   await clock.settle()
   expect(last()?.suggestion).toBe('corre las pruebas')
   await clock.advance(5000)
   expect(last()?.suggestion).toBe('corre las pruebas')
 
-  await $.prompt.suggest({ text: '   ' })
+  await $.prompt.suggest({ text: '   ', origin: { kind: 'suggestion' } })
   await clock.settle()
   expect(last()?.suggestion).toBe(undefined)
 
-  await $.prompt.suggest({ text: 'abre el PR' })
+  await $.prompt.suggest({ text: 'abre el PR', origin: { kind: 'suggestion' } })
   await $.turn.start({ text: 'abre el PR', turnId: 't2' } as never)
   await clock.settle()
   expect(last()?.suggestion).toBe(undefined)
