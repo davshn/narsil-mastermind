@@ -70,7 +70,9 @@ export async function startFiles($: EngineInterface): Promise<void> {
 export async function followFile($: EngineInterface, e: Record<string, unknown>, cwd: string): Promise<boolean> {
   const found = filesOf(e, cwd)
   if (!found) return false
-  shown = { files: added(shown.files, found.paths, found.via, await $.clock.now()) }
+  // The time first: the list is read and replaced with no wait between, so two calls at once each keep the other's file.
+  const at = await $.clock.now()
+  shown = { files: added(shown.files, found.paths, found.via, at) }
   await update($, files, () => shown)
   return true
 }
