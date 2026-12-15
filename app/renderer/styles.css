@@ -117,7 +117,7 @@ body {
 .term-bar button:hover { color: #5fd3c6; }
 .term-screen { flex: 1; min-height: 0; }
 /* Archivos: the list on the left, the file shown on the right, as the Claude app's file pane. */
-.files-panel { position: absolute; inset: 0; z-index: 5; display: flex; gap: 6px; padding: 6px; border-radius: 3px; background: var(--well); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); color: var(--ink); font: 13px system-ui, sans-serif; }
+.files-panel { position: absolute; inset: 0; z-index: 5; display: flex; gap: 6px; padding: 6px; border-radius: 3px; background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); color: var(--ink); font: 13px system-ui, sans-serif; }
 .files-panel[hidden] { display: none; }
 .files-list { flex: 0 0 34%; min-width: 180px; margin: 0; padding: 0; list-style: none; overflow-y: auto; border-right: 1px solid color-mix(in srgb, var(--accent) 20%, transparent); }
 .files-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 3px; cursor: pointer; }
@@ -132,7 +132,7 @@ body {
 .files-bar button { height: 26px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 3px; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
 .files-bar button:hover:not(:disabled) { color: var(--accent); }
 .files-bar button:disabled { opacity: 0.35; cursor: default; }
-.files-view { flex: 1; min-height: 0; overflow: auto; padding: 8px; border-radius: 3px; background: var(--bg); }
+.files-view { flex: 1; min-height: 0; overflow: auto; padding: 8px; border-radius: 3px; background: var(--well); }
 .files-view pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px Consolas, 'Cascadia Mono', monospace; }
 .files-view img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
 .files-panel .empty { color: var(--muted); padding: 6px 8px; }
