@@ -15,6 +15,7 @@ const path = require('node:path')
 const { ATTACHED_MAX, attachmentsDir, createAttachments } = require('./attachments.cjs')
 const { createCapture } = require('./capture.cjs')
 const { createFinder } = require('./find-file.cjs')
+const { createSessionFiles } = require('./session-files.cjs')
 const { createBridge } = require('./bridge.cjs')
 const { createBrowser, lockSession } = require('./browser.cjs')
 const { createTerminal } = require('./terminal.cjs')
@@ -183,6 +184,27 @@ ipcMain.handle('link:open', (event, text) => {
   if (address === undefined) return false
   void shell.openExternal(address).catch(() => {})
   return true
+})
+
+// The files a session wrote or sent you (session-files.cjs): the page names a session and a path of its list, never
+// another path. A copy is saved where you choose, Descargas first.
+let filesOwner
+const sessionFiles = createSessionFiles({
+  sessions: () => bridge.sessions(),
+  shell,
+  saveDialog: async name => {
+    const chosen = await dialog.showSaveDialog(filesOwner, { title: 'Guardar una copia', defaultPath: path.join(app.getPath('downloads'), name) })
+    return chosen.canceled ? undefined : chosen.filePath
+  },
+})
+ipcMain.handle('files:list', (event, sessionId) => (isPage(event) ? sessionFiles.list(sessionId) : null))
+ipcMain.handle('files:preview', (event, sessionId, file) => (isPage(event) ? sessionFiles.preview(sessionId, file) : null))
+ipcMain.handle('files:reveal', (event, sessionId, file) => (isPage(event) ? sessionFiles.reveal(sessionId, file) : false))
+ipcMain.handle('files:open', (event, sessionId, file) => (isPage(event) ? sessionFiles.open(sessionId, file) : false))
+ipcMain.handle('files:save', (event, sessionId, file) => {
+  if (!isPage(event)) return false
+  filesOwner = BrowserWindow.fromWebContents(event.sender)
+  return sessionFiles.save(sessionId, file)
 })
 
 // Files attached to the next message: picked with the clip, dropped on the chat or pasted. Each is copied into

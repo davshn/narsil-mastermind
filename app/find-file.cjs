@@ -120,4 +120,7 @@ function createFinder({ places, attachments, repos = async () => [], entries = E
   return { find, found }
 }
 
-module.exports = { createFinder, nameFits }
+/** Whether a file's name says it holds a key, a token, a password or a secret, or is hidden. */
+const isSecretName = name => SECRET.test(String(name ?? ''))
+
+module.exports = { createFinder, nameFits, isSecretName }

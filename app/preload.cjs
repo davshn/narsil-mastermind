@@ -92,6 +92,15 @@ contextBridge.exposeInMainWorld('mastermind', {
     find: query => ipcRenderer.invoke('attach:find', query),
     found: id => ipcRenderer.invoke('attach:found', id),
   },
+  // The files a session wrote or sent you, for Archivos: list answers [{ path, name, folder, at, via, size, kind,
+  // canOpen }]; the rest take the session and one of those paths. preview answers { kind, text?, src?, isCut? }.
+  files: {
+    list: sessionId => ipcRenderer.invoke('files:list', String(sessionId ?? '')),
+    preview: (sessionId, file) => ipcRenderer.invoke('files:preview', String(sessionId ?? ''), String(file ?? '')),
+    reveal: (sessionId, file) => ipcRenderer.invoke('files:reveal', String(sessionId ?? ''), String(file ?? '')),
+    open: (sessionId, file) => ipcRenderer.invoke('files:open', String(sessionId ?? ''), String(file ?? '')),
+    save: (sessionId, file) => ipcRenderer.invoke('files:save', String(sessionId ?? ''), String(file ?? '')),
+  },
   // The repositories a conversation can be opened in: [{ name, path }].
   repos: () => ipcRenderer.invoke('repos:list'),
   // A new conversation in a repository of repos(), as a draft of the Claude app with what it is for; resolves whether it opened.
