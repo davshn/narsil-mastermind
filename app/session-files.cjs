@@ -1,7 +1,7 @@
 // The window's Archivos: the files a session wrote or sent you, as its mod reports them to the hub. The page names
 // a session and one of the paths this listed for it, never any other path: each action takes the path again from the
 // hub's list. A file is used only when it is on this computer (a drive path: never a share, a device or a stream),
-// is a file that is there, and its name does not say it holds a secret. Opening a file in its own app is only for
+// is a file that is there, and neither its name nor its folders say it holds a secret. Opening a file in its own app is only for
 // documents and pictures, never a script or a program, which Windows would run.
 'use strict'
 
@@ -12,8 +12,10 @@ const { isLocalFolder } = require('./local-folder.cjs')
 const { isSecretName } = require('./find-file.cjs')
 
 const SESSION_ID = /^local_[A-Za-z0-9-]{1,64}$/
-// Windows opens these as devices in any folder.
-const DEVICE = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?$/i
+// Windows opens these as devices in any folder, with any extension and spaces before it.
+const DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|com[\d¹²³]|lpt[\d¹²³])\s*(?:\..*)?$/i
+// Hidden folders that hold keys; any other folder is refused only when its name says it holds a secret.
+const KEY_FOLDERS = new Set(['.ssh', '.aws', '.azure', '.gnupg', '.kube', '.docker', '.password-store'])
 const TEXT_MAX = 1024 * 1024
 const IMAGE_MAX = 10 * 1024 * 1024
 
@@ -24,10 +26,11 @@ const TEXTS = new Set([
   '.sh', '.ps1', '.psm1', '.bat', '.cmd', '.sql', '.mermaid', '.mmd', '.diff', '.patch',
 ])
 const IMAGES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml' }
-// What may open in its own app: documents and pictures only.
+// What may open in its own app: documents and pictures that run nothing. A page or an SVG would run its script in the
+// browser, so they are seen in the window only.
 const OPENABLE = new Set([
-  '.md', '.markdown', '.txt', '.log', '.json', '.csv', '.tsv', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg',
-  '.html', '.htm', '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.rtf',
+  '.md', '.markdown', '.txt', '.log', '.json', '.csv', '.tsv', '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp',
+  '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.rtf',
 ])
 
 const extOf = name => path.extname(String(name)).toLowerCase()
@@ -49,7 +52,9 @@ function isUsablePath(file, platform) {
   if (!isLocalFolder(file, platform)) return false
   if (platform === 'win32' && file.indexOf(':', 2) !== -1) return false
   const name = path.basename(file)
-  return Boolean(name) && !DEVICE.test(name) && !isSecretName(name)
+  if (!name || DEVICE.test(name) || isSecretName(name)) return false
+  const folders = path.dirname(file).split(/[\\/]/).slice(1).filter(Boolean)
+  return !folders.some(folder => KEY_FOLDERS.has(folder.toLowerCase()) || (!folder.startsWith('.') && isSecretName(folder)))
 }
 
 /**

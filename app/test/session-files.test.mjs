@@ -118,11 +118,62 @@ test('save copies a listed file where the dialog says; a cancelled dialog copies
   assert.deepEqual(await readFile(join(dir, 'copy-chart.png')), PNG)
 })
 
-test('the kind follows the extension, and only documents and pictures open in their app', () => {
+test('the kind follows the extension, and only documents and pictures that run nothing open in their app', () => {
   assert.equal(kindOf('a.md'), 'markdown')
   assert.equal(kindOf('a.TS'), 'text')
   assert.equal(kindOf('a.svg'), 'image')
   assert.equal(kindOf('a.pdf'), 'other')
-  for (const name of ['a.md', 'b.PDF', 'c.png', 'd.docx', 'e.csv', 'f.html']) assert.equal(canOpen(name), true, name)
-  for (const name of ['a.exe', 'b.ps1', 'c.bat', 'd.cmd', 'e.js', 'f.vbs', 'g.lnk', 'h.msi', 'i.docm', 'j', 'k.hta', 'l.url']) assert.equal(canOpen(name), false, name)
+  for (const name of ['a.md', 'b.PDF', 'c.png', 'd.docx', 'e.csv']) assert.equal(canOpen(name), true, name)
+  const runs = ['a.exe', 'b.ps1', 'c.bat', 'd.cmd', 'e.js', 'f.vbs', 'g.lnk', 'h.msi', 'i.docm', 'j', 'k.hta', 'l.url', 'm.scf', 'n.library-ms', 'o.settingcontent-ms', 'p.appref-ms']
+  // A page or an SVG opened in the browser can run its script: they are seen in the window only.
+  for (const name of [...runs, 'q.html', 'r.htm', 's.svg', 'a.exe.', 'a.exe ']) assert.equal(canOpen(name), false, name)
+})
+
+test('a path is never used through a stream, a share, a device or a folder of keys', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'mastermind-files-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await mkdir(join(dir, 'dir.txt'))
+  await mkdir(join(dir, '.ssh'))
+  await mkdir(join(dir, 'secrets'))
+  await mkdir(join(dir, '.claude'))
+  for (const file of ['a.txt', 'a.exe', join('.ssh', 'config'), join('secrets', 'notes.md'), join('.claude', 'plan.md')]) await writeFile(join(dir, file), 'x')
+  const paths = [
+    join(dir, 'a.txt'),
+    join(dir, 'a.exe'),
+    join(dir, 'dir.txt'),
+    `${join(dir, 'a.txt')}:s`,
+    '\\\\srv\\s\\a.txt',
+    'C:a.txt',
+    join(dir, 'NUL.txt'),
+    join(dir, 'CONOUT$'),
+    join(dir, 'COM¹'),
+    `${join(dir, 'a.exe')}.`,
+    `${join(dir, 'a.exe')} `,
+    join(dir, '.ssh', 'config'),
+    join(dir, 'secrets', 'notes.md'),
+    join(dir, '.claude', 'plan.md'),
+  ]
+  const opened = []
+  const shown = []
+  const store = createSessionFiles({
+    sessions: async () => [{ sessionId: 'local_a', files: paths.map((path, at) => ({ path, at, via: 'written' })) }],
+    shell: { showItemInFolder: path => shown.push(path), openPath: async path => (opened.push(path), '') },
+    saveDialog: async () => join(dir, 'copy'),
+  })
+  assert.deepEqual(
+    (await store.list('local_a')).map(f => f.path),
+    [join(dir, 'a.txt'), join(dir, 'a.exe'), join(dir, '.claude', 'plan.md')],
+  )
+  for (const path of paths.filter(p => ![join(dir, 'a.txt'), join(dir, 'a.exe'), join(dir, '.claude', 'plan.md')].includes(p))) {
+    assert.equal(await store.preview('local_a', path), null, path)
+    assert.equal(await store.reveal('local_a', path), false, path)
+    assert.equal(await store.open('local_a', path), false, path)
+    assert.equal(await store.save('local_a', path), false, path)
+  }
+  assert.equal(await store.open('local_a', join(dir, 'a.exe')), false)
+  assert.equal(await store.preview('local_a', join(dir, 'A.TXT')), null)
+  assert.equal(await store.preview('local_b', join(dir, 'a.txt')), null)
+  assert.equal(await store.open('local_a', join(dir, 'a.txt')), true)
+  assert.deepEqual(opened, [join(dir, 'a.txt')])
+  assert.deepEqual(shown, [])
 })
