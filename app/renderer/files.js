@@ -38,7 +38,35 @@ export function fileRows(files, now) {
     }))
 }
 
-export function setupFiles(api, byId, sessionOf) {
+/**
+ * Runs `step`, then again every `every` ms while `isOpen()`. Each start is a new round: a step still waiting from an
+ * earlier round schedules nothing once it ends, so closing and opening again leaves one loop.
+ */
+export function createPoller(step, { isOpen, every = REFRESH_MS, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let round = 0
+  let timer
+  const run = async mine => {
+    try {
+      await step()
+    } catch {
+      // A failed read is tried again on the next round.
+    }
+    if (mine === round && isOpen()) timer = setTimer(() => void run(mine), every)
+  }
+  return {
+    start: () => {
+      clearTimer(timer)
+      void run(++round)
+    },
+    stop: () => {
+      clearTimer(timer)
+      round++
+    },
+  }
+}
+
+/** `timers` ({ setTimer, clearTimer }) stand in for the page's own in a check. */
+export function setupFiles(api, byId, sessionOf, timers = {}) {
   const panel = byId('files')
   const toggle = byId('open-files')
   const list = byId('files-list')
@@ -48,7 +76,6 @@ export function setupFiles(api, byId, sessionOf) {
   const status = byId('files-status')
   let picked
   let drawn = ''
-  let timer
   let session
 
   const say = text => {
@@ -151,19 +178,15 @@ export function setupFiles(api, byId, sessionOf) {
     }
   }
 
-  const loop = async () => {
-    await refresh()
-    if (!panel.hidden) timer = setTimeout(loop, REFRESH_MS)
-  }
+  const poller = createPoller(refresh, { isOpen: () => !panel.hidden, ...timers })
 
   const show = isOpen => {
     panel.hidden = !isOpen
     toggle.classList.toggle('on', isOpen)
     toggle.setAttribute('aria-pressed', String(isOpen))
-    clearTimeout(timer)
-    if (!isOpen) return
+    if (!isOpen) return poller.stop()
     window.dispatchEvent(new CustomEvent('tool-panel', { detail: 'files' }))
-    void loop()
+    poller.start()
   }
 
   const act = async (name, done, failed) => {

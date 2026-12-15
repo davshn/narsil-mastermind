@@ -9,8 +9,10 @@ import type { TestBody } from 'claude-code/testing'
 type On = Parameters<TestBody>[1]
 type $ = Parameters<TestBody>[0]
 
-function engine(on: On, failing = new Set<string>()) {
+function engine(on: On, failing = new Set<string>(), stored?: unknown) {
   const reports: Array<Record<string, unknown>> = []
+  // The list a session kept before a reload, as the engine hands it back.
+  if (stored) on('state.get', (_, e) => (e.key === 'files' ? { value: { value: { shape: 'files-1', value: stored }, version: 1 } } : { value: undefined }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: 'E:\\Proyectos\\landing' }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
@@ -33,8 +35,8 @@ function engine(on: On, failing = new Set<string>()) {
   return { reports, last: () => reports[reports.length - 1] ?? {} }
 }
 
-async function started($: $, on: On, failing?: Set<string>) {
-  const mod = engine(on, failing)
+async function started($: $, on: On, failing?: Set<string>, stored?: unknown) {
+  const mod = engine(on, failing, stored)
   const clock = mock.clock(on, { now: 1_000_000 })
   await $.session.start({ cwd: 'E:\\Proyectos\\landing', surface: 'desktop', isInteractive: true })
   await clock.settle()
@@ -112,4 +114,32 @@ test('the list keeps the newest 100', async ($, on) => {
   expect(listed.length).toBe(100)
   expect(listed[0]).toBe('E:\\Proyectos\\landing\\f104.md')
   expect(listed[99]).toBe('E:\\Proyectos\\landing\\f5.md')
+})
+
+test('two files written at once both go with the report', async ($, on) => {
+  const { mod, clock } = await started($, on)
+
+  await Promise.all([
+    call($, 'Write', { file_path: 'E:\\Proyectos\\landing\\a.md', content: '' }),
+    call($, 'Write', { file_path: 'E:\\Proyectos\\landing\\b.md', content: '' }),
+  ])
+  await clock.settle()
+
+  expect(paths(mod.last()).sort()).toEqual(['E:\\Proyectos\\landing\\a.md', 'E:\\Proyectos\\landing\\b.md'])
+})
+
+test("a subagent's file counts as the conversation's own", async ($, on) => {
+  const { mod, clock } = await started($, on)
+
+  await call($, 'Write', { file_path: 'E:\\Proyectos\\landing\\from-agent.md', content: '', agentId: 'agent-7' })
+  await clock.settle()
+
+  expect(paths(mod.last())).toEqual(['E:\\Proyectos\\landing\\from-agent.md'])
+})
+
+test('the list kept before a reload goes with the first report', async ($, on) => {
+  const kept = { files: [{ path: 'E:\\Proyectos\\landing\\old.md', at: 5, via: 'sent' }] }
+  const { mod } = await started($, on, undefined, kept)
+
+  expect(mod.last().files).toEqual(kept.files)
 })
