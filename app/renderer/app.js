@@ -24,6 +24,7 @@ import { EFFORTS, MODELS, choiceFrom, nowRunning, picked } from './tune.js'
 import { sprite } from './narsil/sprite.js'
 import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
+import { countsParts, createTrend, pingText, sparkPaths, stateCounts } from './telemetry.js'
 import { createReader, createSpeaker } from './speech.js'
 import { createVoicePulse } from './voice-pulse.js'
 import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
@@ -362,15 +363,44 @@ api.onPresence?.(event => {
   }
 })
 
-// The hub's status deciphers each time it changes.
+// The hub's telemetry: the sessions working, waiting on you and in error, deciphering each time a count changes;
+// how many worked over the last ten minutes; and how long the hub took to answer, beating at each answer.
+const hubCounts = hub.querySelector('.hub-counts')
+const hubArea = hub.querySelector('.hub-area')
+const hubLine = hub.querySelector('.hub-line')
+const hubPing = hub.querySelector('.hub-ping')
+const SPARK = { width: 96, height: 18 }
+const trend = createTrend()
 let hubText
-function showHub(isUp, count = 0) {
+function showHub(sessions, ping) {
+  const isUp = sessions !== null
   hub.classList.toggle('down', !isUp)
-  const text = isUp ? `Hub conectado · ${count} ${count === 1 ? 'sesión' : 'sesiones'}` : 'El hub no responde'
+  const parts = isUp ? countsParts(stateCounts(sessions)) : []
+  if (isUp) {
+    const now = Date.now()
+    trend.add(now, parts[0].count)
+    const spark = sparkPaths(trend.points(now), SPARK)
+    hubLine.setAttribute('d', spark.line)
+    hubArea.setAttribute('d', spark.area)
+    hubPing.textContent = pingText(ping)
+    hubPing.classList.remove('beat')
+    void hubPing.offsetWidth
+    hubPing.classList.add('beat')
+  }
+  const text = isUp ? parts.map(part => part.text).join(' ') : 'El hub no responde'
   if (text === hubText) return
   hubText = text
-  hub.textContent = text
-  decipherText(hub)
+  hubCounts.replaceChildren(...(isUp ? parts.map(countElement) : [text]))
+  decipher(hubCounts, textNodesOf(hubCounts, { isDeep: true }))
+}
+
+function countElement(part) {
+  const element = document.createElement('span')
+  element.className = `hub-count state-${part.state}${part.count > 0 ? ' is-live' : ''}`
+  const dot = document.createElement('span')
+  dot.className = 'hub-dot'
+  element.append(dot, part.text)
+  return element
 }
 
 /** The plan's 5-hour and weekly limits, as the sessions last read them. */
@@ -635,10 +665,11 @@ function drawBoard(force = false) {
 }
 
 async function tick() {
+  const asked = performance.now()
   const sessions = await api.sessions()
   if (sessions === null) {
     isHubDown = true
-    showHub(false)
+    showHub(null)
     return
   }
   // A hub that came back may be a new one, numbering its events from 1 again.
@@ -647,7 +678,7 @@ async function tick() {
     activity.restart()
   }
   isHubDown = false
-  showHub(true, sessions.length)
+  showHub(sessions, performance.now() - asked)
   followOpening(sessions)
   followApprovals(sessions)
   const next = nextShown({ sessions, chosen, awaited, now: Date.now() })
@@ -739,7 +770,7 @@ async function loop() {
   try {
     await tick()
   } catch {
-    showHub(false)
+    showHub(null)
   }
   if (!isAsking) {
     isAsking = true

@@ -75,7 +75,21 @@ body {
   border-inline: 2px solid var(--accent); clip-path: var(--notch);
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 16%, transparent), transparent 50%, color-mix(in srgb, var(--accent) 16%, transparent));
 }
-.hub { margin-left: auto; font-size: 12px; color: var(--muted); }
+.hub { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.hub-counts { display: flex; gap: 10px; }
+.hub-count { display: inline-flex; align-items: center; gap: 5px; }
+.hub-count.state-working { --state: #3b8bff; }
+.hub-count.state-waiting { --state: #f5b400; }
+.hub-count.state-error { --state: #f0435a; }
+.hub-count.is-live { color: var(--ink); }
+.hub-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--state); opacity: .35; }
+.hub-count.is-live .hub-dot { opacity: 1; box-shadow: 0 0 6px var(--state); }
+.hub-spark { width: 96px; height: 18px; overflow: visible; }
+.hub-line { fill: none; stroke: var(--accent); stroke-width: 1.3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hub-area { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.hub-ping { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; }
+.hub.down .hub-spark, .hub.down .hub-ping { display: none; }
+@media (max-width: 1280px) { .hub-spark { display: none; } }
 .top-actions { display: flex; gap: 6px; }
 .top-actions button { padding: 4px 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 0; clip-path: var(--notch); background: color-mix(in srgb, var(--accent) 6%, transparent); color: var(--ink); font: 12.5px var(--tech); letter-spacing: .03em; cursor: pointer; }
 .top-actions button:hover { color: var(--accent); }
@@ -338,6 +352,12 @@ body {
   .booting .panel h2::after { transform-origin: left center; animation: boot-rule .6s ease-out calc(var(--boot, 0ms) + 700ms) backwards; }
   .booting .panel .body > :not(h2) { animation: boot-fade .6s ease-out calc(var(--boot, 0ms) + 900ms) backwards; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .hub-count.state-working.is-live .hub-dot { animation: hub-live 1.6s ease-in-out infinite; }
+  .hub-ping.beat { animation: hub-beat .7s ease-out; }
+}
+@keyframes hub-live { 50% { opacity: .3; box-shadow: none; } }
+@keyframes hub-beat { from { color: var(--accent); text-shadow: 0 0 8px var(--accent); } }
 @keyframes boot-reveal { to { opacity: 1; } }
 @keyframes boot-scan { from { opacity: 1; transform: translateY(0); } 85% { opacity: 1; } to { opacity: 0; transform: translateY(100vh); } }
 @keyframes boot-drop { from { opacity: 0; transform: translateY(-14px); } }
