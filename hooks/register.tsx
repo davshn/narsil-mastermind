@@ -18,6 +18,7 @@ import { spokenSummary } from './speak'
 import { guessNext } from './suggest'
 import { takeArchives } from './archive'
 import type { Mood } from './mood'
+import { fileFields, followFile, startFiles } from './files/register'
 import { PROPOSE_TOOL_NAME, applyDecisions, hasProposals, projectName, proposalFields, proposeIdea, readTasks, startProposals } from './proposals/register'
 import { WARNINGS_TOOL_NAME, clearNext, followCall, setWarnings, startWork, workFields, workSections } from './work/register'
 import {
@@ -186,6 +187,7 @@ async function warningsFields($: EngineInterface): Promise<Record<string, unknow
     ...(prs ? { prs } : {}),
     ...workFields(),
     ...proposalFields(),
+    ...fileFields(),
   }
 }
 
@@ -540,6 +542,8 @@ export const register: Register = on => {
     await startWork($).catch(() => undefined)
     // propose_idea, for the window's Ideas.
     await startProposals($).catch(() => undefined)
+    // The files written or sent, for the window's Archivos.
+    await startFiles($).catch(() => undefined)
     return next(e)
   })
 
@@ -661,6 +665,8 @@ export const register: Register = on => {
         const ran = await next(e)
         feedToolEnd($, entry, e, ran)
         if (isActedOut && ran.isError === true) setMood($, 'scared')
+        // A file written or sent shows in the window's Archivos at once.
+        if (ran.isError !== true && (await followFile($, e as unknown as Record<string, unknown>, cwd).catch(() => false))) void report($).catch(() => undefined)
         const command = SHELL_TOOLS.has(e.tool) ? (e as { command?: unknown }).command : undefined
         if (typeof command === 'string' && isTestCommand(command) && ran.isError !== true) await gainXp($, 'tests').catch(() => undefined)
         return ran

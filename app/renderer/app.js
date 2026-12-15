@@ -7,6 +7,7 @@ import { briefing, briefingText, pickSnapshot, snapshotOf } from './briefing.js'
 import { setupBrowser } from './browser.js'
 import { setupSwitches } from './switches.js'
 import { setupTerminal } from './terminal.js'
+import { setupFiles } from './files.js'
 import { createCards } from './cards.js'
 import { cacheShort, conversationRows, keptOrder } from './conversations.js'
 import { createHeard } from './heard.js'
@@ -92,6 +93,7 @@ const note = $('chat-note')
 let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
+setupFiles(api, $, () => current?.sessionId)
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
 const attachedList = $('attached')

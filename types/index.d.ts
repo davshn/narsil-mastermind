@@ -65,8 +65,16 @@ export type ProposalsSession = {
   proposals: Proposal[]
 }
 
+/** A file the session wrote (Write, Edit, MultiEdit, NotebookEdit) or sent you (SendUserFile), and when. */
+export type SessionFile = { path: string; at: number; via: 'written' | 'sent' }
+
+/** The files the window's Archivos lists for this session, the newest first. */
+export type FilesSession = {
+  files: SessionFile[]
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'narsil-mastermind': { idea: Shaped<IdeaSession>; boss: Shaped<BossSession>; work: Shaped<WorkSession>; proposals: Shaped<ProposalsSession> }
+    'narsil-mastermind': { idea: Shaped<IdeaSession>; boss: Shaped<BossSession>; work: Shaped<WorkSession>; proposals: Shaped<ProposalsSession>; files: Shaped<FilesSession> }
   }
 }

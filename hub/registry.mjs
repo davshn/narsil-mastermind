@@ -87,6 +87,16 @@ const stepOf = value => {
   const by = text(value.by, 100)
   return { text: stepText, status, runner, ...(by ? { by } : {}) }
 }
+// The files the session wrote or sent, the newest first: the window lists them in Archivos and checks each path itself.
+const FILES_MAX = 100
+const FILE_VIAS = ['written', 'sent']
+const fileOf = value => {
+  if (!value || typeof value !== 'object') return undefined
+  const path = typeof value.path === 'string' && value.path && value.path.length <= 1000 && !value.path.includes('\0') ? value.path : undefined
+  const at = count(1e15)(value.at)
+  const via = oneOf(FILE_VIAS)(value.via)
+  return path === undefined || at === undefined || via === undefined ? undefined : { path, at, via }
+}
 // The repository's open pull requests, each with a web address the window opens in the browser; [] when none is open.
 const PRS_MAX = 10
 const prOf = value => {
@@ -198,6 +208,10 @@ const SESSION_FIELDS = {
   },
   notes: value => {
     const kept = Array.isArray(value) ? value.filter(note => typeof note === 'string' && note.trim()).map(note => note.slice(0, 300)).slice(0, NOTES_MAX) : []
+    return kept.length > 0 ? kept : undefined
+  },
+  files: value => {
+    const kept = Array.isArray(value) ? value.map(fileOf).filter(Boolean).slice(0, FILES_MAX) : []
     return kept.length > 0 ? kept : undefined
   },
 }

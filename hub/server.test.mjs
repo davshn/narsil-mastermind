@@ -467,6 +467,35 @@ test('a malformed step or warning is dropped; long ones are cut and the lists ca
   assert.equal(session.notes[1], 'note 0')
 })
 
+test('a session report keeps the files it wrote or sent, each with its path, when and how', async t => {
+  const { port } = await startHub(t)
+  const files = [
+    { path: 'E:\\x\\report.html', at: 1_700_000_000_000, via: 'sent' },
+    { path: 'E:\\x\\src\\app.ts', at: 1_699_999_999_000, via: 'written' },
+  ]
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', files } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.deepEqual(session.files, files)
+})
+
+test('a malformed file is dropped, and the list keeps the first 100', async t => {
+  const { port } = await startHub(t)
+  const files = [
+    { path: 'p'.repeat(1001), at: 1, via: 'written' },
+    { path: 'E:\\x\\a.md', at: -1, via: 'written' },
+    { path: 'E:\\x\\b.md', at: 1, via: 'read' },
+    { path: '', at: 1, via: 'sent' },
+    { path: 'E:\\x\\c\0.md', at: 1, via: 'sent' },
+    7,
+    ...Array.from({ length: 105 }, (_, i) => ({ path: `E:\\x\\f${i}.md`, at: i, via: 'written', extra: true })),
+  ]
+  await call(port, 'POST', '/sessions', { body: { sessionId: 'local_a1', cwd: 'E:/x', status: 'working', files } })
+  const [session] = (await call(port, 'GET', '/sessions')).json
+  assert.equal(session.files.length, 100)
+  assert.deepEqual(session.files[0], { path: 'E:\\x\\f0.md', at: 0, via: 'written' })
+  assert.equal(session.files[99].path, 'E:\\x\\f99.md')
+})
+
 test("a session report keeps the question its last wrap_up left you, with its reply buttons", async t => {
   const { port } = await startHub(t)
   const next = { ask: '¿Apruebas el plan?', replies: ['Sí, hazlo', 'Cambiar algo'] }

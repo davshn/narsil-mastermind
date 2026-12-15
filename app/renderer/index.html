@@ -16,6 +16,7 @@
       <button type="button" id="switch-remote" class="top-switch" role="switch" aria-checked="false" disabled><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>Control remoto</button>
       <button type="button" id="switch-autofix" class="top-switch" role="switch" aria-checked="false" disabled><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>Auto-fix</button>
       <button type="button" id="open-terminal" aria-pressed="false" title="Abrir una terminal en la carpeta de la conversación elegida">Terminal</button>
+      <button type="button" id="open-files" aria-pressed="false" title="Ver los archivos que escribió o te envió la conversación elegida">Archivos</button>
     </nav>
     <span id="level" class="level" hidden title="Nivel de Narsil"></span>
     <div id="limits" class="limits" aria-label="Límites del plan"></div>
@@ -68,6 +69,20 @@
             <button type="button" id="terminal-close" title="Cerrar el panel; la terminal sigue abierta">✕</button>
           </div>
           <div id="terminal-screen" class="term-screen"></div>
+        </section>
+        <section id="files" class="files-panel" hidden aria-label="Archivos">
+          <ul id="files-list" class="files-list" role="listbox" aria-label="Archivos de la conversación"></ul>
+          <div class="files-side">
+            <div class="files-bar">
+              <span id="files-title" class="files-title"></span>
+              <span id="files-status" class="files-status" role="status"></span>
+              <button type="button" id="files-reveal" title="Mostrar en su carpeta">Carpeta</button>
+              <button type="button" id="files-save" title="Guardar una copia donde elijas">Guardar copia</button>
+              <button type="button" id="files-open">Abrir</button>
+              <button type="button" id="files-close" title="Cerrar Archivos">✕</button>
+            </div>
+            <div id="files-view" class="files-view"></div>
+          </div>
         </section>
         <div id="asks" class="asks" aria-live="assertive" aria-label="Permisos y preguntas que esperan tu respuesta"></div>
         <div id="briefing" class="briefing" hidden aria-live="polite" aria-label="Lo que cambió mientras no estabas"></div>
