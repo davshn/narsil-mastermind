@@ -168,3 +168,37 @@ test('choosing another conversation clears the file picked and lists its own', a
   assert.equal(byId('files-title').textContent, 'Elige un archivo')
   assert.equal(byId('files-view').children[0].textContent, 'Elige un archivo de la lista para verlo.')
 })
+
+test('a read that fails does not end the loop', async () => {
+  const timers = []
+  let reads = 0
+  const poller = createPoller(
+    async () => {
+      reads++
+      throw new Error('gone')
+    },
+    { isOpen: () => true, setTimer: fn => (timers.push(fn), timers.length), clearTimer: () => {} },
+  )
+  poller.start()
+  await flush()
+  assert.equal(timers.length, 1)
+  timers.shift()()
+  await flush()
+  assert.equal(reads, 2)
+})
+
+test('Archivos closed and opened again while its list is read keeps one loop', async () => {
+  const nodes = {}
+  const byId = id => (nodes[id] ??= new Node(id))
+  const timers = []
+  const waiting = []
+  const api = { files: { list: () => new Promise(resolve => waiting.push(() => resolve([]))) } }
+  setupFiles(api, byId, () => 'local_a', { setTimer: fn => (timers.push(fn), timers.length), clearTimer: () => {} })
+  byId('open-files').click()
+  byId('files-close').click()
+  byId('open-files').click()
+  await flush()
+  for (const resolve of waiting.splice(0)) resolve()
+  await flush()
+  assert.equal(timers.length, 1)
+})

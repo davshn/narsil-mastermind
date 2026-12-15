@@ -46,7 +46,11 @@ export function createPoller(step, { isOpen, every = REFRESH_MS, setTimer = setT
   let round = 0
   let timer
   const run = async mine => {
-    await step()
+    try {
+      await step()
+    } catch {
+      // A failed read is tried again on the next round.
+    }
     if (mine === round && isOpen()) timer = setTimer(() => void run(mine), every)
   }
   return {
