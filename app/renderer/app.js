@@ -33,6 +33,7 @@ import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachm
 import { playChime } from './chime.js'
 import { createSwitcher } from './switch.js'
 import { orchestrationWarnings } from './warnings.js'
+import { createDecipher, textNodesOf } from './decipher.js'
 
 const api = window.mastermind
 
@@ -41,12 +42,29 @@ const api = window.mastermind
 // later does not replay it.
 const START_WAIT_MS = 10_000
 const START_MS = 3000
+// The titles decipher as they come in: the window's with the bar, each panel's with its own title (styles.css).
+const TOP_TITLE_MS = 100
+const PANEL_TITLE_MS = 600
+const decipher = createDecipher({
+  frame: requestAnimationFrame,
+  cancel: cancelAnimationFrame,
+  now: () => performance.now(),
+  isReduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+})
+const decipherText = element => decipher(element, textNodesOf(element))
 let hasStarted = false
 const startUp = () => {
   if (hasStarted) return
   hasStarted = true
   document.documentElement.classList.replace('preboot', 'booting')
   setTimeout(() => document.documentElement.classList.remove('booting'), START_MS)
+  const top = document.querySelector('.top h1')
+  if (top) setTimeout(() => decipherText(top), TOP_TITLE_MS)
+  for (const panel of document.querySelectorAll('.panel')) {
+    const title = panel.querySelector('h2')
+    const delay = parseFloat(getComputedStyle(panel).getPropertyValue('--boot')) || 0
+    if (title) setTimeout(() => decipherText(title), delay + PANEL_TITLE_MS)
+  }
 }
 void Promise.resolve(api.whenShown?.()).then(startUp, startUp)
 setTimeout(startUp, START_WAIT_MS)
@@ -88,8 +106,15 @@ const cards = createCards($('asks'), {
   nameOf: sessionId => names.get(sessionId) ?? 'otra sesión',
 })
 
+// New warnings decipher, line by line.
 const panels = createPanels(
   Object.fromEntries(PANELS.map(name => [name, { content: $(name).querySelector('.content'), panel: $(name) }])),
+  {
+    reveal: (name, content) => {
+      if (name !== 'warnings') return
+      for (const line of content.querySelectorAll('li, p')) decipher(line, textNodesOf(line, { isDeep: true }))
+    },
+  },
 )
 // Which session's project the panels show (another one redraws them without the glow), and the name of the
 // concept picture they hold.
@@ -337,9 +362,15 @@ api.onPresence?.(event => {
   }
 })
 
+// The hub's status deciphers each time it changes.
+let hubText
 function showHub(isUp, count = 0) {
   hub.classList.toggle('down', !isUp)
-  hub.textContent = isUp ? `Hub conectado · ${count} ${count === 1 ? 'sesión' : 'sesiones'}` : 'El hub no responde'
+  const text = isUp ? `Hub conectado · ${count} ${count === 1 ? 'sesión' : 'sesiones'}` : 'El hub no responde'
+  if (text === hubText) return
+  hubText = text
+  hub.textContent = text
+  decipherText(hub)
 }
 
 /** The plan's 5-hour and weekly limits, as the sessions last read them. */

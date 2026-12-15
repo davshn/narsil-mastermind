@@ -203,8 +203,9 @@ const PART = {
  * glows. `show(project, { isNewSession, alerts, steps, prs, branchPr, proposals, anduril, notes, audit })` draws a record (null: the folder
  * has none), the shown conversation's steps (or its repository's open pull requests, the branch's own marked) and Claude's warnings, the orchestration's warnings, and the repository's audit
  * (`{ state: 'done', findings }`, `{ state: 'error', message }`, or anything else to keep the last one drawn).
+ * `reveal(name, content)` is called for each panel as it glows.
  */
-export function createPanels(slots, { setTimer = setTimeout } = {}) {
+export function createPanels(slots, { setTimer = setTimeout, reveal = () => {} } = {}) {
   const drawn = new Map()
   let audit
 
@@ -224,6 +225,7 @@ export function createPanels(slots, { setTimer = setTimeout } = {}) {
       if (isFirst || isNewSession || (!project && name === 'brief')) continue
       slot.panel.classList.add('is-fresh')
       setTimer(() => slot.panel.classList.remove('is-fresh'), FRESH_MS)
+      reveal(name, slot.content)
     }
   }
 
