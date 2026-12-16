@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { GESTURES, createMeter, createSteady, createTrigger, cpuText, gestureLabel, nextFrameIn, pinchOf } from '../renderer/hands.js'
+import { GESTURES, createMeter, createSteady, createTrigger, cpuText, gestureAction, gestureLabel, nextFrameIn, pinchOf } from '../renderer/hands.js'
 
 test('a gesture counts once it holds for the frames asked, and a sure enough one only', () => {
   const steady = createSteady({ frames: 3, minScore: 0.6 })
@@ -42,6 +42,23 @@ test('a gesture that holds acts once, and again only after the hand let it go', 
   assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
   trigger.reset()
   assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
+})
+
+test('an open palm stops the reading, whatever the dictation does', () => {
+  for (const dictation of [undefined, 'idle', 'connecting', 'listening', 'sending']) {
+    assert.equal(gestureAction('Open_Palm', { dictation }), 'stop', String(dictation))
+  }
+})
+
+test('the index pointing up opens a dictation, but never ends one going on', () => {
+  for (const dictation of [undefined, 'idle', 'sending', 'error']) assert.equal(gestureAction('Pointing_Up', { dictation }), 'dictate', String(dictation))
+  for (const dictation of ['connecting', 'listening']) assert.equal(gestureAction('Pointing_Up', { dictation }), null, dictation)
+})
+
+test('every other gesture does nothing yet', () => {
+  for (const gesture of ['None', 'Closed_Fist', 'Thumb_Down', 'Thumb_Up', 'Victory', 'ILoveYou', 'Wave']) {
+    assert.equal(gestureAction(gesture, { dictation: 'idle' }), null, gesture)
+  }
 })
 
 test('every gesture MediaPipe knows has a Spanish name', () => {

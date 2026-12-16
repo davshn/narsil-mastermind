@@ -1,5 +1,5 @@
 // What the camera reads from MediaPipe's gesture recognizer, kept free of the page so the tests run it: the
-// gesture that holds, when it acts, the pinch, the frame rate and the CPU line of the camera's panel.
+// gesture that holds, when it acts and what it does, the pinch, the frame rate and the CPU line of the camera's panel.
 
 /** The gestures MediaPipe's model knows, by the names its results give. */
 export const GESTURES = ['None', 'Closed_Fist', 'Open_Palm', 'Pointing_Up', 'Thumb_Down', 'Thumb_Up', 'Victory', 'ILoveYou']
@@ -56,6 +56,19 @@ export function createTrigger() {
       last = 'None'
     },
   }
+}
+
+const DICTATING = new Set(['connecting', 'listening'])
+
+/**
+ * What a gesture that acts does, given the dictation's phase: 'stop' the reading aloud (an open palm), 'dictate'
+ * (the index pointing up opens a dictation, as "Narsil" does; never while one goes on, where it would end and send
+ * it), or null. No gesture answers a permission or a question.
+ */
+export function gestureAction(gesture, { dictation } = {}) {
+  if (gesture === 'Open_Palm') return 'stop'
+  if (gesture === 'Pointing_Up') return DICTATING.has(dictation) ? null : 'dictate'
+  return null
 }
 
 const WRIST = 0

@@ -9,6 +9,7 @@ import { setupSwitches } from './switches.js'
 import { setupTerminal } from './terminal.js'
 import { setupFiles } from './files.js'
 import { setupCamera } from './camera.js'
+import { gestureAction } from './hands.js'
 import { createCards } from './cards.js'
 import { cacheShort, conversationRows, keptOrder } from './conversations.js'
 import { createHeard } from './heard.js'
@@ -95,10 +96,13 @@ let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
-// An open palm held up stops the reading aloud, as speaking does. No gesture answers a permission or a question.
+// An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
+// "Narsil" does. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
-    if (gesture === 'Open_Palm') speaker.stop()
+    const action = gestureAction(gesture, { dictation: dictationPhase })
+    if (action === 'stop') speaker.stop()
+    else if (action === 'dictate') void api.voice?.dictate()
   },
 })
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
