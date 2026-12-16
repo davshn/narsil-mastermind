@@ -2,7 +2,7 @@
 <html lang="es" class="preboot">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Narsil Mastermind</title>
   <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
   <link rel="stylesheet" href="styles.css">
@@ -17,6 +17,7 @@
       <button type="button" id="switch-autofix" class="top-switch" role="switch" aria-checked="false" disabled><span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>Auto-fix</button>
       <button type="button" id="open-terminal" aria-pressed="false" title="Abrir una terminal en la carpeta de la conversación elegida">Terminal</button>
       <button type="button" id="open-files" aria-pressed="false" title="Ver los archivos que escribió o te envió la conversación elegida">Archivos</button>
+      <button type="button" id="open-camera" aria-pressed="false" title="Probar el reconocimiento de la mano con la cámara">Cámara</button>
     </nav>
     <span id="level" class="level" hidden title="Nivel de Narsil"></span>
     <div id="limits" class="limits" aria-label="Límites del plan"></div>
@@ -83,6 +84,25 @@
             </div>
             <div id="files-view" class="files-view"></div>
           </div>
+        </section>
+        <section id="camera" class="camera-panel" hidden aria-label="Cámara">
+          <div class="camera-bar">
+            <button type="button" id="camera-power" aria-pressed="false">Encender</button>
+            <select id="camera-device" aria-label="Cámara que se usa"></select>
+            <span id="camera-status" class="camera-status" role="status"></span>
+            <button type="button" id="camera-close" title="Cerrar el panel y apagar la cámara">✕</button>
+          </div>
+          <div class="camera-stage">
+            <video id="camera-video" muted playsinline></video>
+            <canvas id="camera-canvas"></canvas>
+          </div>
+          <dl class="camera-readout">
+            <dt>Gesto</dt><dd id="camera-gesture">—</dd>
+            <dt>Visto</dt><dd id="camera-seen">—</dd>
+            <dt>Pinza</dt><dd id="camera-pinch">—</dd>
+            <dt>Ritmo</dt><dd id="camera-rate">—</dd>
+            <dt>Consumo</dt><dd id="camera-cpu">—</dd>
+          </dl>
         </section>
         <div id="asks" class="asks" aria-live="assertive" aria-label="Permisos y preguntas que esperan tu respuesta"></div>
         <div id="briefing" class="briefing" hidden aria-live="polite" aria-label="Lo que cambió mientras no estabas"></div>

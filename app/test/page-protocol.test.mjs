@@ -10,16 +10,26 @@ import pageProtocol from '../page-protocol.cjs'
 const { PAGE_SCHEME, PAGE_URL, pageFile, pageResponse } = pageProtocol
 const APP = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
 
-// An app folder of the test's own: a page, its xterm, and files beside them the page has no business with.
+// An app folder of the test's own: a page, its xterm, MediaPipe and its model, and files beside them the page has no
+// business with.
 function appDir(t) {
   const dir = mkdtempSync(join(tmpdir(), 'mastermind-page-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  for (const folder of ['renderer/narsil', 'node_modules/@xterm/xterm/lib', 'node_modules/other', 'voice']) mkdirSync(join(dir, folder), { recursive: true })
+  const folders = ['renderer/narsil', 'node_modules/@xterm/xterm/lib', 'node_modules/@mediapipe/tasks-vision/wasm', 'node_modules/@mediapipe/other', 'node_modules/other', 'voice', 'assets/models']
+  for (const folder of folders) mkdirSync(join(dir, folder), { recursive: true })
   writeFileSync(join(dir, 'renderer/index.html'), '<!doctype html>')
   writeFileSync(join(dir, 'renderer/app.js'), 'export {}')
   writeFileSync(join(dir, 'renderer/narsil/hola.webp'), 'webp')
   writeFileSync(join(dir, 'renderer/notes.txt'), 'notes')
   writeFileSync(join(dir, 'node_modules/@xterm/xterm/lib/xterm.mjs'), 'export {}')
+  writeFileSync(join(dir, 'node_modules/@mediapipe/tasks-vision/vision_bundle.mjs'), 'export {}')
+  writeFileSync(join(dir, 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js'), 'loader()')
+  writeFileSync(join(dir, 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm'), 'wasm')
+  writeFileSync(join(dir, 'node_modules/@mediapipe/other/index.js'), 'secret()')
+  writeFileSync(join(dir, 'assets/models/gesture_recognizer.task'), 'model')
+  writeFileSync(join(dir, 'assets/narsil-icon.png'), 'png')
+  writeFileSync(join(dir, 'assets/models/notes.wasm'), 'wasm')
+  writeFileSync(join(dir, 'renderer/stray.task'), 'model')
   writeFileSync(join(dir, 'node_modules/other/index.js'), 'secret()')
   writeFileSync(join(dir, 'main.cjs'), 'secret()')
   writeFileSync(join(dir, 'voice/key.js'), 'secret()')
@@ -31,13 +41,17 @@ test("the window's page is at the scheme's own address", () => {
   assert.equal(pageFile(PAGE_URL, APP)?.file, join(APP, 'renderer', 'index.html'))
 })
 
-test('the scheme serves the page, its modules, its art and xterm, each as its type', async t => {
+test('the scheme serves the page, its modules, its art, xterm and MediaPipe with its model, each as its type', async t => {
   const dir = appDir(t)
   const served = [
     ['renderer/index.html', 'text/html; charset=utf-8', '<!doctype html>'],
     ['renderer/app.js', 'text/javascript; charset=utf-8', 'export {}'],
     ['renderer/narsil/hola.webp', 'image/webp', 'webp'],
     ['node_modules/@xterm/xterm/lib/xterm.mjs', 'text/javascript; charset=utf-8', 'export {}'],
+    ['node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', 'text/javascript; charset=utf-8', 'export {}'],
+    ['node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js', 'text/javascript; charset=utf-8', 'loader()'],
+    ['node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm', 'application/wasm', 'wasm'],
+    ['assets/models/gesture_recognizer.task', 'application/octet-stream', 'model'],
     ['renderer/app.js?v=2#top', 'text/javascript; charset=utf-8', 'export {}'],
   ]
   for (const [path, type, text] of served) {
@@ -55,6 +69,10 @@ test('nothing else on the disk is served: not the main process, another package,
     'main.cjs',
     'voice/key.js',
     'node_modules/other/index.js',
+    'node_modules/@mediapipe/other/index.js',
+    'assets/narsil-icon.png',
+    'assets/models/notes.wasm',
+    'renderer/stray.task',
     'renderer/notes.txt',
     'renderer/',
     'renderer',

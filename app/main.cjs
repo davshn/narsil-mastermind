@@ -31,6 +31,7 @@ const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { loadWindowKey } = require('./window-key.cjs')
 const { isLocalDirectory, isLocalFolder } = require('./local-folder.cjs')
 const { PAGE_SCHEME, PAGE_URL, pageResponse } = require('./page-protocol.cjs')
+const { allowsPermission, cpuPercent } = require('./camera.cjs')
 const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
@@ -113,6 +114,9 @@ ipcMain.handle('voice:saying', (event, text) => {
   if (isPage(event) && typeof text === 'string' && text.length <= 4000) voice?.saying(text)
   return null
 })
+
+// The camera's panel shows how much CPU the window spends while it recognizes gestures.
+ipcMain.handle('camera:cpu', event => (isPage(event) ? cpuPercent(app.getAppMetrics(), os.cpus().length) : null))
 
 // The window's voice out: the page asks for each piece it reads, and gets the
 // audio from Fish Audio. MASTERMIND_TTS_ENDPOINT points it at a stand-in (a check).
@@ -382,6 +386,8 @@ else
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null)
     protocol.handle(PAGE_SCHEME, request => pageResponse(request, __dirname))
+    // The camera goes to the page alone, for video only (camera.cjs).
+    session.defaultSession.setPermissionRequestHandler((contents, permission, answer, details) => answer(allowsPermission(permission, details)))
     openWindow()
   })
 app.on('window-all-closed', () => app.quit())

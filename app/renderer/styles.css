@@ -116,6 +116,20 @@ body {
 .term-bar button { height: 26px; padding: 0 10px; border: 1px solid #5fd3c655; border-radius: 3px; background: transparent; color: #d8e1e8; cursor: pointer; font: inherit; }
 .term-bar button:hover { color: #5fd3c6; }
 .term-screen { flex: 1; min-height: 0; }
+/* The camera's test mode: the picture mirrored like a looking glass, the hand drawn over it, and what it reads. */
+.camera-panel { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 3px; background: #0a0e12; border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); color: #d8e1e8; font: 12px system-ui, sans-serif; }
+.camera-panel[hidden] { display: none; }
+.camera-bar { display: flex; gap: 6px; align-items: center; }
+.camera-bar button, .camera-bar select { height: 26px; padding: 0 10px; border: 1px solid #5fd3c655; border-radius: 3px; background: transparent; color: #d8e1e8; font: inherit; }
+.camera-bar button { cursor: pointer; }
+.camera-bar button:hover, .camera-bar button.on { color: #5fd3c6; }
+.camera-bar select option { background: #0a0e12; }
+.camera-status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.8; }
+.camera-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
+.camera-stage video, .camera-stage canvas { grid-area: 1 / 1; max-width: 100%; max-height: 100%; transform: scaleX(-1); }
+.camera-readout { display: grid; grid-template-columns: max-content 1fr max-content 1fr; gap: 4px 12px; margin: 0; }
+.camera-readout dt { opacity: 0.7; }
+.camera-readout dd { margin: 0; font-variant-numeric: tabular-nums; }
 /* Archivos: the list on the left, the file shown on the right, as the Claude app's file pane. */
 .files-panel { position: absolute; inset: 0; z-index: 5; display: flex; gap: 6px; padding: 6px; border-radius: 3px; background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); color: var(--ink); font: 13px system-ui, sans-serif; }
 .files-panel[hidden] { display: none; }

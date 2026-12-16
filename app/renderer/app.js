@@ -8,6 +8,7 @@ import { setupBrowser } from './browser.js'
 import { setupSwitches } from './switches.js'
 import { setupTerminal } from './terminal.js'
 import { setupFiles } from './files.js'
+import { setupCamera } from './camera.js'
 import { createCards } from './cards.js'
 import { cacheShort, conversationRows, keptOrder } from './conversations.js'
 import { createHeard } from './heard.js'
@@ -94,6 +95,7 @@ let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
+setupCamera(api, $)
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
 const attachedList = $('attached')

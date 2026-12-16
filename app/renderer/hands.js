@@ -1,0 +1,74 @@
+// What the camera reads from MediaPipe's gesture recognizer, kept free of the page so the tests run it: the
+// gesture that holds, the pinch, the frame rate and the CPU line of the camera's panel.
+
+/** The gestures MediaPipe's model knows, by the names its results give. */
+export const GESTURES = ['None', 'Closed_Fist', 'Open_Palm', 'Pointing_Up', 'Thumb_Down', 'Thumb_Up', 'Victory', 'ILoveYou']
+
+const LABELS = {
+  None: 'Ninguno',
+  Closed_Fist: 'Puño',
+  Open_Palm: 'Palma abierta',
+  Pointing_Up: 'Índice arriba',
+  Thumb_Down: 'Pulgar abajo',
+  Thumb_Up: 'Pulgar arriba',
+  Victory: 'Victoria',
+  ILoveYou: 'Te quiero',
+}
+
+export const gestureLabel = name => LABELS[name] ?? LABELS.None
+
+/**
+ * A gesture counts once it is seen `frames` frames in a row, each at least `minScore` sure: one stray frame
+ * never acts. `see(name, score)` gives the gesture that holds now, 'None' while none does.
+ */
+export function createSteady({ frames = 3, minScore = 0.6 } = {}) {
+  let last = 'None'
+  let run = 0
+
+  return {
+    see(name, score) {
+      const seen = GESTURES.includes(name) && name !== 'None' && score >= minScore ? name : 'None'
+      run = seen === last ? run + 1 : 1
+      last = seen
+      return run >= frames ? seen : 'None'
+    },
+    reset() {
+      last = 'None'
+      run = 0
+    },
+  }
+}
+
+const WRIST = 0
+const THUMB_TIP = 4
+const INDEX_TIP = 8
+const MIDDLE_BASE = 9
+
+const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+
+/**
+ * How open the pinch is: the gap from the thumb's tip to the index's over the hand's size (wrist to the middle
+ * finger's base), so it reads the same near the camera and far from it. Null without a whole hand.
+ */
+export function pinchOf(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return null
+  const size = gap(landmarks[WRIST], landmarks[MIDDLE_BASE])
+  if (!(size > 0)) return null
+  return Math.round((gap(landmarks[THUMB_TIP], landmarks[INDEX_TIP]) / size) * 1000) / 1000
+}
+
+/** Frames per second: `tick(at)` marks one, `perSecond(at)` counts those of the last second. */
+export function createMeter({ windowMs = 1000 } = {}) {
+  let ticks = []
+  return {
+    tick(at) {
+      ticks.push(at)
+    },
+    perSecond(at) {
+      ticks = ticks.filter(t => t > at - windowMs)
+      return ticks.length
+    },
+  }
+}
+
+export const cpuText = percent => (Number.isFinite(percent) ? `CPU ${Math.round(percent)} %` : 'CPU —')
