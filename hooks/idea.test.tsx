@@ -411,3 +411,42 @@ test('/idea cerrar sin enviar closes without Anduril, with forzar too', async ($
   expect(closed.text).toBe('Facilitator mode closed. The record stays in docs/project/.\nNothing was sent to Anduril, as asked; a later close sends it.')
   expect(tasks).toEqual([])
 })
+
+// A message that opens with an idea asks Claude to turn the mode on, with a name taken from the idea.
+const NATIVE_CONTEXT = { additionalContext: ['native context'] }
+const said = ($: Parameters<TestBody>[0], prompt: string) => $.classic.UserPromptSubmit({ prompt })
+const OPENING_NOTE =
+  'Narsil Mastermind: the person opens with a new idea. Turn the project facilitator mode on now: call project_mode with action "open" and a short project name you derive from the idea, in the person\'s language, then say which name you chose and go on facilitating. If the message does not say what the idea is yet, ask what it is in one question first, then open the mode with a name derived from the answer.'
+
+test('a message that opens with "tengo una idea" asks Claude to open the mode', async ($, on) => {
+  engine(on)
+  on('classic.UserPromptSubmit', () => NATIVE_CONTEXT as never)
+  await start($, on)
+
+  const plain = await said($, 'Tengo una idea: una app para cuidar plantas')
+  const spoken = await said($, 'Narsil, se me ocurrió una nueva idea')
+
+  expect(plain.additionalContext).toEqual(['native context', OPENING_NOTE])
+  expect(spoken.additionalContext).toEqual(['native context', OPENING_NOTE])
+})
+
+test('an idea said later in the message leaves the context as it was', async ($, on) => {
+  engine(on)
+  on('classic.UserPromptSubmit', () => NATIVE_CONTEXT as never)
+  await start($, on)
+
+  const result = await said($, 'Ayer pensé que tengo una idea para el login')
+
+  expect(result.additionalContext).toEqual(['native context'])
+})
+
+test('with the mode already on, "tengo una idea" asks nothing more', async ($, on) => {
+  engine(on)
+  on('classic.UserPromptSubmit', () => NATIVE_CONTEXT as never)
+  await start($, on)
+  await $.command.run(idea('Desk Shelf'))
+
+  const result = await said($, 'Tengo una idea para los estantes')
+
+  expect(result.additionalContext).toEqual(['native context'])
+})
