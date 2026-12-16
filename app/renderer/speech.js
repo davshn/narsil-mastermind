@@ -91,7 +91,19 @@ export function reportSpeech(text, name) {
   return parts.join(' ')
 }
 
-/** A reading split into pieces of at most max characters, at sentence ends where it can. */
+// "Narsil" in a sentence, however it is written: Narcil, «Nar sil», with an accent. The ear hears the window say it.
+const saysWake = sentence =>
+  /\bnar ?[sc]il/.test(
+    sentence
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase(),
+  )
+
+/**
+ * A reading split into pieces of at most max characters, at sentence ends where it can. A sentence that says "Narsil"
+ * is a piece of its own: while it plays the word opens no dictation, so it is kept to that sentence.
+ */
 export function pieces(text, max = PIECE_MAX) {
   // A sentence ends at its marks followed by a space: a dot inside README.md or v1.2 does not end one.
   const sentences = String(text ?? '')
@@ -109,6 +121,12 @@ export function pieces(text, max = PIECE_MAX) {
     }
   }
   for (const sentence of sentences) {
+    if (sentence.length <= max && saysWake(sentence)) {
+      if (piece !== '') out.push(piece)
+      out.push(sentence)
+      piece = ''
+      continue
+    }
     if (sentence.length <= max) {
       push(sentence)
       continue
@@ -193,9 +211,10 @@ export function createReader() {
 /**
  * Reads texts aloud in order: asks for each piece's audio (say), fetching the next while one plays, and plays it.
  * stop() silences it and drops what waits; muted, it reads nothing. A piece Fish Audio fails is skipped; without a key
- * the reading stops. onState gets 'speaking' and 'idle'; onError gets each failure.
+ * the reading stops. onState gets 'speaking' and 'idle'; onError gets each failure; onPiece gets each piece's text as
+ * it starts playing.
  */
-export function createSpeaker({ say, play, onState = () => {}, onError = () => {}, pieceMax = PIECE_MAX }) {
+export function createSpeaker({ say, play, onState = () => {}, onError = () => {}, onPiece = () => {}, pieceMax = PIECE_MAX }) {
   // Each item is a piece: { text, audio?, group?, stopReason? }. A group is one first() reading.
   let items = []
   let current
@@ -256,6 +275,7 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
       let isPlayed = true
       try {
         currentItem = item
+        onPiece(item.text)
         current = play(result.audio)
         await current.done
       } catch {

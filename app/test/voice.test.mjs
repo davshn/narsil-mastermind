@@ -17,11 +17,13 @@ function setup({ key = KEY, chimeMs = 0 } = {}) {
   ear.stream = isOn => ear.streams.push(isOn)
   const published = []
   const opens = []
+  const traced = []
   const voice = createVoice({
     ear,
     readKey: () => key,
     publish: event => published.push(event),
     now: () => clock,
+    trace: line => traced.push(line),
     chimeMs,
     openDictation: options => {
       const open = { options, audio: [], closed: false, ended: false }
@@ -54,7 +56,7 @@ function setup({ key = KEY, chimeMs = 0 } = {}) {
     talk(false)
     voice.hear({ type: 'heard', word: 'wake', confidence })
   }
-  return { voice, ear, published, opens, at, talk, last, narsil }
+  return { voice, ear, published, opens, traced, at, talk, last, narsil }
 }
 
 async function dictating(context) {
@@ -457,11 +459,12 @@ test('Narsil heard 3 s after its burst ended, or after 3.2 s of voice, opens not
   assert.equal(opens.length, 0)
 })
 
-test('while the window speaks, and 3 s after, Narsil opens nothing, so its own voice does not; Confirmo still counts', () => {
+test('while the window reads a text that says Narsil, and 3 s after, Narsil opens nothing, so its own voice does not; Confirmo still counts', () => {
   const { voice, opens, at, last, narsil } = setup()
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
   voice.speaking(true)
+  voice.saying('Narsil Mastermind terminó.')
   narsil()
   assert.equal(opens.length, 0)
   voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
@@ -507,4 +510,82 @@ test('a window that opens muted never starts the ear', () => {
   voice.mute(true)
   assert.equal(ear.started, 0)
   assert.deepEqual(last('state'), { type: 'state', ear: 'muted', dictation: 'idle' })
+})
+
+test('while the window reads a text without Narsil, Narsil said over it opens a dictation, with no silence before it', () => {
+  const { voice, opens, talk } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.speaking(true)
+  voice.saying('pet terminó. Listo.')
+  // The window's voice reaches the microphone: no silence before the word.
+  for (let i = 0; i < 10; i++) talk(true)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
+  assert.equal(opens.length, 1)
+})
+
+test('what the window reads says Narsil however it is written: Narcil, «Nar sil», with an accent', () => {
+  for (const text of ['Narcil terminó.', 'Le dije a nar sil que siga.', 'NÁRSIL tiene un error.']) {
+    const { voice, opens, narsil } = setup()
+    voice.start()
+    voice.hear({ type: 'ready', language: 'es-MX' })
+    voice.speaking(true)
+    voice.saying(text)
+    narsil()
+    assert.equal(opens.length, 0, text)
+  }
+})
+
+test('Narsil takes 0.3 s of silence before it; Confirmo still wants 0.6 s', () => {
+  const { voice, opens, talk, last } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  for (let i = 0; i < 5; i++) talk(true)
+  for (let i = 0; i < 2; i++) talk(false)
+  for (let i = 0; i < 3; i++) talk(true)
+  talk(false)
+  voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
+  assert.equal(last('confirm').isolated, false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
+  assert.equal(opens.length, 1)
+})
+
+test('each Narsil heard is traced with what the window did with it', () => {
+  const { voice, traced, talk, narsil } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  narsil('Rejected')
+  for (let i = 0; i < 15; i++) talk(true)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
+  voice.speaking(true)
+  voice.saying('Narsil terminó.')
+  narsil()
+  voice.speaking(false)
+  for (let i = 0; i < 20; i++) talk(false)
+  narsil('Low')
+  narsil()
+  assert.deepEqual(traced, [
+    'wake refused: not sure enough (Rejected)',
+    'wake refused: not said on its own',
+    'wake refused: the window is saying it',
+    'wake taken',
+    'wake refused: a dictation is going on',
+  ])
+})
+
+test('only the piece that says Narsil, and 3 s after it, keeps Narsil from opening a dictation', () => {
+  const { voice, opens, at, narsil } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.speaking(true)
+  voice.saying('Narsil Mastermind necesita una decisión.')
+  narsil()
+  assert.equal(opens.length, 0)
+  // The next piece does not say it: its first 3 s are still the recognizer's delay on the last one.
+  voice.saying('¿Apruebas el plan?')
+  narsil()
+  assert.equal(opens.length, 0)
+  at(3_000)
+  narsil()
+  assert.equal(opens.length, 1)
 })

@@ -248,6 +248,7 @@ const speaker = createSpeaker({
     return result
   },
   play,
+  onPiece: text => void api.voice?.saying?.(text),
   onState: state => {
     isSpeaking = state === 'speaking'
     void api.voice?.speaking?.(isSpeaking)

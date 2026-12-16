@@ -170,6 +170,7 @@ function speakerSetup({ fail, pieceMax = 12 } = {}) {
   const played = []
   const states = []
   const errors = []
+  const pieces = []
   const speaker = createSpeaker({
     say: async text => {
       asked.push(text)
@@ -188,9 +189,10 @@ function speakerSetup({ fail, pieceMax = 12 } = {}) {
     },
     onState: state => states.push(state),
     onError: error => errors.push(error),
+    onPiece: text => pieces.push(text),
     pieceMax,
   })
-  return { speaker, asked, played, states, errors }
+  return { speaker, asked, played, states, errors, pieces }
 }
 
 test('the speaker reads in order, fetching the next piece while one plays', async () => {
@@ -348,4 +350,24 @@ test('held, the queue waits while first still reads; released, it goes on', asyn
   await tick()
   await tick()
   assert.equal(played.at(-1).audio, 'audio:Uno.')
+})
+
+test('the speaker says which piece it plays as each starts, not as it is fetched', async () => {
+  const { speaker, asked, played, pieces } = speakerSetup()
+  speaker.add('Hola. ¿Qué tal?')
+  await tick()
+  assert.deepEqual(asked, ['Hola.', '¿Qué tal?'])
+  assert.deepEqual(pieces, ['Hola.'])
+  played[0].finish()
+  await tick()
+  assert.deepEqual(pieces, ['Hola.', '¿Qué tal?'])
+})
+
+test('a sentence that says Narsil is a piece of its own, so only it keeps the word from opening a dictation', () => {
+  assert.deepEqual(pieces('narsil-mastermind necesita una decisión. ¿Apruebas el plan? Sí o no.'), [
+    'narsil-mastermind necesita una decisión.',
+    '¿Apruebas el plan? Sí o no.',
+  ])
+  assert.deepEqual(pieces('Listo. Le avisé a Narcil. Sigo.'), ['Listo.', 'Le avisé a Narcil.', 'Sigo.'])
+  assert.deepEqual(pieces('Uno. Dos. Tres.'), ['Uno. Dos. Tres.'])
 })

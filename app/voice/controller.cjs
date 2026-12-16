@@ -26,10 +26,12 @@ const QUEUE_MAX = 200
 // A word said on purpose: at most wordMaxMs of voice, after at least silenceBeforeMs of silence, heard at most
 // heardWithinMs after it ended (the recognizer's delay). Background talk (a video, people nearby) is longer or
 // unbroken. "Confirmo" approves: it stays strict. "Narsil" only opens a dictation, and was hard to say right: it
-// takes a longer burst ("Narsil, tengo…"), heard later, at any confidence but Rejected. A 20-minute video did not
-// open one at the strict rules.
+// takes a longer burst ("Narsil, tengo…") after a shorter silence, heard later, at any confidence but Rejected. A
+// 20-minute video did not open one at the strict rules.
 const CONFIRM_WORD = { wordMaxMs: 2_000, silenceBeforeMs: 600, heardWithinMs: 2_500 }
-const WAKE_WORD = { wordMaxMs: 3_000, silenceBeforeMs: 600, heardWithinMs: 3_000 }
+const WAKE_WORD = { wordMaxMs: 3_000, silenceBeforeMs: 300, heardWithinMs: 3_000 }
+// "Narsil" in what the window reads, however it is written: Narcil, «Nar sil», with an accent.
+const SAYS_WAKE = /\bnar ?[sc]il/
 const WAKE_CONFIDENCES = new Set(['High', 'Medium', 'Low'])
 const TICK_MS = 200
 
@@ -74,11 +76,17 @@ function createVoice({
   chimeMs = 300,
   // After the window stops speaking, "Narsil" is still taken for its own voice this long: the recognizer's delay.
   speakingTailMs = 3_000,
+  // Where each "Narsil" heard and what was done with it go, for MASTERMIND_VOICE_LOG.
+  trace = () => {},
 }) {
   let earState = { ear: 'off' }
-  // The window reads aloud, saying "Narsil" too: the ear hears it, so the word opens nothing until speakingTailMs after.
+  // The window reads aloud. While the piece it plays says "Narsil", and speakingTailMs after, the ear hears its own
+  // voice say it, so the word opens nothing; otherwise "Narsil" said over it is yours, and stops it.
   let isSpeaking = false
-  let spokeUntil = -Infinity
+  let wakeSaidUntil = -Infinity
+  const endWakeSaid = () => {
+    if (wakeSaidUntil === Infinity) wakeSaidUntil = now() + speakingTailMs
+  }
   // The ear's voice ticks of the last few seconds: { at, isTalking }.
   let ticks = []
   let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming, isReply, text }
@@ -198,6 +206,19 @@ function createVoice({
     return before.length >= silenceBeforeMs / TICK_MS - 1 && before.every(tick => !tick.isTalking)
   }
 
+  // "Narsil" heard: rejected by the recognizer, inside other talk (a video, people nearby), or in the window's own
+  // voice, it opens nothing. Said over the window reading something else it needs no silence before it: the window's
+  // voice fills that silence.
+  function wake(event) {
+    let refused
+    if (!WAKE_CONFIDENCES.has(event.confidence)) refused = `not sure enough (${event.confidence ?? 'unknown'})`
+    else if (now() < wakeSaidUntil) refused = 'the window is saying it'
+    else if (!isSpeaking && !isolatedAt(now(), WAKE_WORD)) refused = 'not said on its own'
+    if (refused) return trace(`wake refused: ${refused}`)
+    trace('wake taken')
+    begin()
+  }
+
   return {
     start() {
       earState = { ear: 'starting' }
@@ -228,8 +249,17 @@ function createVoice({
     state,
     // Whether the window is reading aloud now.
     speaking(isOn) {
-      if (isSpeaking && !isOn) spokeUntil = now()
+      if (isSpeaking && !isOn) endWakeSaid()
       isSpeaking = isOn === true
+    },
+    // The piece the window starts playing: one that says "Narsil" guards the word until speakingTailMs after it ends.
+    saying(text) {
+      const plain = String(text ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+      if (SAYS_WAKE.test(plain)) wakeSaidUntil = Infinity
+      else endWakeSaid()
     },
     // One of the ear's events; a muted ear's last ones count for nothing.
     hear(event) {
@@ -249,13 +279,11 @@ function createVoice({
         case 'heard':
           // While dictating, the words are the dictation's: "Confirmo" in a
           // sentence approves nothing, and "Narsil" opens nothing.
-          if (dictation) return
-          // "Narsil" inside other talk (a video, people nearby), rejected by the recognizer, or in the window's own
-          // voice, opens nothing.
-          if (event.word === 'wake') {
-            const isOwnVoice = isSpeaking || now() - spokeUntil < speakingTailMs
-            return !isOwnVoice && WAKE_CONFIDENCES.has(event.confidence) && isolatedAt(now(), WAKE_WORD) ? begin() : undefined
+          if (dictation) {
+            if (event.word === 'wake') trace('wake refused: a dictation is going on')
+            return
           }
+          if (event.word === 'wake') return wake(event)
           return publish({ type: 'confirm', confidence: CONFIDENCES.has(event.confidence) ? event.confidence : 'Low', isolated: isolatedAt(now(), CONFIRM_WORD) })
         case 'voice': {
           const at = now()
