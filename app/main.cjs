@@ -124,10 +124,10 @@ ipcMain.handle('camera:running', (event, isOn) => {
   return null
 })
 
-// The pinch zooms Windows' Magnifier one step at a time; a closed fist sets it back. Only these keys, only for the page.
+// A thumb up or down zooms Windows' Magnifier one step; a closed fist sets it back. Only these keys, only for the page.
 const magnifier = createMagnifier()
-ipcMain.handle('magnifier:zoom', (event, steps) => {
-  if (isPage(event)) magnifier.zoomTo(steps)
+ipcMain.handle('magnifier:step', (event, direction) => {
+  if (isPage(event)) magnifier.step(direction)
   return null
 })
 ipcMain.handle('magnifier:reset', event => {

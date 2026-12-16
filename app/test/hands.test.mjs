@@ -6,13 +6,11 @@ import assert from 'node:assert/strict'
 import {
   GESTURES,
   createMeter,
-  createPinchZoom,
   createSteady,
   createTrigger,
   cpuText,
   gestureAction,
   gestureLabel,
-  isPinchPose,
   nextFrameIn,
   pinchOf,
 } from '../renderer/hands.js'
@@ -56,6 +54,24 @@ test('a gesture that holds acts once, and again only after the hand let it go', 
   assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
 })
 
+test('a gesture that repeats acts again every so often while it holds, and stops as soon as the hand lets it go', () => {
+  const trigger = createTrigger({ repeats: ['Thumb_Up', 'Thumb_Down'], everyMs: 400 })
+  assert.equal(trigger.see('Thumb_Up', 0), 'Thumb_Up')
+  assert.equal(trigger.see('Thumb_Up', 200), null)
+  assert.equal(trigger.see('Thumb_Up', 399), null)
+  assert.equal(trigger.see('Thumb_Up', 400), 'Thumb_Up')
+  assert.equal(trigger.see('Thumb_Up', 790), null)
+  assert.equal(trigger.see('Thumb_Up', 800), 'Thumb_Up')
+  assert.equal(trigger.see('None', 900), null)
+  assert.equal(trigger.see('None', 1300), null)
+  // Turned around: the other thumb acts at once.
+  assert.equal(trigger.see('Thumb_Up', 1400), 'Thumb_Up')
+  assert.equal(trigger.see('Thumb_Down', 1450), 'Thumb_Down')
+  // A gesture that does not repeat still acts once while it holds.
+  assert.equal(trigger.see('Open_Palm', 1500), 'Open_Palm')
+  assert.equal(trigger.see('Open_Palm', 3000), null)
+})
+
 test('an open palm stops the reading, whatever the dictation does', () => {
   for (const dictation of [undefined, 'idle', 'connecting', 'listening', 'sending']) {
     assert.equal(gestureAction('Open_Palm', { dictation }), 'stop', String(dictation))
@@ -67,18 +83,14 @@ test('the index pointing up opens a dictation, but never ends one going on', () 
   for (const dictation of ['connecting', 'listening']) assert.equal(gestureAction('Pointing_Up', { dictation }), null, dictation)
 })
 
-test('a closed fist sets the zoom back', () => {
+test('a thumb up zooms in, a thumb down zooms out and a closed fist sets the zoom back', () => {
+  assert.equal(gestureAction('Thumb_Up', { dictation: 'idle' }), 'zoom-in')
+  assert.equal(gestureAction('Thumb_Down', { dictation: 'listening' }), 'zoom-out')
   assert.equal(gestureAction('Closed_Fist', { dictation: 'idle' }), 'unzoom')
 })
 
-test('while the hand pinches, neither the index nor a fist acts: they would be the pinch misread', () => {
-  assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isPinching: true }), null)
-  assert.equal(gestureAction('Closed_Fist', { dictation: 'idle', isPinching: true }), null)
-  assert.equal(gestureAction('Open_Palm', { dictation: 'idle', isPinching: true }), 'stop')
-})
-
 test('every other gesture does nothing yet', () => {
-  for (const gesture of ['None', 'Thumb_Down', 'Thumb_Up', 'Victory', 'ILoveYou', 'Wave']) {
+  for (const gesture of ['None', 'Victory', 'ILoveYou', 'Wave']) {
     assert.equal(gestureAction(gesture, { dictation: 'idle' }), null, gesture)
   }
 })
@@ -98,80 +110,6 @@ test('the pinch is the thumb to index gap over the hand size, whatever the dista
   assert.equal(pinchOf(near), 0.5)
   assert.equal(pinchOf(far), 0.5)
   assert.equal(pinchOf(hand({ 0: { x: 0.5, y: 0.8 }, 9: { x: 0.5, y: 0.4 }, 4: { x: 0.5, y: 0.5 }, 8: { x: 0.5, y: 0.5 } })), 0)
-})
-
-// Hands in a hand-sized frame: the wrist low, the middle finger's base 0.4 above it.
-const WRIST_AT = { x: 0.5, y: 0.8 }
-const BASES = { 5: { x: 0.42, y: 0.42 }, 9: { x: 0.5, y: 0.4 }, 13: { x: 0.57, y: 0.42 }, 17: { x: 0.63, y: 0.46 } }
-// A finger folded: its tip comes back toward the wrist, nearer than its middle joint.
-const folded = (pip, tip, x) => ({ [pip]: { x, y: 0.36 }, [tip]: { x, y: 0.55 } })
-const straight = (pip, tip, x) => ({ [pip]: { x, y: 0.3 }, [tip]: { x, y: 0.15 } })
-const pinchHand = thumbTip =>
-  hand({
-    0: WRIST_AT,
-    ...BASES,
-    ...{ 6: { x: 0.38, y: 0.3 }, 8: { x: 0.34, y: 0.15 } },
-    ...folded(10, 12, 0.5),
-    ...folded(14, 16, 0.57),
-    ...folded(18, 20, 0.63),
-    4: thumbTip,
-  })
-
-test('a pinch pose is thumb and index out, the other three fingers folded', () => {
-  assert.equal(isPinchPose(pinchHand({ x: 0.15, y: 0.35 })), true)
-  // Closed: the thumb's tip meets the index's, still away from the palm.
-  assert.equal(isPinchPose(pinchHand({ x: 0.33, y: 0.17 })), true)
-})
-
-test('the index alone, a fist, an open hand or no hand is no pinch pose', () => {
-  // The thumb tucked over the folded fingers, as when the index points up or the hand is a fist.
-  assert.equal(isPinchPose(pinchHand({ x: 0.5, y: 0.45 })), false)
-  const open = hand({ 0: WRIST_AT, ...BASES, 4: { x: 0.15, y: 0.35 }, 6: { x: 0.38, y: 0.3 }, 8: { x: 0.34, y: 0.15 }, ...straight(10, 12, 0.5), ...straight(14, 16, 0.57), ...straight(18, 20, 0.63) })
-  assert.equal(isPinchPose(open), false)
-  // A thumb up: the thumb out, but the index folded with the rest.
-  const thumbUp = hand({ 0: WRIST_AT, ...BASES, 4: { x: 0.3, y: 0.15 }, ...folded(6, 8, 0.42), ...folded(10, 12, 0.5), ...folded(14, 16, 0.57), ...folded(18, 20, 0.63) })
-  assert.equal(isPinchPose(thumbUp), false)
-  assert.equal(isPinchPose(undefined), false)
-  assert.equal(isPinchPose([]), false)
-})
-
-test('the pinch zoom starts where the hand opened it and moves one step per stretch of the fingers', () => {
-  const zoom = createPinchZoom({ frames: 2, perStep: 0.1, maxSteps: 20 })
-  assert.equal(zoom.see(true, 0.3), null)
-  // Held: the pose starts from where the fingers are, at the zoom it had.
-  assert.equal(zoom.see(true, 0.3), 0)
-  assert.equal(zoom.see(true, 0.5), 2)
-  assert.equal(zoom.see(true, 0.8), 5)
-  assert.equal(zoom.see(true, 0.6), 3)
-  // The hand gone, the zoom stays; a new pinch goes on from it, wherever the fingers start.
-  assert.equal(zoom.see(false, null), null)
-  assert.equal(zoom.level(), 3)
-  zoom.see(true, 0.2)
-  assert.equal(zoom.see(true, 0.2), 3)
-  assert.equal(zoom.see(true, 0.4), 5)
-})
-
-test('the pinch zoom stays between none and its most, and a flutter of the fingers moves no step', () => {
-  const zoom = createPinchZoom({ frames: 1, perStep: 0.1, maxSteps: 4 })
-  assert.equal(zoom.see(true, 0.5), 0)
-  assert.equal(zoom.see(true, 0.1), 0)
-  assert.equal(zoom.see(true, 1.5), 4)
-  const steady = createPinchZoom({ frames: 1, perStep: 0.1, maxSteps: 20 })
-  steady.see(true, 0.5)
-  assert.equal(steady.see(true, 0.56), 0)
-  assert.equal(steady.see(true, 0.44), 0)
-  assert.equal(steady.see(true, 0.58), 1)
-  assert.equal(steady.see(true, 0.53), 1)
-})
-
-test('setting the zoom back starts it again from none', () => {
-  const zoom = createPinchZoom({ frames: 1, perStep: 0.1 })
-  zoom.see(true, 0.2)
-  zoom.see(true, 0.6)
-  assert.equal(zoom.level(), 4)
-  zoom.reset()
-  assert.equal(zoom.level(), 0)
-  assert.equal(zoom.see(true, 0.9), 0)
 })
 
 test('a hand missing points, or with no size, has no pinch', () => {

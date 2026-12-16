@@ -57,9 +57,9 @@ contextBridge.exposeInMainWorld('mastermind', {
     cpu: () => ipcRenderer.invoke('camera:cpu'),
     running: isOn => ipcRenderer.invoke('camera:running', isOn === true),
   },
-  // Windows' Magnifier, zoomed by the pinch: to a number of its steps above none, or back to none and closed.
+  // Windows' Magnifier, zoomed by the thumbs: one of its steps 'in' or 'out', or back to 100 % and closed.
   magnifier: {
-    zoomTo: steps => ipcRenderer.invoke('magnifier:zoom', steps),
+    step: direction => ipcRenderer.invoke('magnifier:step', direction),
     reset: () => ipcRenderer.invoke('magnifier:reset'),
   },
   // Whether Remote Control and Auto-fix are on for a conversation: { remote, autoFix, pr? }, or null when unknown.

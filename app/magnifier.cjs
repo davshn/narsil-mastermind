@@ -1,7 +1,8 @@
-// Windows' Magnifier, zoomed by the hand's pinch: one PowerShell kept open (magnifier-keys.ps1) presses Win + plus,
+// Windows' Magnifier, zoomed by the hand's thumbs: one PowerShell kept open (magnifier-keys.ps1) presses Win + plus,
 // Win + minus or Win + Esc as it is told, and nothing else, answering each key once the Magnifier took it. The next key
 // goes only after that answer, so none is dropped while the Magnifier glides, and the zoom grows gradually by its own
-// increment (set in Windows: Accessibility > Magnifier). The window keeps count of the steps the Magnifier took: 0 is
+// increment (set in Windows: Accessibility > Magnifier). A step asked while a key still waits is dropped, never queued:
+// the zoom stops as soon as the hand does. The window keeps count of the steps the Magnifier took: 0 is
 // where it was before any. A reset zooms out to 100 % by the Magnifier's own reading and closes it. Runs in
 // Electron's main process only.
 'use strict'
@@ -120,10 +121,11 @@ function createMagnifier({
   }
 
   return {
-    /** Zooms to `steps` above none (a whole number, up to maxSteps), one step at a time. */
-    zoomTo(steps) {
-      if (platform !== 'win32' || !Number.isInteger(steps) || steps < 0) return
-      target = Math.min(steps, maxSteps)
+    /** One step 'in' or 'out', between none and maxSteps; nothing while a key still waits. */
+    step(direction) {
+      if (platform !== 'win32' || (direction !== 'in' && direction !== 'out')) return
+      if (pending || wantsReset || level !== target) return
+      target = Math.min(maxSteps, Math.max(0, level + (direction === 'in' ? 1 : -1)))
       next()
     },
     /** Zooms the Magnifier out to 100 %, step by step, and closes it; nothing when it is closed. */
