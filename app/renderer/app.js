@@ -720,8 +720,9 @@ async function tick() {
     for (const text of answers) speaker.add(text)
     if (readOnShow === current.sessionId) {
       readOnShow = undefined
-      const last = reader.last(sessionName(current), chat)
-      speaker.add(last ?? 'Todavía no tiene respuestas.')
+      // An answer read already is not read again: only a newer one is.
+      const last = reader.last(current.sessionId, sessionName(current), chat)
+      if (last !== null) speaker.add(last ?? 'Todavía no tiene respuestas.')
     }
   }
   drawBoard(current?.sessionId !== before)
@@ -797,7 +798,7 @@ async function askLoop() {
   setTimeout(askLoop, ASK_POLL_MS)
 }
 
-// Shows a session, picked in Conversaciones or by voice, and reads its last answer.
+// Shows a session, picked in Conversaciones or by voice, and reads its last answer unless it was read already.
 function showSession(id) {
   chosen = id
   readOnShow = id

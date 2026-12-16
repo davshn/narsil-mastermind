@@ -81,11 +81,32 @@ test('the reader says only answers that arrive while a session is shown, reports
 test('switching to a session, its last answer is read: a report as a report, nothing when it has none', () => {
   const reader = createReader()
   const chat = [{ from: 'claude', text: 'Primera.', at: 1 }, { from: 'claude', text: 'La **última** respuesta.', at: 2 }, { from: 'you', text: 'gracias', at: 3 }]
-  assert.equal(reader.last('pet', chat), 'La última respuesta.')
-  assert.equal(reader.last('pet', [{ from: 'claude', text: 'STATUS: done\nDECISION: none\nSUMMARY: Listo.', at: 1 }]), 'pet terminó. Listo.')
-  assert.equal(reader.last('pet', [{ from: 'you', text: 'hola', at: 1 }]), undefined)
-  assert.equal(reader.last('pet', [{ from: 'claude', text: '```\nx\n```', at: 1 }]), undefined)
-  assert.equal(reader.last('pet', []), undefined)
+  assert.equal(reader.last('local_a', 'pet', chat), 'La última respuesta.')
+  assert.equal(reader.last('local_b', 'pet', [{ from: 'claude', text: 'STATUS: done\nDECISION: none\nSUMMARY: Listo.', at: 1 }]), 'pet terminó. Listo.')
+  assert.equal(reader.last('local_c', 'pet', [{ from: 'you', text: 'hola', at: 1 }]), undefined)
+  assert.equal(reader.last('local_d', 'pet', [{ from: 'claude', text: '```\nx\n```', at: 1 }]), undefined)
+  assert.equal(reader.last('local_e', 'pet', []), undefined)
+})
+
+test('switching back to a session whose last answer was read says nothing until a new one arrives', () => {
+  const reader = createReader()
+  const chat = [{ from: 'claude', text: 'La respuesta.', at: 2 }]
+  assert.equal(reader.last('local_a', 'pet', chat), 'La respuesta.')
+  assert.equal(reader.last('local_b', 'boss', [{ from: 'claude', text: 'Otra.', at: 2 }]), 'Otra.')
+  assert.equal(reader.last('local_a', 'pet', chat), null)
+  assert.equal(reader.last('local_a', 'pet', [...chat, { from: 'you', text: 'sigue', at: 3 }]), null)
+  assert.equal(reader.last('local_a', 'pet', [...chat, { from: 'claude', text: 'Una nueva.', at: 4 }]), 'Una nueva.')
+})
+
+test('an answer read as it arrived is not read again on switching back', () => {
+  const reader = createReader()
+  const old = [{ from: 'claude', text: 'De antes.', at: 1 }]
+  assert.deepEqual(reader.chat('local_a', 'pet', old), [])
+  const newer = [...old, { from: 'claude', text: 'Recién llegada.', at: 2 }]
+  assert.deepEqual(reader.chat('local_a', 'pet', newer), ['Recién llegada.'])
+  assert.deepEqual(reader.chat('local_b', 'boss', []), [])
+  assert.deepEqual(reader.chat('local_a', 'pet', newer), [])
+  assert.equal(reader.last('local_a', 'pet', newer), null)
 })
 
 test('no path or file name is read, however short, while a slash between words is kept', () => {
@@ -130,8 +151,8 @@ test('an answer being summarized is read by its summary once it comes, or briefl
 test('switching to a session, its last answer is read by its summary when it has one', () => {
   const reader = createReader()
   const chat = [{ from: 'claude', text: 'Primera. Segunda. Tercera.', at: 1, seeded: true, spoken: 'Un resumen.' }]
-  assert.equal(reader.last('pet', chat), 'Un resumen.')
-  assert.equal(reader.last('pet', [{ from: 'claude', text: '# Título\n\nPrimera. Segunda. Tercera.', at: 1 }]), 'Primera. Segunda.')
+  assert.equal(reader.last('local_a', 'pet', chat), 'Un resumen.')
+  assert.equal(reader.last('local_b', 'pet', [{ from: 'claude', text: '# Título\n\nPrimera. Segunda. Tercera.', at: 1 }]), 'Primera. Segunda.')
 })
 
 test('the reader says a warning once, when it appears, not those there at the start', () => {
