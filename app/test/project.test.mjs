@@ -47,6 +47,7 @@ test('a record reads as its own fields, with what closing sent to Anduril marked
   assert.deepEqual(project, {
     name: 'Desk Shelf',
     updatedAt: '2026-12-03T10:00:00.000Z',
+    isClosed: false,
     brief: { problem: 'No room', goal: 'A shelf', audience: 'Me', constraints: ['Cheap', 'Light'] },
     plan: ['Measure', 'Draw'],
     ideas: [
@@ -68,10 +69,17 @@ test('a folder with no record, or a record of another version, has no project', 
   assert.deepEqual(await reader.read(root), { project: null })
 })
 
-test('a closed project is no project to show', async t => {
+test('a closed project stays to show, marked closed', async t => {
   const root = await folder(t)
+  await save(root, record())
+  const reader = createProjectReader()
+  assert.equal((await reader.read(root)).project.isClosed, false)
   await save(root, record({ closedAt: '2026-12-10T08:00:00.000Z' }))
-  assert.deepEqual(await createProjectReader().read(root), { project: null })
+  const { project } = await reader.read(root)
+  assert.equal(project.isClosed, true)
+  assert.equal(project.name, 'Desk Shelf')
+  assert.deepEqual(project.brief, { problem: 'No room', goal: 'A shelf', audience: 'Me', constraints: ['Cheap', 'Light'] })
+  assert.deepEqual(project.plan, ['Measure', 'Draw'])
 })
 
 test('a record being written, or too large, is no news: the page keeps what it showed', async t => {
@@ -209,7 +217,7 @@ test('only the panels fields reach the page, and the record cannot touch shared 
   const root = await folder(t)
   await save(root, `{"version":1,"name":"N","__proto__":{"polluted":true},"extra":"LEAK","token":"secret","ideas":[{"id":"a","text":"T","status":"open","__proto__":{"x":1}}]}`)
   const { project } = await createProjectReader().read(root)
-  assert.deepEqual(Object.keys(project), ['name', 'updatedAt', 'brief', 'plan', 'ideas', 'nextSteps', 'files', 'concept'])
+  assert.deepEqual(Object.keys(project), ['name', 'updatedAt', 'isClosed', 'brief', 'plan', 'ideas', 'nextSteps', 'files', 'concept'])
   assert.deepEqual(Object.keys(project.ideas[0]), ['text', 'status', 'isSent'])
   assert.equal(JSON.stringify(project).includes('LEAK') || JSON.stringify(project).includes('secret'), false)
   assert.equal({}.polluted, undefined)

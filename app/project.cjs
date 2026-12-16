@@ -31,6 +31,7 @@ function shapeProject(raw) {
   return {
     name: textOf(raw.name, NAME_MAX),
     updatedAt: textOf(raw.updatedAt, 40),
+    isClosed: typeof raw.closedAt === 'string',
     brief,
     plan: textsOf(raw.plan),
     ideas: listOf(raw.ideas, idea =>
@@ -101,7 +102,7 @@ function createProjectReader({ fs = fsp, platform = process.platform } = {}) {
     } catch (error) {
       return error?.code === 'ENOENT' ? { project: null } : null
     }
-    if (!isObject(raw) || raw.version !== 1 || typeof raw.closedAt === 'string') return { project: null }
+    if (!isObject(raw) || raw.version !== 1) return { project: null }
     const project = shapeProject(raw)
     if (project.concept) {
       const knownPicture = typeof known === 'string' && known.length <= PICTURE_MAX ? known : undefined
