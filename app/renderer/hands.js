@@ -76,6 +76,9 @@ export function pinchOf(landmarks) {
   return Math.round((gap(landmarks[THUMB_TIP], landmarks[INDEX_TIP]) / size) * 1000) / 1000
 }
 
+/** How long to wait for the next frame, so frames start every `periodMs` whatever one takes: none when it took longer. */
+export const nextFrameIn = (periodMs, startedAt, now) => Math.max(0, periodMs - (now - startedAt))
+
 /** Frames per second: `tick(at)` marks one, `perSecond(at)` counts those of the last second. */
 export function createMeter({ windowMs = 1000 } = {}) {
   let ticks = []

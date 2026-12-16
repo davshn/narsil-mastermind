@@ -1,15 +1,16 @@
 // The camera and its panel over the map. The panel's Encender turns the camera on and Apagar off; once on it keeps
 // reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
-// app), about ten frames a second; each gesture that starts to hold is handed to `onGesture` once. The panel draws
+// app), about fifteen frames a second; each gesture that starts to hold is handed to `onGesture` once. The panel draws
 // the hand and shows the gesture that holds, the pinch, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
-import { createMeter, createSteady, createTrigger, cpuText, gestureLabel, pinchOf } from './hands.js'
+import { createMeter, createSteady, createTrigger, cpuText, gestureLabel, nextFrameIn, pinchOf } from './hands.js'
 
 const VISION = new URL('../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', import.meta.url).href
 const WASM = new URL('../node_modules/@mediapipe/tasks-vision/wasm', import.meta.url).href
 const MODEL = new URL('../assets/models/gesture_recognizer.task', import.meta.url).href
-const FRAME_MS = 100
+// A frame starts every 66 ms (about 15 a second): a palm holds its three frames in about 200 ms.
+const FRAME_MS = 66
 const CPU_MS = 1000
 const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
@@ -105,6 +106,7 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
   // A frame is taken from the camera itself, not from the panel's picture, so the hand is read with the panel closed.
   async function frame() {
     const running = stream
+    const started = performance.now()
     try {
       const bitmap = await capture.grabFrame()
       if (stream !== running) return bitmap.close()
@@ -120,7 +122,7 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
     } catch {
       // A frame the camera could not give is skipped; the next one is tried.
     } finally {
-      if (stream === running) frameTimer = setTimeout(frame, FRAME_MS)
+      if (stream === running) frameTimer = setTimeout(frame, nextFrameIn(FRAME_MS, started, performance.now()))
     }
   }
 

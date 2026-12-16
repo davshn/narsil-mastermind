@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { GESTURES, createMeter, createSteady, createTrigger, cpuText, gestureLabel, pinchOf } from '../renderer/hands.js'
+import { GESTURES, createMeter, createSteady, createTrigger, cpuText, gestureLabel, nextFrameIn, pinchOf } from '../renderer/hands.js'
 
 test('a gesture counts once it holds for the frames asked, and a sure enough one only', () => {
   const steady = createSteady({ frames: 3, minScore: 0.6 })
@@ -65,6 +65,14 @@ test('a hand missing points, or with no size, has no pinch', () => {
   assert.equal(pinchOf(undefined), null)
   assert.equal(pinchOf([]), null)
   assert.equal(pinchOf(hand({})), null)
+})
+
+test('the next frame keeps the pace: its wait is the period less what the last frame took', () => {
+  assert.equal(nextFrameIn(66, 1000, 1000), 66)
+  assert.equal(nextFrameIn(66, 1000, 1040), 26)
+  assert.equal(nextFrameIn(66, 1000, 1066), 0)
+  // A frame that took longer than the period is followed at once, never with a negative wait.
+  assert.equal(nextFrameIn(66, 1000, 1200), 0)
 })
 
 test('the meter counts the frames of the last second', () => {
