@@ -6,7 +6,7 @@ import { bossSections, isOrchestrator, noteBrief, planLimits, registerBoss, repo
 import { readBranch, readCi, readPrs } from './boss/repo'
 import type { Branch, Ci, OpenPr } from './boss/repo'
 import { CODE_CHECK_MS, HUB_PORT, ensureHub, hubFetch, isHubUp, restartStaleHub } from './hub'
-import { ideaSections, registerIdea, startIdea } from './idea/register'
+import { ideaOpeningNote, ideaSections, registerIdea, startIdea } from './idea/register'
 import { permissionSummary } from './label'
 import { cacheField, cacheMinutesFor, contextField } from './usage'
 import type { CacheField } from './usage'
@@ -727,7 +727,9 @@ export const register: Register = on => {
   })
 
   on('classic.UserPromptSubmit', async ($, e, next) => {
-    const result = await next(e)
+    const native = await next(e)
+    const note = await ideaOpeningNote($, e.prompt).catch(() => undefined)
+    const result = note === undefined ? native : { ...native, additionalContext: [...(native.additionalContext ?? []), note] }
     feedContextAdded($, result.additionalContext, 'message')
     return result
   })

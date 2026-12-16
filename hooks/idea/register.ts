@@ -263,7 +263,7 @@ const TOOLS: readonly IdeaTool[] = [
 const MODE_TOOL = {
   name: 'project_mode',
   description:
-    'Narsil Mastermind: Turn the project facilitator mode on or off for this folder. Call it when the person asks in their own words to start, open, resume or ideate a project (for example "abre el modo idea para Estantería", "quiero idear un proyecto", "retoma el proyecto"), or to leave or close that mode. action "open" with the project name to start one (omit name to resume the one saved here); action "close" to leave: it refuses while the plan or next steps are missing, and sends the next steps, the plan steps and the open and chosen ideas to Anduril as tasks of the project. force: true closes anyway, only when the person insists. sendToAnduril: false closes without sending anything, only when the person asks not to send (for example a test project); a later close sends it.',
+    'Narsil Mastermind: Turn the project facilitator mode on or off for this folder. Call it when the person asks in their own words to start, open, resume or ideate a project (for example "abre el modo idea para Estantería", "quiero idear un proyecto", "retoma el proyecto"), or opens with a new idea (for example "tengo una idea"): then name the project yourself from the idea, or to leave or close that mode. action "open" with the project name to start one (omit name to resume the one saved here); action "close" to leave: it refuses while the plan or next steps are missing, and sends the next steps, the plan steps and the open and chosen ideas to Anduril as tasks of the project. force: true closes anyway, only when the person insists. sendToAnduril: false closes without sending anything, only when the person asks not to send (for example a test project); a later close sends it.',
   inputSchema: {
     type: 'object',
     properties: { action: { type: 'string', enum: ['open', 'close'] }, name: { type: 'string' }, force: { type: 'boolean' }, sendToAnduril: { type: 'boolean' } },
@@ -392,6 +392,28 @@ export async function ideaSections($: EngineInterface): Promise<PromptComposeSec
   const state = await read($, session)
   if (!state.isActive || !state.project) return []
   return [{ id: `${PLUGIN}:facilitator`, text: facilitator(state.project), scope: 'session' }]
+}
+
+// A message that opens with an idea: «tengo una idea», «Narsil, se me ocurrió una nueva idea», «traigo otra idea».
+const OPENS_WITH_IDEA =
+  /^(?:narsil\W+)?(?:hola\W+)?(?:(?:tengo|traigo) (?:una|otra)|se me (?:ocurrio|ha ocurrido) (?:una|otra)|quiero (?:contarte|compartirte|proponerte) (?:una|otra)) (?:nueva )?idea\b/
+
+const plainText = (said: string) =>
+  said
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/^[^a-z0-9]+/, '')
+    .replace(/\s+/g, ' ')
+
+const OPENING_NOTE =
+  'Narsil Mastermind: the person opens with a new idea. Turn the project facilitator mode on now: call project_mode with action "open" and a short project name you derive from the idea, in the person\'s language, then say which name you chose and go on facilitating. If the message does not say what the idea is yet, ask what it is in one question first, then open the mode with a name derived from the answer.'
+
+/** The note that asks Claude to open the facilitator when a message opens with an idea and the mode is off. */
+export async function ideaOpeningNote($: EngineInterface, prompt: string): Promise<string | undefined> {
+  if (!OPENS_WITH_IDEA.test(plainText(prompt))) return undefined
+  const state = await read($, session)
+  return state.isActive && state.project ? undefined : OPENING_NOTE
 }
 
 export function registerIdea(on: On): void {

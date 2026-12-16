@@ -80,7 +80,7 @@ The mod carries narsil-idea's project facilitator. In facilitator mode Claude sh
 | `/idea cerrar forzar` | Leaves the mode even without them. |
 | `/idea cerrar sin enviar` | Leaves the mode without sending anything to Anduril. |
 
-`project_mode` is always listed, so you can also turn the mode on or off in your own words, typed or dictated. Its options:
+`project_mode` is always listed, so you can also turn the mode on or off in your own words, typed or dictated. A message that opens with a new idea turns it on too: «Tengo una idea…», «Narsil, se me ocurrió una nueva idea», «Traigo otra idea», «Quiero contarte una idea». While the mode is off, the mod adds a note to that message asking Claude to open the mode with a project name it derives from the idea, or to ask what the idea is first when the message does not say. An idea mentioned later in a message opens nothing. Its options:
 
 - `action`: `open` or `close`.
 - `name`: the project to start; without it, `open` resumes the folder's project.
