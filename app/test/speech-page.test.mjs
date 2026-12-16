@@ -362,3 +362,12 @@ test('the speaker says which piece it plays as each starts, not as it is fetched
   await tick()
   assert.deepEqual(pieces, ['Hola.', '¿Qué tal?'])
 })
+
+test('a sentence that says Narsil is a piece of its own, so only it keeps the word from opening a dictation', () => {
+  assert.deepEqual(pieces('narsil-mastermind necesita una decisión. ¿Apruebas el plan? Sí o no.'), [
+    'narsil-mastermind necesita una decisión.',
+    '¿Apruebas el plan? Sí o no.',
+  ])
+  assert.deepEqual(pieces('Listo. Le avisé a Narcil. Sigo.'), ['Listo.', 'Le avisé a Narcil.', 'Sigo.'])
+  assert.deepEqual(pieces('Uno. Dos. Tres.'), ['Uno. Dos. Tres.'])
+})
