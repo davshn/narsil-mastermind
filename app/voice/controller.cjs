@@ -80,11 +80,13 @@ function createVoice({
   trace = () => {},
 }) {
   let earState = { ear: 'off' }
-  // The window reads aloud. When what it reads says "Narsil", the ear hears its own voice say it, so the word opens
-  // nothing until speakingTailMs after; otherwise "Narsil" said over it is yours, and stops it.
+  // The window reads aloud. While the piece it plays says "Narsil", and speakingTailMs after, the ear hears its own
+  // voice say it, so the word opens nothing; otherwise "Narsil" said over it is yours, and stops it.
   let isSpeaking = false
-  let spokeUntil = -Infinity
-  let saysWake = false
+  let wakeSaidUntil = -Infinity
+  const endWakeSaid = () => {
+    if (wakeSaidUntil === Infinity) wakeSaidUntil = now() + speakingTailMs
+  }
   // The ear's voice ticks of the last few seconds: { at, isTalking }.
   let ticks = []
   let dictation // { phase, startedAt, lastVoiceAt, hasSpoken, queue, handle, isEndWanted, isStreaming, isReply, text }
@@ -208,10 +210,9 @@ function createVoice({
   // voice, it opens nothing. Said over the window reading something else it needs no silence before it: the window's
   // voice fills that silence.
   function wake(event) {
-    const isReading = isSpeaking || now() - spokeUntil < speakingTailMs
     let refused
     if (!WAKE_CONFIDENCES.has(event.confidence)) refused = `not sure enough (${event.confidence ?? 'unknown'})`
-    else if (isReading && saysWake) refused = 'the window is saying it'
+    else if (now() < wakeSaidUntil) refused = 'the window is saying it'
     else if (!isSpeaking && !isolatedAt(now(), WAKE_WORD)) refused = 'not said on its own'
     if (refused) return trace(`wake refused: ${refused}`)
     trace('wake taken')
@@ -248,17 +249,17 @@ function createVoice({
     state,
     // Whether the window is reading aloud now.
     speaking(isOn) {
-      if (isSpeaking && !isOn) spokeUntil = now()
+      if (isSpeaking && !isOn) endWakeSaid()
       isSpeaking = isOn === true
     },
-    // A piece the window is about to read: whether it says "Narsil" holds until speakingTailMs after it stops.
-    said(text) {
-      if (!isSpeaking && now() - spokeUntil >= speakingTailMs) saysWake = false
+    // The piece the window starts playing: one that says "Narsil" guards the word until speakingTailMs after it ends.
+    saying(text) {
       const plain = String(text ?? '')
         .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
-      if (SAYS_WAKE.test(plain)) saysWake = true
+      if (SAYS_WAKE.test(plain)) wakeSaidUntil = Infinity
+      else endWakeSaid()
     },
     // One of the ear's events; a muted ear's last ones count for nothing.
     hear(event) {

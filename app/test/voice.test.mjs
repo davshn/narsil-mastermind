@@ -463,8 +463,8 @@ test('while the window reads a text that says Narsil, and 3 s after, Narsil open
   const { voice, opens, at, last, narsil } = setup()
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.said('Narsil Mastermind terminó.')
   voice.speaking(true)
+  voice.saying('Narsil Mastermind terminó.')
   narsil()
   assert.equal(opens.length, 0)
   voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
@@ -516,8 +516,8 @@ test('while the window reads a text without Narsil, Narsil said over it opens a 
   const { voice, opens, talk } = setup()
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
-  voice.said('pet terminó. Listo.')
   voice.speaking(true)
+  voice.saying('pet terminó. Listo.')
   // The window's voice reaches the microphone: no silence before the word.
   for (let i = 0; i < 10; i++) talk(true)
   voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
@@ -529,8 +529,8 @@ test('what the window reads says Narsil however it is written: Narcil, «Nar sil
     const { voice, opens, narsil } = setup()
     voice.start()
     voice.hear({ type: 'ready', language: 'es-MX' })
-    voice.said(text)
     voice.speaking(true)
+    voice.saying(text)
     narsil()
     assert.equal(opens.length, 0, text)
   }
@@ -557,8 +557,8 @@ test('each Narsil heard is traced with what the window did with it', () => {
   narsil('Rejected')
   for (let i = 0; i < 15; i++) talk(true)
   voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
-  voice.said('Narsil terminó.')
   voice.speaking(true)
+  voice.saying('Narsil terminó.')
   narsil()
   voice.speaking(false)
   for (let i = 0; i < 20; i++) talk(false)
@@ -571,4 +571,21 @@ test('each Narsil heard is traced with what the window did with it', () => {
     'wake taken',
     'wake refused: a dictation is going on',
   ])
+})
+
+test('only the piece that says Narsil, and 3 s after it, keeps Narsil from opening a dictation', () => {
+  const { voice, opens, at, narsil } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  voice.speaking(true)
+  voice.saying('Narsil Mastermind necesita una decisión.')
+  narsil()
+  assert.equal(opens.length, 0)
+  // The next piece does not say it: its first 3 s are still the recognizer's delay on the last one.
+  voice.saying('¿Apruebas el plan?')
+  narsil()
+  assert.equal(opens.length, 0)
+  at(3_000)
+  narsil()
+  assert.equal(opens.length, 1)
 })

@@ -193,9 +193,10 @@ export function createReader() {
 /**
  * Reads texts aloud in order: asks for each piece's audio (say), fetching the next while one plays, and plays it.
  * stop() silences it and drops what waits; muted, it reads nothing. A piece Fish Audio fails is skipped; without a key
- * the reading stops. onState gets 'speaking' and 'idle'; onError gets each failure.
+ * the reading stops. onState gets 'speaking' and 'idle'; onError gets each failure; onPiece gets each piece's text as
+ * it starts playing.
  */
-export function createSpeaker({ say, play, onState = () => {}, onError = () => {}, pieceMax = PIECE_MAX }) {
+export function createSpeaker({ say, play, onState = () => {}, onError = () => {}, onPiece = () => {}, pieceMax = PIECE_MAX }) {
   // Each item is a piece: { text, audio?, group?, stopReason? }. A group is one first() reading.
   let items = []
   let current
@@ -256,6 +257,7 @@ export function createSpeaker({ say, play, onState = () => {}, onError = () => {
       let isPlayed = true
       try {
         currentItem = item
+        onPiece(item.text)
         current = play(result.audio)
         await current.done
       } catch {

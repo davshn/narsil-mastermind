@@ -123,6 +123,8 @@ contextBridge.exposeInMainWorld('mastermind', {
     mute: isOn => ipcRenderer.invoke('voice:mute', isOn === true),
     // Tells the voice whether the page is reading aloud, so "Narsil" in its own voice opens nothing.
     speaking: isOn => ipcRenderer.invoke('voice:speaking', isOn === true),
+    // Tells the voice the piece the page starts playing, so "Narsil" in it opens nothing.
+    saying: text => ipcRenderer.invoke('voice:saying', String(text ?? '')),
     // Fish Audio's voice for a piece of text: { audio, tier? } (base64 MP3) or { error, message?, tier? };
     // tier 'paid' when the paid model read it.
     say: text => ipcRenderer.invoke('voice:say', text),

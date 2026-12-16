@@ -108,6 +108,11 @@ ipcMain.handle('voice:speaking', (event, isOn) => {
   if (isPage(event) && typeof isOn === 'boolean') voice?.speaking(isOn)
   return null
 })
+// The piece the page starts playing: while one says "Narsil", the ear hearing it is the window's own voice.
+ipcMain.handle('voice:saying', (event, text) => {
+  if (isPage(event) && typeof text === 'string' && text.length <= 4000) voice?.saying(text)
+  return null
+})
 
 // The window's voice out: the page asks for each piece it reads, and gets the
 // audio from Fish Audio. MASTERMIND_TTS_ENDPOINT points it at a stand-in (a check).
@@ -117,12 +122,7 @@ const say = createSayer({
   readVoice: () => readFishVoice({ stateDir: defaultStateDir() }),
   synthesize: options => synthesize({ ...options, endpoint: speechEndpoint }),
 })
-ipcMain.handle('voice:say', (event, text) => {
-  if (!isPage(event)) return null
-  // Whether it says "Narsil": then the ear hearing it is the window's own voice.
-  voice?.said(text)
-  return say(text)
-})
+ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
 
 // A session waits for your click on a card of the Claude app: the page brings Claude to the front.
 ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
