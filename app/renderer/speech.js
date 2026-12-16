@@ -130,7 +130,8 @@ function answerSpeech(entry, name) {
  * Decides what is new to read: the shown session's answers that arrive while it is shown (reports with the decision
  * first), and warnings when they appear. What is there when the window opens, or switches session, is not read, nor
  * what a session rebuilt (seeded), which is already old. An answer being summarized waits for its summary, up to
- * SPOKEN_WAIT_MS, and the ones after it wait with it, so they are read in order.
+ * SPOKEN_WAIT_MS, and the ones after it wait with it, so they are read in order. Each session's answers read are
+ * marked, so switching back to it does not read them again.
  */
 export function createReader() {
   let shown
@@ -138,6 +139,11 @@ export function createReader() {
   // The answers taken and not read yet, oldest first: { at, takenAt }.
   let waiting = []
   let seenWarnings
+  // By session, the time of the newest answer read aloud.
+  const readUpTo = new Map()
+  const markRead = (sessionId, at) => {
+    if (typeof at === 'number' && at > (readUpTo.get(sessionId) ?? -Infinity)) readUpTo.set(sessionId, at)
+  }
 
   return {
     chat(sessionId, name, chat, now = Date.now()) {
@@ -158,14 +164,22 @@ export function createReader() {
         if (entry?.summarizing === true && now - waiting[0].takenAt < SPOKEN_WAIT_MS) break
         waiting.shift()
         // Gone from the chat (a session rebuilt it): not read.
-        if (entry) read.push(answerSpeech(entry, name))
+        if (entry) {
+          read.push(answerSpeech(entry, name))
+          markRead(sessionId, entry.at)
+        }
       }
       return read.filter(text => text !== '')
     },
-    /** What is read on switching to a session: its last answer, as answers are read; undefined when it has none. */
-    last(name, chat) {
+    /**
+     * What is read on switching to a session: its last answer, as answers are read; null when that answer was read
+     * already; undefined when it has none.
+     */
+    last(sessionId, name, chat) {
       const entry = chat.filter(item => item.from === 'claude' && typeof item.text === 'string').at(-1)
       if (!entry) return undefined
+      if (typeof entry.at === 'number' && entry.at <= (readUpTo.get(sessionId) ?? -Infinity)) return null
+      markRead(sessionId, entry.at)
       return answerSpeech(entry, name) || undefined
     },
     warnings(lines) {
