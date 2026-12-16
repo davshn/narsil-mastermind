@@ -215,6 +215,7 @@ body {
 .content { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; font-size: 13px; overflow-wrap: anywhere; }
 .content ul, .content ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .content .project-name { margin: 0 0 6px; color: var(--accent); font-weight: 600; }
+.content .project-name .badge { margin-left: 8px; font-weight: 400; vertical-align: middle; }
 .content dl.brief { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
 .content dl.brief dt { color: var(--muted); }
 .content dl.brief dd { margin: 0; }

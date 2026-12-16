@@ -75,6 +75,15 @@ test('a record fills Ideas and Brief, each text as text', () => {
   assert.equal(text('warnings'), 'Sin avisos.')
 })
 
+test('a closed project keeps its brief and ideas, marked closed', () => {
+  const { panels, text } = page()
+  panels.show(project({ isClosed: false }))
+  assert.equal(text('brief'), 'Desk Shelf|Problema|No room|Objetivo|A shelf|Restricciones|Cheap')
+  panels.show(project({ isClosed: true }))
+  assert.equal(text('brief'), 'Desk Shelf|Cerrado|Problema|No room|Objetivo|A shelf|Restricciones|Cheap')
+  assert.equal(text('ideas'), '1 elegida · 1 abierta · 1 descartada|✓|Towers|Anduril|○|Magnets|✗|Glass')
+})
+
 test('a folder without a project shows how to start one and empty panels', () => {
   const { panels, text } = page()
   panels.show(null)

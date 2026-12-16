@@ -153,6 +153,7 @@ const DRAW = {
   brief({ project }) {
     if (!project) return [empty(NO_PROJECT)]
     const head = el('p', 'project-name', project.name)
+    if (project.isClosed) head.append(el('span', 'badge', 'Cerrado'))
     const brief = project.brief
     if (!brief) return [head, empty(EMPTY.brief)]
     const terms = el('dl', 'brief')
@@ -193,7 +194,7 @@ const DRAW = {
 // (a scan under way keeps the last one drawn).
 const PART = {
   ideas: ({ project, proposals, anduril }) => [project?.ideas ?? null, proposals ?? null, anduril ?? null],
-  brief: ({ project }) => project && [project.name, project.brief],
+  brief: ({ project }) => project && [project.name, project.isClosed, project.brief],
   plan: ({ steps, prs, branchPr }) => (steps.length > 0 ? steps : [prs ?? null, branchPr ?? null]),
   warnings: ({ alerts, notes, audit }) => [alerts, notes, audit?.state === 'done' ? audit.findings : audit?.state === 'error' ? audit.message : null],
 }
