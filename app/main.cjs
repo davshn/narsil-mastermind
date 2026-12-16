@@ -8,7 +8,7 @@
 'use strict'
 
 const { app, BrowserWindow, Menu, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, screen, session, shell } = require('electron')
-const { writeFileSync } = require('node:fs')
+const { promises: fsp, writeFileSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 
@@ -117,7 +117,12 @@ const say = createSayer({
   readVoice: () => readFishVoice({ stateDir: defaultStateDir() }),
   synthesize: options => synthesize({ ...options, endpoint: speechEndpoint }),
 })
-ipcMain.handle('voice:say', (event, text) => (isPage(event) ? say(text) : null))
+ipcMain.handle('voice:say', (event, text) => {
+  if (!isPage(event)) return null
+  // Whether it says "Narsil": then the ear hearing it is the window's own voice.
+  voice?.said(text)
+  return say(text)
+})
 
 // A session waits for your click on a card of the Claude app: the page brings Claude to the front.
 ipcMain.handle('claude:front', event => (isPage(event) ? bringClaudeForward() : null))
@@ -270,6 +275,15 @@ async function refreshProjects() {
   projects = [...(reply.ok ? projectNames(reply.json) : []), ...repos]
 }
 
+// The window's own lines in MASTERMIND_VOICE_LOG, beside the ear's, timed the same way: what it did with each "Narsil".
+function voiceTrace(text) {
+  const file = process.env.MASTERMIND_VOICE_LOG
+  if (!file) return
+  const at = new Date()
+  const time = [at.getHours(), at.getMinutes(), at.getSeconds()].map(n => String(n).padStart(2, '0')).join(':')
+  void fsp.appendFile(file, `${time}.${String(at.getMilliseconds()).padStart(3, '0')} window: ${text}\r\n`).catch(() => undefined)
+}
+
 function startVoice(window) {
   if (process.env.MASTERMIND_VOICE === 'off') return
   const publish = event => {
@@ -281,6 +295,7 @@ function startVoice(window) {
   voice = createVoice({
     ear,
     publish,
+    trace: voiceTrace,
     readKey: () => readGeminiKey({ stateDir: defaultStateDir() }),
     openDictation: options => {
       // The projects as last read: a dictation never waits for the hub.
