@@ -1,11 +1,24 @@
 // The camera and its panel over the map. The panel's Encender turns the camera on and Apagar off; once on it keeps
 // reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
-// app), about fifteen frames a second; each gesture that starts to hold is handed to `onGesture` once, and a thumb up or
-// down again every 400 ms while it holds. The panel draws the hand and shows the gesture that holds, the pinch, the
-// rate and the CPU. Opening it closes the other tool panels.
+// app), about fifteen frames a second, for up to two hands. With one hand, each gesture that starts to hold is handed
+// to `onGesture` once (a fist only once held a second). With two, no gesture of one hand acts: two fists stretched
+// apart or together hand `onStretch` 'in' or 'out'. The panel draws the hands and shows the gesture that holds, the
+// pinch or the gap between the hands, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
-import { REPEATING, createMeter, createSteady, createTrigger, cpuText, gestureLabel, nextFrameIn, pinchOf } from './hands.js'
+import {
+  HOLD_MS,
+  createMeter,
+  createSteady,
+  createStretch,
+  createTrigger,
+  cpuText,
+  gestureLabel,
+  handGap,
+  isBothFists,
+  nextFrameIn,
+  pinchOf,
+} from './hands.js'
 
 const VISION = new URL('../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', import.meta.url).href
 const WASM = new URL('../node_modules/@mediapipe/tasks-vision/wasm', import.meta.url).href
@@ -17,7 +30,7 @@ const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
 const IS_ON = 'mastermind.cameraOn'
 
-export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
+export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {} } = {}) {
   const panel = byId('camera')
   const toggle = byId('open-camera')
   const power = byId('camera-power')
@@ -33,7 +46,8 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
     cpu: byId('camera-cpu'),
   }
   const steady = createSteady()
-  const trigger = createTrigger({ repeats: REPEATING })
+  const trigger = createTrigger({ holdMs: HOLD_MS })
+  const stretch = createStretch()
   const meter = createMeter()
   let vision
   let recognizer
@@ -57,7 +71,7 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
         recognizer = await GestureRecognizer.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: MODEL, delegate: wanted },
           runningMode: 'VIDEO',
-          numHands: 1,
+          numHands: 2,
         })
         delegate = wanted
         return recognizer
@@ -90,17 +104,19 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
   function draw(result, held, took, at) {
     const context = canvas.getContext('2d')
     context.clearRect(0, 0, canvas.width, canvas.height)
-    const hand = result.landmarks?.[0]
-    const top = result.gestures?.[0]?.[0]
-    if (hand) {
-      const drawing = new vision.DrawingUtils(context)
+    const hands = result.landmarks ?? []
+    const tops = (result.gestures ?? []).map(([top] = []) => top).filter(Boolean)
+    const drawing = new vision.DrawingUtils(context)
+    for (const hand of hands) {
       drawing.drawConnectors(hand, vision.GestureRecognizer.HAND_CONNECTIONS, { color: '#5fd3c6', lineWidth: 3 })
       drawing.drawLandmarks(hand, { color: '#f2c14e', lineWidth: 1, radius: 3 })
     }
-    shown.gesture.textContent = gestureLabel(held)
-    shown.seen.textContent = top ? `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %` : 'Sin mano'
-    const pinch = pinchOf(hand)
-    shown.pinch.textContent = pinch === null ? '—' : pinch.toFixed(2)
+    const isTwo = hands.length >= 2
+    shown.gesture.textContent = isTwo ? (isBothFists(result.gestures) ? 'Dos puños' : 'Dos manos') : gestureLabel(held)
+    shown.seen.textContent =
+      tops.length > 0 ? tops.map(top => `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %`).join(' + ') : 'Sin mano'
+    const measure = isTwo ? handGap(hands) : pinchOf(hands[0])
+    shown.pinch.textContent = measure === null ? '—' : `${isTwo ? 'separación ' : ''}${measure.toFixed(2)}`
     shown.rate.textContent = `${meter.perSecond(at)} cuadros/s · ${took} ms · ${delegate}`
   }
 
@@ -115,7 +131,11 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
       const result = recognizer.recognizeForVideo(bitmap, at)
       bitmap.close()
       meter.tick(at)
-      const top = result.gestures?.[0]?.[0]
+      const isTwo = (result.landmarks?.length ?? 0) >= 2
+      const step = stretch.see(isTwo && isBothFists(result.gestures), isTwo ? handGap(result.landmarks) : null)
+      if (step) onStretch(step)
+      // Two hands at once: no gesture of one hand acts, and each starts over once one hand is left.
+      const top = isTwo ? undefined : result.gestures?.[0]?.[0]
       const held = steady.see(top?.categoryName, top?.score ?? 0)
       const acts = trigger.see(held, at)
       if (acts) onGesture(acts)

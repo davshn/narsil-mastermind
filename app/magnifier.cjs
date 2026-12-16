@@ -1,4 +1,4 @@
-// Windows' Magnifier, zoomed by the hand's thumbs: one PowerShell kept open (magnifier-keys.ps1) presses Win + plus,
+// Windows' Magnifier, zoomed by two fists stretched apart or together: one PowerShell kept open (magnifier-keys.ps1) presses Win + plus,
 // Win + minus or Win + Esc as it is told, and nothing else, answering each key once the Magnifier took it. The next key
 // goes only after that answer, so none is dropped while the Magnifier glides, and the zoom grows gradually by its own
 // increment (set in Windows: Accessibility > Magnifier). A step asked while a key still waits is dropped, never queued:

@@ -97,17 +97,16 @@ setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
 // An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
-// "Narsil" does; a thumb up or down held zooms Windows' Magnifier in or out a step at a time and a closed fist sets it
-// back. No gesture answers a permission or a question.
+// "Narsil" does; two fists stretched apart or together zoom Windows' Magnifier in or out a step at a time, and one fist
+// held a second sets it back. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
     const action = gestureAction(gesture, { dictation: dictationPhase })
     if (action === 'stop') speaker.stop()
     else if (action === 'dictate') void api.voice?.dictate()
-    else if (action === 'zoom-in') void api.magnifier?.step('in')
-    else if (action === 'zoom-out') void api.magnifier?.step('out')
     else if (action === 'unzoom') void api.magnifier?.reset()
   },
+  onStretch: direction => void api.magnifier?.step(direction),
 })
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')

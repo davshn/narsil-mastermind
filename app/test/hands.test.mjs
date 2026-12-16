@@ -1,5 +1,6 @@
 // What the camera's test mode reads from MediaPipe's results: a gesture counts once it holds for a few frames,
-// the pinch is measured against the hand's own size, and the rate and CPU read as the panel shows them.
+// the pinch and the gap between two hands are measured against the hands' own size, two fists stretched apart or
+// together zoom, and the rate and CPU read as the panel shows them.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -7,10 +8,13 @@ import {
   GESTURES,
   createMeter,
   createSteady,
+  createStretch,
   createTrigger,
   cpuText,
   gestureAction,
   gestureLabel,
+  handGap,
+  isBothFists,
   nextFrameIn,
   pinchOf,
 } from '../renderer/hands.js'
@@ -54,22 +58,20 @@ test('a gesture that holds acts once, and again only after the hand let it go', 
   assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
 })
 
-test('a gesture that repeats acts again every so often while it holds, and stops as soon as the hand lets it go', () => {
-  const trigger = createTrigger({ repeats: ['Thumb_Up', 'Thumb_Down'], everyMs: 400 })
-  assert.equal(trigger.see('Thumb_Up', 0), 'Thumb_Up')
-  assert.equal(trigger.see('Thumb_Up', 200), null)
-  assert.equal(trigger.see('Thumb_Up', 399), null)
-  assert.equal(trigger.see('Thumb_Up', 400), 'Thumb_Up')
-  assert.equal(trigger.see('Thumb_Up', 790), null)
-  assert.equal(trigger.see('Thumb_Up', 800), 'Thumb_Up')
-  assert.equal(trigger.see('None', 900), null)
-  assert.equal(trigger.see('None', 1300), null)
-  // Turned around: the other thumb acts at once.
-  assert.equal(trigger.see('Thumb_Up', 1400), 'Thumb_Up')
-  assert.equal(trigger.see('Thumb_Down', 1450), 'Thumb_Down')
-  // A gesture that does not repeat still acts once while it holds.
-  assert.equal(trigger.see('Open_Palm', 1500), 'Open_Palm')
-  assert.equal(trigger.see('Open_Palm', 3000), null)
+test('a gesture that must be held acts once it held long enough, and only once while it holds', () => {
+  const trigger = createTrigger({ holdMs: { Closed_Fist: 1000 } })
+  assert.equal(trigger.see('Closed_Fist', 0), null)
+  assert.equal(trigger.see('Closed_Fist', 999), null)
+  assert.equal(trigger.see('Closed_Fist', 1000), 'Closed_Fist')
+  assert.equal(trigger.see('Closed_Fist', 3000), null)
+  // Let go before its time: nothing; held again, the time starts over.
+  assert.equal(trigger.see('None', 3100), null)
+  assert.equal(trigger.see('Closed_Fist', 3200), null)
+  assert.equal(trigger.see('None', 3900), null)
+  assert.equal(trigger.see('Closed_Fist', 4000), null)
+  assert.equal(trigger.see('Closed_Fist', 5000), 'Closed_Fist')
+  // A gesture with no time asked still acts as it starts.
+  assert.equal(trigger.see('Open_Palm', 5100), 'Open_Palm')
 })
 
 test('an open palm stops the reading, whatever the dictation does', () => {
@@ -83,14 +85,12 @@ test('the index pointing up opens a dictation, but never ends one going on', () 
   for (const dictation of ['connecting', 'listening']) assert.equal(gestureAction('Pointing_Up', { dictation }), null, dictation)
 })
 
-test('a thumb up zooms in, a thumb down zooms out and a closed fist sets the zoom back', () => {
-  assert.equal(gestureAction('Thumb_Up', { dictation: 'idle' }), 'zoom-in')
-  assert.equal(gestureAction('Thumb_Down', { dictation: 'listening' }), 'zoom-out')
+test('a closed fist sets the zoom back', () => {
   assert.equal(gestureAction('Closed_Fist', { dictation: 'idle' }), 'unzoom')
 })
 
 test('every other gesture does nothing yet', () => {
-  for (const gesture of ['None', 'Victory', 'ILoveYou', 'Wave']) {
+  for (const gesture of ['None', 'Thumb_Up', 'Thumb_Down', 'Victory', 'ILoveYou', 'Wave']) {
     assert.equal(gestureAction(gesture, { dictation: 'idle' }), null, gesture)
   }
 })
@@ -116,6 +116,59 @@ test('a hand missing points, or with no size, has no pinch', () => {
   assert.equal(pinchOf(undefined), null)
   assert.equal(pinchOf([]), null)
   assert.equal(pinchOf(hand({})), null)
+})
+
+// A hand whose wrist is at (x, 0.8) and its middle finger's base `size` above it.
+const handAt = (x, size = 0.2) => hand({ 0: { x, y: 0.8 }, 9: { x, y: 0.8 - size } })
+
+test('the gap between two hands is the distance of their palms over their mean size, whatever the distance to the camera', () => {
+  assert.equal(handGap([handAt(0.2), handAt(0.6)]), 2)
+  // Twice as far from the camera: the hands half as big and half as far apart.
+  assert.equal(handGap([handAt(0.4, 0.1), handAt(0.6, 0.1)]), 2)
+  assert.equal(handGap([handAt(0.6), handAt(0.2)]), 2)
+})
+
+test('one hand, no hand, or a hand with no size has no gap', () => {
+  assert.equal(handGap([handAt(0.2)]), null)
+  assert.equal(handGap([]), null)
+  assert.equal(handGap(undefined), null)
+  assert.equal(handGap([handAt(0.2), hand({})]), null)
+})
+
+test('two fists are both hands closed, each sure enough', () => {
+  const fist = score => [{ categoryName: 'Closed_Fist', score }]
+  assert.equal(isBothFists([fist(0.9), fist(0.7)]), true)
+  assert.equal(isBothFists([fist(0.9), fist(0.5)]), false)
+  assert.equal(isBothFists([fist(0.9), [{ categoryName: 'Open_Palm', score: 0.9 }]]), false)
+  assert.equal(isBothFists([fist(0.9)]), false)
+  assert.equal(isBothFists(undefined), false)
+})
+
+test('two fists held stretch the zoom: one step out or in per stretch of the gap, from where they started', () => {
+  const stretch = createStretch({ frames: 2, perStep: 0.5 })
+  assert.equal(stretch.see(true, 2), null)
+  // Held: the gap they start at is where the steps count from.
+  assert.equal(stretch.see(true, 2), null)
+  assert.equal(stretch.see(true, 2.3), null)
+  assert.equal(stretch.see(true, 2.5), 'in')
+  assert.equal(stretch.see(true, 2.7), null)
+  assert.equal(stretch.see(true, 3.1), 'in')
+  assert.equal(stretch.see(true, 2.7), null)
+  assert.equal(stretch.see(true, 2.5), 'out')
+  assert.equal(stretch.see(true, 1.4), 'out')
+  assert.equal(stretch.see(true, 1.4), null)
+})
+
+test('the stretch starts over once the fists are gone, wherever they come back', () => {
+  const stretch = createStretch({ frames: 2, perStep: 0.5 })
+  stretch.see(true, 2)
+  stretch.see(true, 2)
+  assert.equal(stretch.see(false, null), null)
+  assert.equal(stretch.see(true, 4), null)
+  assert.equal(stretch.see(true, 4), null)
+  assert.equal(stretch.see(true, 4.5), 'in')
+  assert.equal(stretch.see(true, null), null)
+  assert.equal(stretch.see(true, 9), null)
 })
 
 test('the next frame keeps the pace: its wait is the period less what the last frame took', () => {
