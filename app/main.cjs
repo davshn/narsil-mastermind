@@ -117,6 +117,11 @@ ipcMain.handle('voice:saying', (event, text) => {
 
 // The camera's panel shows how much CPU the window spends while it recognizes gestures.
 ipcMain.handle('camera:cpu', event => (isPage(event) ? cpuPercent(app.getAppMetrics(), os.cpus().length) : null))
+// While the camera is on, the page keeps reading the hand with the window behind others: Chromium would slow its timers.
+ipcMain.handle('camera:running', (event, isOn) => {
+  if (isPage(event) && typeof isOn === 'boolean' && !pageWindow?.isDestroyed()) pageWindow?.webContents.setBackgroundThrottling(!isOn)
+  return null
+})
 
 // The window's voice out: the page asks for each piece it reads, and gets the
 // audio from Fish Audio. MASTERMIND_TTS_ENDPOINT points it at a stand-in (a check).

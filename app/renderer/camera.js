@@ -1,9 +1,10 @@
-// The camera's test mode over the map: the top bar's Cámara opens the panel, and its own button turns the camera on.
-// MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the app), about
-// ten frames a second; the panel draws the hand and shows the gesture that holds, the pinch, the rate and the CPU.
-// Nothing acts on a gesture yet. Closing the panel turns the camera off. Opening it closes the other tool panels.
+// The camera and its panel over the map. The panel's Encender turns the camera on and Apagar off; once on it keeps
+// reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
+// restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
+// app), about ten frames a second; each gesture that starts to hold is handed to `onGesture` once. The panel draws
+// the hand and shows the gesture that holds, the pinch, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
-import { createMeter, createSteady, cpuText, gestureLabel, pinchOf } from './hands.js'
+import { createMeter, createSteady, createTrigger, cpuText, gestureLabel, pinchOf } from './hands.js'
 
 const VISION = new URL('../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', import.meta.url).href
 const WASM = new URL('../node_modules/@mediapipe/tasks-vision/wasm', import.meta.url).href
@@ -12,8 +13,9 @@ const FRAME_MS = 100
 const CPU_MS = 1000
 const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
+const IS_ON = 'mastermind.cameraOn'
 
-export function setupCamera(api, byId) {
+export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
   const panel = byId('camera')
   const toggle = byId('open-camera')
   const power = byId('camera-power')
@@ -29,14 +31,15 @@ export function setupCamera(api, byId) {
     cpu: byId('camera-cpu'),
   }
   const steady = createSteady()
+  const trigger = createTrigger()
   const meter = createMeter()
   let vision
   let recognizer
   let delegate
   let stream
+  let capture
   let frameTimer
   let cpuTimer
-  let lastFrame = -1
 
   const say = text => (status.textContent = text)
 
@@ -81,7 +84,8 @@ export function setupCamera(api, byId) {
     for (const node of Object.values(shown)) node.textContent = '—'
   }
 
-  function draw(result) {
+  // The panel's picture and readings, only while it shows.
+  function draw(result, held, took, at) {
     const context = canvas.getContext('2d')
     context.clearRect(0, 0, canvas.width, canvas.height)
     const hand = result.landmarks?.[0]
@@ -91,25 +95,37 @@ export function setupCamera(api, byId) {
       drawing.drawConnectors(hand, vision.GestureRecognizer.HAND_CONNECTIONS, { color: '#5fd3c6', lineWidth: 3 })
       drawing.drawLandmarks(hand, { color: '#f2c14e', lineWidth: 1, radius: 3 })
     }
-    shown.gesture.textContent = gestureLabel(steady.see(top?.categoryName, top?.score ?? 0))
+    shown.gesture.textContent = gestureLabel(held)
     shown.seen.textContent = top ? `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %` : 'Sin mano'
     const pinch = pinchOf(hand)
     shown.pinch.textContent = pinch === null ? '—' : pinch.toFixed(2)
+    shown.rate.textContent = `${meter.perSecond(at)} cuadros/s · ${took} ms · ${delegate}`
   }
 
-  function frame() {
-    frameTimer = setTimeout(frame, FRAME_MS)
-    if (!recognizer || video.readyState < 2 || video.currentTime === lastFrame) return
-    lastFrame = video.currentTime
-    const started = performance.now()
-    const result = recognizer.recognizeForVideo(video, started)
-    meter.tick(started)
-    draw(result)
-    shown.rate.textContent = `${meter.perSecond(started)} cuadros/s · ${Math.round(performance.now() - started)} ms · ${delegate}`
+  // A frame is taken from the camera itself, not from the panel's picture, so the hand is read with the panel closed.
+  async function frame() {
+    const running = stream
+    try {
+      const bitmap = await capture.grabFrame()
+      if (stream !== running) return bitmap.close()
+      const at = performance.now()
+      const result = recognizer.recognizeForVideo(bitmap, at)
+      bitmap.close()
+      meter.tick(at)
+      const top = result.gestures?.[0]?.[0]
+      const held = steady.see(top?.categoryName, top?.score ?? 0)
+      const acts = trigger.see(held)
+      if (acts) onGesture(acts)
+      if (!panel.hidden) draw(result, held, Math.round(performance.now() - at), at)
+    } catch {
+      // A frame the camera could not give is skipped; the next one is tried.
+    } finally {
+      if (stream === running) frameTimer = setTimeout(frame, FRAME_MS)
+    }
   }
 
   async function readCpu() {
-    shown.cpu.textContent = cpuText((await api.camera.cpu().catch(() => null)) ?? undefined)
+    if (!panel.hidden) shown.cpu.textContent = cpuText((await api.camera.cpu().catch(() => null)) ?? undefined)
   }
 
   async function turnOn() {
@@ -122,54 +138,65 @@ export function setupCamera(api, byId) {
         audio: false,
         video: { ...(chosen ? { deviceId: { exact: chosen } } : {}), width: SIZE.width, height: SIZE.height },
       })
+      const track = stream.getVideoTracks()[0]
+      capture = new ImageCapture(track)
       video.srcObject = stream
       await video.play()
       canvas.width = video.videoWidth || SIZE.width
       canvas.height = video.videoHeight || SIZE.height
       await listDevices()
-      const live = stream.getVideoTracks()[0]?.getSettings().deviceId
+      const live = track.getSettings().deviceId
       if (live) devices.value = live
       steady.reset()
-      lastFrame = -1
-      frame()
+      trigger.reset()
+      void frame()
       void readCpu()
       cpuTimer = setInterval(() => void readCpu(), CPU_MS)
       setPower(true)
+      localStorage.setItem(IS_ON, '1')
       say('')
     } catch (error) {
-      turnOff()
+      stop()
       say(error?.name === 'NotAllowedError' ? 'La cámara no tiene permiso.' : `No se pudo encender: ${error?.message ?? error}`)
     } finally {
       power.disabled = false
     }
   }
 
-  function turnOff() {
+  function stop() {
     clearTimeout(frameTimer)
     clearInterval(cpuTimer)
     for (const track of stream?.getTracks() ?? []) track.stop()
     stream = undefined
+    capture = undefined
     video.srcObject = null
     setPower(false)
     clear()
   }
 
+  function turnOff() {
+    stop()
+    localStorage.removeItem(IS_ON)
+  }
+
+  // While the camera is on, the window keeps its timers running when it is behind other windows (main.cjs).
   function setPower(isOn) {
     power.textContent = isOn ? 'Apagar' : 'Encender'
     power.setAttribute('aria-pressed', String(isOn))
     power.classList.toggle('on', isOn)
+    toggle.classList.toggle('live', isOn)
+    toggle.title = isOn ? 'La cámara está encendida: lee tus gestos' : 'Probar el reconocimiento de la mano con la cámara'
+    void api.camera.running?.(isOn)
   }
 
   function show(isOpen) {
     panel.hidden = !isOpen
     toggle.classList.toggle('on', isOpen)
     toggle.setAttribute('aria-pressed', String(isOpen))
-    if (isOpen) {
-      window.dispatchEvent(new CustomEvent('tool-panel', { detail: 'camera' }))
-      void listDevices().catch(() => {})
-    } else {
-      turnOff()
-    }
+    if (!isOpen) return
+    window.dispatchEvent(new CustomEvent('tool-panel', { detail: 'camera' }))
+    void listDevices().catch(() => {})
+    void readCpu()
   }
 
   toggle.addEventListener('click', () => show(panel.hidden))
@@ -178,11 +205,12 @@ export function setupCamera(api, byId) {
   devices.addEventListener('change', () => {
     localStorage.setItem(CHOSEN, devices.value)
     if (stream) {
-      turnOff()
+      stop()
       void turnOn()
     }
   })
   window.addEventListener('tool-panel', event => {
     if (event.detail !== 'camera' && !panel.hidden) show(false)
   })
+  if (localStorage.getItem(IS_ON) === '1') void turnOn()
 }

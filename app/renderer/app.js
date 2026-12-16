@@ -95,7 +95,12 @@ let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
-setupCamera(api, $)
+// An open palm held up stops the reading aloud, as speaking does. No gesture answers a permission or a question.
+setupCamera(api, $, {
+  onGesture: gesture => {
+    if (gesture === 'Open_Palm') speaker.stop()
+  },
+})
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
 const attachedList = $('attached')

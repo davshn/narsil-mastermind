@@ -1,5 +1,5 @@
 // What the camera reads from MediaPipe's gesture recognizer, kept free of the page so the tests run it: the
-// gesture that holds, the pinch, the frame rate and the CPU line of the camera's panel.
+// gesture that holds, when it acts, the pinch, the frame rate and the CPU line of the camera's panel.
 
 /** The gestures MediaPipe's model knows, by the names its results give. */
 export const GESTURES = ['None', 'Closed_Fist', 'Open_Palm', 'Pointing_Up', 'Thumb_Down', 'Thumb_Up', 'Victory', 'ILoveYou']
@@ -35,6 +35,25 @@ export function createSteady({ frames = 3, minScore = 0.6 } = {}) {
     reset() {
       last = 'None'
       run = 0
+    },
+  }
+}
+
+/**
+ * When a held gesture acts: `see(held)` takes what createSteady gives each frame and returns the gesture on the
+ * frame it starts holding, null on every other. A palm kept up acts once; it acts again only after the hand let it
+ * go (no gesture, or another one, in between).
+ */
+export function createTrigger() {
+  let last = 'None'
+  return {
+    see(held) {
+      const acts = held !== 'None' && held !== last ? held : null
+      last = held
+      return acts
+    },
+    reset() {
+      last = 'None'
     },
   }
 }

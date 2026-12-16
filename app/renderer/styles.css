@@ -102,6 +102,8 @@ body {
 .top-switch[aria-busy="true"] .switch-track { animation: switch-wait 1.2s ease-in-out infinite; }
 @keyframes switch-wait { 50% { opacity: 0.4; } }
 .top-actions button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+/* The camera is on and reads the hand, with its panel open or not. */
+.top-actions button.live::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #e05a5a; box-shadow: 0 0 6px #e05a5a; vertical-align: 1px; }
 .browser { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 3px; background: var(--well); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .browser[hidden] { display: none; }
 .browser-bar { display: flex; gap: 6px; align-items: center; }

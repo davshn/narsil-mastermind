@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { GESTURES, createMeter, createSteady, cpuText, gestureLabel, pinchOf } from '../renderer/hands.js'
+import { GESTURES, createMeter, createSteady, createTrigger, cpuText, gestureLabel, pinchOf } from '../renderer/hands.js'
 
 test('a gesture counts once it holds for the frames asked, and a sure enough one only', () => {
   const steady = createSteady({ frames: 3, minScore: 0.6 })
@@ -27,6 +27,21 @@ test('no hand, or an unknown name, is no gesture', () => {
   assert.equal(steady.see('Victory', 1), 'Victory')
   steady.reset()
   assert.equal(createSteady({ frames: 2 }).see('Victory', 1), 'None')
+})
+
+test('a gesture that holds acts once, and again only after the hand let it go', () => {
+  const trigger = createTrigger()
+  assert.equal(trigger.see('None'), null)
+  assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
+  assert.equal(trigger.see('Open_Palm'), null)
+  assert.equal(trigger.see('Open_Palm'), null)
+  // Another gesture acts at once; the first acts again only once it starts holding anew.
+  assert.equal(trigger.see('Thumb_Up'), 'Thumb_Up')
+  assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
+  assert.equal(trigger.see('None'), null)
+  assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
+  trigger.reset()
+  assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
 })
 
 test('every gesture MediaPipe knows has a Spanish name', () => {
