@@ -97,13 +97,19 @@ setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
 // An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
-// "Narsil" does. No gesture answers a permission or a question.
-setupCamera(api, $, {
-  onGesture: gesture => {
-    const action = gestureAction(gesture, { dictation: dictationPhase })
+// "Narsil" does; the pinch zooms Windows' Magnifier step by step and a closed fist sets it back. No gesture answers a
+// permission or a question.
+const camera = setupCamera(api, $, {
+  onGesture: (gesture, { isPinching } = {}) => {
+    const action = gestureAction(gesture, { dictation: dictationPhase, isPinching })
     if (action === 'stop') speaker.stop()
     else if (action === 'dictate') void api.voice?.dictate()
+    else if (action === 'unzoom') {
+      camera.resetZoom()
+      void api.magnifier?.reset()
+    }
   },
+  onZoom: steps => void api.magnifier?.zoomTo(steps),
 })
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')

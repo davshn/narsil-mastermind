@@ -32,6 +32,7 @@ const { loadWindowKey } = require('./window-key.cjs')
 const { isLocalDirectory, isLocalFolder } = require('./local-folder.cjs')
 const { PAGE_SCHEME, PAGE_URL, pageResponse } = require('./page-protocol.cjs')
 const { allowsPermission, cpuPercent } = require('./camera.cjs')
+const { createMagnifier } = require('./magnifier.cjs')
 const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
@@ -122,6 +123,18 @@ ipcMain.handle('camera:running', (event, isOn) => {
   if (isPage(event) && typeof isOn === 'boolean' && !pageWindow?.isDestroyed()) pageWindow?.webContents.setBackgroundThrottling(!isOn)
   return null
 })
+
+// The pinch zooms Windows' Magnifier one step at a time; a closed fist sets it back. Only these keys, only for the page.
+const magnifier = createMagnifier()
+ipcMain.handle('magnifier:zoom', (event, steps) => {
+  if (isPage(event)) magnifier.zoomTo(steps)
+  return null
+})
+ipcMain.handle('magnifier:reset', event => {
+  if (isPage(event)) magnifier.reset()
+  return null
+})
+app.on('will-quit', () => magnifier.stop())
 
 // The window's voice out: the page asks for each piece it reads, and gets the
 // audio from Fish Audio. MASTERMIND_TTS_ENDPOINT points it at a stand-in (a check).

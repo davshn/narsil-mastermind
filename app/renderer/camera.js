@@ -1,10 +1,11 @@
 // The camera and its panel over the map. The panel's Encender turns the camera on and Apagar off; once on it keeps
 // reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
-// app), about fifteen frames a second; each gesture that starts to hold is handed to `onGesture` once. The panel draws
-// the hand and shows the gesture that holds, the pinch, the rate and the CPU. Opening it closes the other tool panels.
+// app), about fifteen frames a second; each gesture that starts to hold is handed to `onGesture` once, with whether the
+// hand pinches, and each zoom the pinch sets (in the magnifier's steps) to `onZoom`. The panel draws the hand and
+// shows the gesture that holds, the pinch and its zoom, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
-import { createMeter, createSteady, createTrigger, cpuText, gestureLabel, nextFrameIn, pinchOf } from './hands.js'
+import { createMeter, createPinchZoom, createSteady, createTrigger, cpuText, gestureLabel, isPinchPose, nextFrameIn, pinchOf } from './hands.js'
 
 const VISION = new URL('../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', import.meta.url).href
 const WASM = new URL('../node_modules/@mediapipe/tasks-vision/wasm', import.meta.url).href
@@ -16,7 +17,7 @@ const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
 const IS_ON = 'mastermind.cameraOn'
 
-export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
+export function setupCamera(api, byId, { onGesture = () => {}, onZoom = () => {} } = {}) {
   const panel = byId('camera')
   const toggle = byId('open-camera')
   const power = byId('camera-power')
@@ -33,6 +34,7 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
   }
   const steady = createSteady()
   const trigger = createTrigger()
+  const pinchZoom = createPinchZoom()
   const meter = createMeter()
   let vision
   let recognizer
@@ -99,7 +101,8 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
     shown.gesture.textContent = gestureLabel(held)
     shown.seen.textContent = top ? `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %` : 'Sin mano'
     const pinch = pinchOf(hand)
-    shown.pinch.textContent = pinch === null ? '—' : pinch.toFixed(2)
+    const zoom = pinchZoom.level() > 0 ? ` · lupa +${pinchZoom.level()}` : ''
+    shown.pinch.textContent = `${pinch === null ? '—' : pinch.toFixed(2)}${isPinchPose(hand) ? ' · pinza' : ''}${zoom}`
     shown.rate.textContent = `${meter.perSecond(at)} cuadros/s · ${took} ms · ${delegate}`
   }
 
@@ -115,9 +118,14 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
       bitmap.close()
       meter.tick(at)
       const top = result.gestures?.[0]?.[0]
+      const hand = result.landmarks?.[0]
+      const isPinching = isPinchPose(hand)
+      const before = pinchZoom.level()
+      const zoom = pinchZoom.see(isPinching, pinchOf(hand))
+      if (zoom !== null && zoom !== before) onZoom(zoom)
       const held = steady.see(top?.categoryName, top?.score ?? 0)
       const acts = trigger.see(held)
-      if (acts) onGesture(acts)
+      if (acts) onGesture(acts, { isPinching })
       if (!panel.hidden) draw(result, held, Math.round(performance.now() - at), at)
     } catch {
       // A frame the camera could not give is skipped; the next one is tried.
@@ -215,4 +223,9 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
     if (event.detail !== 'camera' && !panel.hidden) show(false)
   })
   if (localStorage.getItem(IS_ON) === '1') void turnOn()
+
+  return {
+    // The magnifier was set back: the next pinch zooms from none.
+    resetZoom: () => pinchZoom.reset(),
+  }
 }
