@@ -51,6 +51,17 @@ contextBridge.exposeInMainWorld('mastermind', {
       return () => ipcRenderer.removeListener('browser', heard)
     },
   },
+  // The camera: the window's CPU as a share of the computer (null when unknown), and whether the camera is on, so the
+  // window keeps reading the hand when it is behind others.
+  camera: {
+    cpu: () => ipcRenderer.invoke('camera:cpu'),
+    running: isOn => ipcRenderer.invoke('camera:running', isOn === true),
+  },
+  // Windows' Magnifier, zoomed by the thumbs: one of its steps 'in' or 'out', or back to 100 % and closed.
+  magnifier: {
+    step: direction => ipcRenderer.invoke('magnifier:step', direction),
+    reset: () => ipcRenderer.invoke('magnifier:reset'),
+  },
   // Whether Remote Control and Auto-fix are on for a conversation: { remote, autoFix, pr? }, or null when unknown.
   switches: sessionId => ipcRenderer.invoke('switches:read', sessionId),
   // The window's own terminal: open starts PowerShell in a folder (or keeps the running one), restart starts it

@@ -8,6 +8,8 @@ import { setupBrowser } from './browser.js'
 import { setupSwitches } from './switches.js'
 import { setupTerminal } from './terminal.js'
 import { setupFiles } from './files.js'
+import { setupCamera } from './camera.js'
+import { gestureAction } from './hands.js'
 import { createCards } from './cards.js'
 import { cacheShort, conversationRows, keptOrder } from './conversations.js'
 import { createHeard } from './heard.js'
@@ -94,6 +96,19 @@ let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
+// An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
+// "Narsil" does; a thumb up or down held zooms Windows' Magnifier in or out a step at a time and a closed fist sets it
+// back. No gesture answers a permission or a question.
+setupCamera(api, $, {
+  onGesture: gesture => {
+    const action = gestureAction(gesture, { dictation: dictationPhase })
+    if (action === 'stop') speaker.stop()
+    else if (action === 'dictate') void api.voice?.dictate()
+    else if (action === 'zoom-in') void api.magnifier?.step('in')
+    else if (action === 'zoom-out') void api.magnifier?.step('out')
+    else if (action === 'unzoom') void api.magnifier?.reset()
+  },
+})
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
 const attachedList = $('attached')
