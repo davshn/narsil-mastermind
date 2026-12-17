@@ -281,11 +281,15 @@ const palmAt = (x, y = 0.5) => hand({ 0: { x, y: y + 0.2 }, 9: { x, y } })
 const swipePath = (swipe, path, from = 0) =>
   path.map((point, frame) => swipe.see(point ? palmAt(...point) : null, from + frame * 66))
 
-test("a hand crossing a hand's size to the user's right gives 'next', to the left 'previous': the camera sees it mirrored", () => {
+// A swipe across 2 hand sizes, to the user's right (the camera sees it to the left) and to their left.
+const RIGHT = [[0.7], [0.6], [0.5], [0.4], [0.3]]
+const LEFT = [[0.3], [0.4], [0.5], [0.6], [0.7]]
+
+test("a hand crossing 1.6 hand sizes to the user's right gives 'next', to the left 'previous': the camera sees it mirrored", () => {
   const swipe = createSwipe()
-  assert.deepEqual(swipePath(swipe, [[0.7], [0.6], [0.5], [0.4], [0.3]]), [null, null, 'next', null, null])
+  assert.deepEqual(swipePath(swipe, RIGHT), [null, null, null, null, 'next'])
   const other = createSwipe()
-  assert.deepEqual(swipePath(other, [[0.3], [0.4], [0.5], [0.6]]), [null, null, 'previous', null])
+  assert.deepEqual(swipePath(other, LEFT), [null, null, null, null, 'previous'])
 })
 
 test('a hand moving slowly, up or down, or a short way gives no swipe', () => {
@@ -297,26 +301,45 @@ test('a hand moving slowly, up or down, or a short way gives no swipe', () => {
   assert.ok(swipePath(short, [[0.5], [0.45], [0.4], [0.4], [0.4]]).every(step => step === null))
 })
 
+test('a hand crossing 1.2 hand sizes gives no swipe', () => {
+  const swipe = createSwipe()
+  assert.ok(swipePath(swipe, [[0.7], [0.62], [0.54], [0.46], [0.46]]).every(step => step === null))
+})
+
+test('a hand rising 60 % of its crossing gives no swipe', () => {
+  const swipe = createSwipe()
+  assert.ok(swipePath(swipe, [[0.7, 0.5], [0.6, 0.56], [0.5, 0.62], [0.4, 0.68], [0.3, 0.74]]).every(step => step === null))
+})
+
 test('a swipe counts even when the moving hand is lost on some frames', () => {
   const swipe = createSwipe()
-  assert.deepEqual(swipePath(swipe, [[0.7], null, [0.55], null, [0.45]]), [null, null, null, null, 'next'])
+  assert.deepEqual(swipePath(swipe, [[0.7], null, [0.5], null, [0.35]]), [null, null, null, null, 'next'])
+})
+
+test('the same way counts again only 1.2 seconds after a swipe', () => {
+  const soon = createSwipe()
+  assert.equal(swipePath(soon, RIGHT).at(-1), 'next')
+  assert.ok(swipePath(soon, [[0.8], [0.7], [0.6], [0.5], [0.4]], 600).every(step => step === null))
+  const later = createSwipe()
+  assert.equal(swipePath(later, RIGHT).at(-1), 'next')
+  assert.equal(swipePath(later, [[0.8], [0.7], [0.6], [0.5], [0.4]], 1300).at(-1), 'next')
 })
 
 test('swiping right, bringing the hand back and swiping right again goes two conversations on', () => {
   const swipe = createSwipe()
-  assert.equal(swipePath(swipe, [[0.7], [0.6], [0.5]]).at(-1), 'next')
-  assert.ok(swipePath(swipe, [[0.5], [0.6], [0.7], [0.8]], 300).every(step => step === null))
-  assert.equal(swipePath(swipe, [[0.8], [0.7], [0.6]], 800).at(-1), 'next')
+  assert.equal(swipePath(swipe, RIGHT).at(-1), 'next')
+  assert.ok(swipePath(swipe, [[0.3], [0.5], [0.7], [0.8]], 400).every(step => step === null))
+  assert.equal(swipePath(swipe, [[0.8], [0.7], [0.6], [0.5], [0.4]], 1500).at(-1), 'next')
 })
 
 test('the other way counts once the hand was lowered a moment, or two seconds after', () => {
   const lowered = createSwipe()
-  assert.equal(swipePath(lowered, [[0.7], [0.6], [0.5]]).at(-1), 'next')
-  swipePath(lowered, Array(15).fill(null), 200)
-  assert.equal(swipePath(lowered, [[0.3], [0.4], [0.5]], 1200).at(-1), 'previous')
+  assert.equal(swipePath(lowered, RIGHT).at(-1), 'next')
+  swipePath(lowered, Array(15).fill(null), 400)
+  assert.equal(swipePath(lowered, LEFT, 1400).at(-1), 'previous')
   const waited = createSwipe()
-  assert.equal(swipePath(waited, [[0.7], [0.6], [0.5]]).at(-1), 'next')
-  assert.equal(swipePath(waited, [[0.3], [0.4], [0.5]], 2200).at(-1), 'previous')
+  assert.equal(swipePath(waited, RIGHT).at(-1), 'next')
+  assert.equal(swipePath(waited, LEFT, 2400).at(-1), 'previous')
 })
 
 test("the panel reads how far the hand went in hand sizes, to the user's right above none", () => {
