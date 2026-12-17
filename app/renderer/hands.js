@@ -137,7 +137,7 @@ export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}
  * `againMs`; the other way, the hand coming back, only past `backMs`, or once no hand showed for `goneMs`.
  * `travel()` is how far the hand went, in hand sizes, to the user's right above none.
  */
-export function createSwipe({ reach = 1, windowMs = 500, maxSlant = 0.7, againMs = 600, backMs = 2000, goneMs = 800 } = {}) {
+export function createSwipe({ reach = 1.6, windowMs = 500, maxSlant = 0.5, againMs = 1200, backMs = 2000, goneMs = 800 } = {}) {
   let path = []
   let last
   let lostSince
