@@ -2,8 +2,8 @@
 // reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
 // app), about fifteen frames a second, for up to two hands. With one hand, each gesture that starts to hold is handed
-// to `onGesture` once (a fist only once held a second). Two hands each making an L (index and thumb out), held still
-// half a second, engage the zoom: stretched apart or together, they hand `onStretch` 'in' or 'out'. While two hands
+// to `onGesture` once (a fist only once held a second). Two hands each making an L (index and thumb out), seen two
+// frames in a row, engage the zoom: stretched apart or together, they hand `onStretch` 'in' or 'out'. While two hands
 // show, or the zoom stays engaged, no gesture of one hand acts, nor the hand left after it lets go until it changes
 // its gesture. The panel draws the hands and shows the gesture that holds or the zoom's phase, each hand's gesture
 // and L, the pinch or the gap between the hands, the rate and the CPU. Opening it closes the other tool panels.
@@ -32,7 +32,7 @@ const CPU_MS = 1000
 const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
 const IS_ON = 'mastermind.cameraOn'
-const ZOOM_LABEL = { arming: 'Dos L: quietas', engaged: 'Zoom: separa o junta' }
+const ZOOM_LABEL = { arming: 'Dos L', engaged: 'Zoom: separa o junta' }
 
 export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {} } = {}) {
   const panel = byId('camera')
@@ -141,7 +141,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       meter.tick(at)
       const hands = result.landmarks ?? []
       const isTwo = hands.length >= 2
-      const wasZooming = stretch.phase() !== 'idle'
+      const wasZooming = stretch.phase() === 'engaged'
       const step = stretch.see(isTwo && isLShape(hands[0]) && isLShape(hands[1]) ? handGap(hands) : null, at)
       if (step) onStretch(step)
       if (wasZooming && stretch.phase() === 'idle') guard.arm()

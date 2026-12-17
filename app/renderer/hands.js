@@ -90,33 +90,28 @@ const EPSILON = 1e-9
 
 /**
  * Two hands stretching the zoom: `see(distance, now)` takes each frame's gap between the hands (handGap, null unless
- * both make an L). The hands held still, the gap within `stillWithin`, for `armMs` engage the zoom; then
- * it gives 'in' each time the gap grew `perStep` from where it last stepped, 'out' each time it shrank as much, null
- * otherwise. An L lost for up to `graceMs` changes nothing; longer, the zoom lets go and must engage again.
- * `phase()` says 'idle', 'arming' or 'engaged'.
+ * both make an L). Two Ls seen `frames` frames in a row engage the zoom, whether they move or not; then it gives 'in'
+ * each time the gap grew `perStep` from where it last stepped, 'out' each time it shrank as much, null otherwise. Once
+ * engaged, an L lost for up to `graceMs` changes nothing; longer, the zoom lets go and engages again as the Ls come
+ * back. `phase()` says 'idle', 'arming' or 'engaged'.
  */
-export function createStretch({ armMs = 500, stillWithin = 0.15, perStep = 0.35, graceMs = 400 } = {}) {
+export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}) {
   let phase = 'idle'
+  let run = 0
   let anchor
-  let since
   let lostAt
   return {
     see(distance, now) {
       if (distance === null || distance === undefined) {
+        if (phase === 'arming') phase = 'idle'
         lostAt ??= now
-        if (phase !== 'idle' && now - lostAt > graceMs) phase = 'idle'
+        if (phase === 'engaged' && now - lostAt > graceMs) phase = 'idle'
         return null
       }
       lostAt = undefined
-      if (phase === 'idle' || (phase === 'arming' && Math.abs(distance - anchor) > stillWithin)) {
-        phase = 'arming'
-        anchor = distance
-        since = now
-        return null
-      }
-      if (phase === 'arming') {
-        if (now - since < armMs) return null
-        phase = 'engaged'
+      if (phase !== 'engaged') {
+        run = phase === 'arming' ? run + 1 : 1
+        phase = run >= frames ? 'engaged' : 'arming'
         anchor = distance
         return null
       }

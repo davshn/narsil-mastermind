@@ -136,58 +136,58 @@ test('one hand, no hand, or a hand with no size has no gap', () => {
   assert.equal(handGap([handAt(0.2), hand({})]), null)
 })
 
-const OPTIONS = { armMs: 500, stillWithin: 0.2, perStep: 0.5, graceMs: 300 }
+const OPTIONS = { frames: 2, perStep: 0.5, graceMs: 300 }
 
-// Two hands held still from `from` until `until` at `gap`, one frame every 100 ms: the stretch they leave engaged.
-function engagedAt(gap, { from = 0, until = 500 } = {}) {
+// Two Ls seen at `gap` on two frames, 100 ms apart: the stretch they leave engaged.
+function engagedAt(gap) {
   const stretch = createStretch(OPTIONS)
-  for (let at = from; at <= until; at += 100) assert.equal(stretch.see(gap, at), null)
+  assert.equal(stretch.see(gap, 0), null)
+  assert.equal(stretch.see(gap, 100), null)
   return stretch
 }
 
-test('two hands held still half a second engage the zoom, then each stretch of the gap is one step out or in', () => {
+test('two Ls seen two frames in a row engage the zoom at once, moving or not, then each stretch of the gap is one step', () => {
   const stretch = createStretch(OPTIONS)
   assert.equal(stretch.see(2, 0), null)
   assert.equal(stretch.phase(), 'arming')
-  assert.equal(stretch.see(2.1, 300), null)
-  assert.equal(stretch.phase(), 'arming')
-  assert.equal(stretch.see(2.1, 500), null)
+  assert.equal(stretch.see(2.4, 66), null)
   assert.equal(stretch.phase(), 'engaged')
   // Engaged: the gap it engaged at is where the steps count from.
-  assert.equal(stretch.see(2.4, 600), null)
-  assert.equal(stretch.see(2.6, 700), 'in')
-  assert.equal(stretch.see(3.2, 800), 'in')
-  assert.equal(stretch.see(2.8, 900), null)
-  assert.equal(stretch.see(2.7, 1000), 'out')
-  assert.equal(stretch.see(1.6, 1100), 'out')
-  assert.equal(stretch.see(1.6, 1200), null)
+  assert.equal(stretch.see(2.8, 132), null)
+  assert.equal(stretch.see(2.9, 200), 'in')
+  assert.equal(stretch.see(3.5, 300), 'in')
+  assert.equal(stretch.see(3.1, 400), null)
+  assert.equal(stretch.see(3, 500), 'out')
+  assert.equal(stretch.see(1.9, 600), 'out')
+  assert.equal(stretch.see(1.9, 700), null)
 })
 
-test('two hands that keep moving never engage the zoom', () => {
+test('two Ls on a frame alone do not engage the zoom', () => {
   const stretch = createStretch(OPTIONS)
-  for (let at = 0, gap = 2; at <= 3000; at += 100, gap += 0.3) assert.equal(stretch.see(gap, at), null)
-  assert.equal(stretch.phase(), 'arming')
+  for (let at = 0; at <= 1000; at += 200) {
+    assert.equal(stretch.see(2, at), null)
+    assert.equal(stretch.see(null, at + 100), null)
+    assert.equal(stretch.phase(), 'idle')
+  }
 })
 
-test('a hand lost for a moment keeps the zoom engaged and counting from where it was', () => {
+test('an L lost for a moment keeps the zoom engaged and counting from where it was', () => {
   const stretch = engagedAt(2)
+  assert.equal(stretch.see(null, 200), null)
+  assert.equal(stretch.see(null, 400), null)
+  assert.equal(stretch.phase(), 'engaged')
+  assert.equal(stretch.see(2.6, 500), 'in')
+})
+
+test('the Ls gone longer than the grace let the zoom go, and it engages again as soon as they come back', () => {
+  const stretch = engagedAt(2)
+  stretch.see(null, 200)
   assert.equal(stretch.see(null, 600), null)
-  assert.equal(stretch.see(null, 800), null)
-  assert.equal(stretch.phase(), 'engaged')
-  assert.equal(stretch.see(2.6, 900), 'in')
-})
-
-test('the hands gone longer than the grace let the zoom go, and it engages again only once they hold still', () => {
-  const stretch = engagedAt(2)
-  stretch.see(null, 600)
-  assert.equal(stretch.see(null, 1000), null)
   assert.equal(stretch.phase(), 'idle')
-  assert.equal(stretch.see(4, 1100), null)
-  assert.equal(stretch.see(5, 1200), null)
-  assert.equal(stretch.phase(), 'arming')
-  assert.equal(stretch.see(5, 1700), null)
+  assert.equal(stretch.see(4, 700), null)
+  assert.equal(stretch.see(5, 800), null)
   assert.equal(stretch.phase(), 'engaged')
-  assert.equal(stretch.see(5.5, 1800), 'in')
+  assert.equal(stretch.see(5.5, 900), 'in')
 })
 
 // An upright hand, its wrist at (0.5, 0.9) and its middle finger's base 0.2 above: each finger stretched or folded,
