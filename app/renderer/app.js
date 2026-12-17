@@ -12,6 +12,7 @@ import { setupCamera } from './camera.js'
 import { gestureAction } from './hands.js'
 import { createCards } from './cards.js'
 import { cacheShort, conversationRows, keptOrder, neighborOf } from './conversations.js'
+import { createAwayJoin } from './presence.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
@@ -112,6 +113,7 @@ setupCamera(api, $, {
     const id = neighborOf(conversationRowsShown, direction)
     if (id) showSession(id)
   },
+  onPresence: event => cameraPresence(event),
 })
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
@@ -372,18 +374,30 @@ function followBriefing(sessions) {
   }
 }
 
-api.onPresence?.(event => {
-  if (event.type === 'away') {
+// Away while the computer says so (idle 15 minutes, locked or asleep) or the camera does (nobody seen 30 seconds).
+const awayJoin = createAwayJoin()
+function presenceChanged(source, event) {
+  const change = awayJoin.update(source, event)
+  if (change?.type === 'away') {
     isAway = true
     // The note of when you left stays saved: a window closed while you are away still tells you when it opens.
-    const left = pickSnapshot(snapshots, event.leftAt)
+    const left = pickSnapshot(snapshots, change.leftAt)
     if (left) saveSeen(left)
-  } else if (event.type === 'back') {
+  } else if (change?.type === 'back') {
     isAway = false
     compareWith = readSeen()
     snapshots = []
   }
-})
+}
+api.onPresence?.(event => presenceChanged('computer', event))
+
+// Nobody in front of the camera: the window reads nothing aloud until someone is back, your own mute kept as it was.
+function cameraPresence(event) {
+  if (event.type === 'away') speaker.setMuted(true)
+  else if (event.type === 'back') speaker.setMuted(localStorage.getItem(MUTED_KEY) === 'true')
+  showSpeaker()
+  presenceChanged('camera', event)
+}
 
 // The hub's telemetry: the sessions working, waiting on you and in error, deciphering each time a count changes;
 // how many worked over the last ten minutes; and how long the hub took to answer, beating at each answer.
