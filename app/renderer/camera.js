@@ -5,7 +5,7 @@
 // to `onGesture` once (a fist only once held a second). Two hands each making an L (index and thumb out), seen two
 // frames in a row, engage the zoom: stretched apart or together, they hand `onStretch` 'in' or 'out'. While two hands
 // show, or the zoom stays engaged, no gesture of one hand acts, nor the hand left after it lets go until it changes
-// its gesture. The panel draws the hands and shows the gesture that holds or the zoom's phase, each hand's gesture
+// its gesture. One hand swiped to a side hands `onSwipe` 'next' or 'previous'. The panel draws the hands and shows the gesture that holds or the zoom's phase, each hand's gesture
 // and L, the pinch or the gap between the hands, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
 import {
@@ -13,6 +13,7 @@ import {
   createMeter,
   createSteady,
   createStretch,
+  createSwipe,
   createTrigger,
   createZoomGuard,
   cpuText,
@@ -34,7 +35,7 @@ const CHOSEN = 'mastermind.camera'
 const IS_ON = 'mastermind.cameraOn'
 const ZOOM_LABEL = { arming: 'Dos L', engaged: 'Zoom: separa o junta' }
 
-export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {} } = {}) {
+export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {}, onSwipe = () => {} } = {}) {
   const panel = byId('camera')
   const toggle = byId('open-camera')
   const power = byId('camera-power')
@@ -53,6 +54,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
   const trigger = createTrigger({ holdMs: HOLD_MS })
   const stretch = createStretch()
   const guard = createZoomGuard()
+  const swipe = createSwipe()
   const meter = createMeter()
   let vision
   let recognizer
@@ -145,6 +147,9 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       const step = stretch.see(isTwo && isLShape(hands[0]) && isLShape(hands[1]) ? handGap(hands) : null, at)
       if (step) onStretch(step)
       if (wasZooming && stretch.phase() === 'idle') guard.arm()
+      // A swipe is one hand alone: none while two show or the zoom is on.
+      const swiped = swipe.see(isTwo || stretch.phase() !== 'idle' ? null : (hands[0] ?? null), at)
+      if (swiped) onSwipe(swiped)
       // Two hands, or the zoom engaged with an L lost for a moment: no gesture of one hand acts, and each starts over
       // once one hand is left alone; the one left after the zoom waits until it changes its gesture.
       const top = isTwo || stretch.phase() !== 'idle' ? undefined : result.gestures?.[0]?.[0]

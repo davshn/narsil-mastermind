@@ -11,7 +11,7 @@ import { setupFiles } from './files.js'
 import { setupCamera } from './camera.js'
 import { gestureAction } from './hands.js'
 import { createCards } from './cards.js'
-import { cacheShort, conversationRows, keptOrder } from './conversations.js'
+import { cacheShort, conversationRows, keptOrder, neighborOf } from './conversations.js'
 import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
@@ -98,7 +98,8 @@ setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
 // An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
 // "Narsil" does; an L on each hand (index and thumb out) stretched apart or together zooms Windows' Magnifier in or
-// out a step at a time, and one fist held a second sets it back. No gesture answers a permission or a question.
+// out a step at a time, and one fist held a second sets it back; a hand swiped to your right shows the next
+// conversation of Conversaciones, to your left the one before. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
     const action = gestureAction(gesture, { dictation: dictationPhase })
@@ -107,6 +108,10 @@ setupCamera(api, $, {
     else if (action === 'unzoom') void api.magnifier?.reset()
   },
   onStretch: direction => void api.magnifier?.step(direction),
+  onSwipe: direction => {
+    const id = neighborOf(conversationRowsShown, direction)
+    if (id) showSession(id)
+  },
 })
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
@@ -836,6 +841,7 @@ function readOrder() {
 }
 const saveOrder = () => localStorage.setItem(ORDER_KEY, JSON.stringify(conversationOrder))
 let drawnConversations
+let conversationRowsShown = []
 function showConversations(sessions, shownId) {
   const order = keptOrder(conversationOrder, sessions)
   if (order.length !== conversationOrder.length || order.some((id, at) => id !== conversationOrder[at])) {
@@ -843,6 +849,7 @@ function showConversations(sessions, shownId) {
     saveOrder()
   }
   const rows = conversationRows(sessions, shownId, Date.now(), conversationOrder)
+  conversationRowsShown = rows
   const key = JSON.stringify(rows)
   if (key === drawnConversations) return
   drawnConversations = key

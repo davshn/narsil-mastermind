@@ -10,6 +10,7 @@ import {
   createSteady,
   createStretch,
   createTrigger,
+  createSwipe,
   createZoomGuard,
   cpuText,
   gestureAction,
@@ -271,4 +272,41 @@ test('the CPU reads as a whole percent, and nothing when unknown', () => {
   assert.equal(cpuText(0), 'CPU 0 %')
   assert.equal(cpuText(undefined), 'CPU —')
   assert.equal(cpuText(Number.NaN), 'CPU —')
+})
+
+// A hand whose palm (the middle finger's base) is at (x, y), its wrist 0.2 below: as the camera sees it, not mirrored.
+const palmAt = (x, y = 0.5) => hand({ 0: { x, y: y + 0.2 }, 9: { x, y } })
+
+// The palm's path, one frame every 66 ms from `from`: what the swipe gave on each frame.
+const swipePath = (swipe, path, from = 0) => path.map(([x, y], frame) => swipe.see(palmAt(x, y), from + frame * 66))
+
+test("a hand crossing fast to the user's right gives 'next', to the left 'previous': the camera sees it mirrored", () => {
+  const swipe = createSwipe()
+  assert.deepEqual(swipePath(swipe, [[0.7], [0.6], [0.5], [0.4], [0.3]]), [null, null, null, 'next', null])
+  const other = createSwipe()
+  assert.deepEqual(swipePath(other, [[0.3], [0.4], [0.5], [0.6]]), [null, null, null, 'previous'])
+})
+
+test('a hand moving slowly, up or down, or a short way gives no swipe', () => {
+  const slow = createSwipe()
+  assert.ok(swipePath(slow, Array.from({ length: 30 }, (_, frame) => [0.7 - frame * 0.015])).every(step => step === null))
+  const down = createSwipe()
+  assert.ok(swipePath(down, [[0.7, 0.1], [0.6, 0.3], [0.5, 0.5], [0.4, 0.7], [0.3, 0.9]]).every(step => step === null))
+  const short = createSwipe()
+  assert.ok(swipePath(short, [[0.5], [0.45], [0.4], [0.4], [0.4]]).every(step => step === null))
+})
+
+test('after a swipe, the hand coming back does nothing for a second', () => {
+  const swipe = createSwipe()
+  assert.equal(swipePath(swipe, [[0.7], [0.6], [0.5], [0.4]]).at(-1), 'next')
+  assert.ok(swipePath(swipe, [[0.4], [0.5], [0.6], [0.7]], 300).every(step => step === null))
+  assert.equal(swipePath(swipe, [[0.7], [0.6], [0.5], [0.4]], 1400).at(-1), 'next')
+})
+
+test('a hand lost starts the swipe over, and a frame without a whole hand counts as none', () => {
+  const swipe = createSwipe()
+  swipePath(swipe, [[0.7], [0.6]])
+  assert.equal(swipe.see(null, 140), null)
+  assert.deepEqual(swipePath(swipe, [[0.5], [0.4]], 200), [null, null])
+  assert.equal(swipe.see(hand({}), 400), null)
 })

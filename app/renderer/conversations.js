@@ -87,3 +87,14 @@ export function conversationRows(sessions, shownId, now, order = []) {
     })
     .sort((a, b) => placeOf.get(a.sessionId) - placeOf.get(b.sessionId))
 }
+
+/**
+ * The conversation a swipe goes to: the one after the shown one in the list as it shows ('next') or before it
+ * ('previous'); the first with none shown; undefined past the list's ends.
+ */
+export function neighborOf(rows, direction) {
+  if (!Array.isArray(rows) || rows.length === 0 || (direction !== 'next' && direction !== 'previous')) return undefined
+  const shown = rows.findIndex(row => row.isShown)
+  if (shown < 0) return rows[0].sessionId
+  return rows[shown + (direction === 'next' ? 1 : -1)]?.sessionId
+}

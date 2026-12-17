@@ -129,6 +129,36 @@ export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}
   }
 }
 
+/**
+ * A hand swiped to a side: `see(landmarks, now)` takes each frame's one hand (null without one). When the palm crossed
+ * `reach` hand sizes within `windowMs`, mostly sideways (its rise at most `maxSlant` of its crossing), it gives
+ * 'next' for the user's right and 'previous' for their left (the camera sees the hand mirrored), then nothing for
+ * `restMs`, so the hand coming back is no swipe.
+ */
+export function createSwipe({ reach = 1.5, windowMs = 400, maxSlant = 0.5, restMs = 1000 } = {}) {
+  let path = []
+  let restUntil = -Infinity
+  return {
+    see(landmarks, now) {
+      const size = Array.isArray(landmarks) && landmarks.length >= 21 ? gap(landmarks[WRIST], landmarks[MIDDLE_BASE]) : 0
+      if (!(size > 0) || now < restUntil) {
+        path = []
+        return null
+      }
+      const palm = landmarks[MIDDLE_BASE]
+      path = [...path.filter(point => point.at >= now - windowMs), { x: palm.x, y: palm.y, size, at: now }]
+      const [first] = path
+      const across = palm.x - first.x
+      const rise = Math.abs(palm.y - first.y)
+      const mean = (first.size + size) / 2
+      if (Math.abs(across) / mean < reach - EPSILON || rise > maxSlant * Math.abs(across)) return null
+      path = []
+      restUntil = now + restMs
+      return across < 0 ? 'next' : 'previous'
+    },
+  }
+}
+
 const WRIST = 0
 const THUMB_TIP = 4
 const INDEX_BASE = 5
