@@ -97,14 +97,15 @@ setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
 // An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
-// "Narsil" does; an L on each hand (index and thumb out) stretched apart or together zooms Windows' Magnifier in or
-// out a step at a time, and one fist held a second sets it back; a hand swiped to your right shows the next
+// "Narsil" does, turning a muted microphone back on first; an L on each hand (index and thumb out) stretched apart or
+// together zooms Windows' Magnifier in or out a step at a time, and one fist held a second sets it back; a hand swiped to your right shows the next
 // conversation of Conversaciones, to your left the one before. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
-    const action = gestureAction(gesture, { dictation: dictationPhase })
+    const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted })
     if (action === 'stop') speaker.stop()
     else if (action === 'dictate') void api.voice?.dictate()
+    else if (action === 'unmute') void unmuteAndDictate()
     else if (action === 'unzoom') void api.magnifier?.reset()
   },
   onStretch: direction => void api.magnifier?.step(direction),
@@ -1293,6 +1294,13 @@ document.addEventListener('paste', event => {
   event.preventDefault()
   void attachFiles(files)
 })
+
+// The index pointing up with the microphone muted: on again, kept as its button keeps it, then a dictation.
+async function unmuteAndDictate() {
+  const state = await api.voice?.mute(false)
+  if (state) showVoice(state)
+  void api.voice?.dictate()
+}
 
 // The voice: "Narsil" or the microphone opens a dictation; its text goes to the session shown, as the chat
 // box's does. A dictation that cannot be sent waits in the box, never lost.
