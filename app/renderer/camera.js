@@ -34,6 +34,9 @@ const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
 const IS_ON = 'mastermind.cameraOn'
 const ZOOM_LABEL = { arming: 'Dos L', engaged: 'Zoom: separa o junta' }
+const SWIPE_LABEL = { next: 'Deslizar: siguiente', previous: 'Deslizar: anterior' }
+// How long the gesture row names a swipe once it acted.
+const SWIPE_SHOWN_MS = 1000
 
 export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {}, onSwipe = () => {} } = {}) {
   const panel = byId('camera')
@@ -55,6 +58,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
   const stretch = createStretch()
   const guard = createZoomGuard()
   const swipe = createSwipe()
+  let swiped = { to: undefined, at: -Infinity }
   const meter = createMeter()
   let vision
   let recognizer
@@ -107,6 +111,15 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
     for (const node of Object.values(shown)) node.textContent = '—'
   }
 
+  const measureText = (name, value) => (value === null ? '—' : `${name} ${value.toFixed(2)}`)
+  // One hand: its pinch and how far it went to a side, the arrow pointing the way it went as you see it.
+  function oneHandText(hand) {
+    if (!hand) return '—'
+    const travel = swipe.travel()
+    const arrow = travel > 0 ? ' →' : travel < 0 ? ' ←' : ''
+    return `${measureText('pinza', pinchOf(hand))} · recorrido ${Math.abs(travel).toFixed(2)}${arrow}`
+  }
+
   // The panel's picture and readings, only while it shows.
   function draw(result, held, took, at) {
     const context = canvas.getContext('2d')
@@ -118,15 +131,15 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       drawing.drawLandmarks(hand, { color: '#f2c14e', lineWidth: 1, radius: 3 })
     }
     const isTwo = hands.length >= 2
-    shown.gesture.textContent = ZOOM_LABEL[stretch.phase()] ?? (isTwo ? 'Dos manos' : gestureLabel(held))
+    const swipeShown = at - swiped.at < SWIPE_SHOWN_MS ? SWIPE_LABEL[swiped.to] : undefined
+    shown.gesture.textContent = ZOOM_LABEL[stretch.phase()] ?? swipeShown ?? (isTwo ? 'Dos manos' : gestureLabel(held))
     const seen = hands.map((hand, index) => {
       const top = result.gestures?.[index]?.[0]
       const gesture = top ? `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %` : 'Mano'
       return isLShape(hand) ? `${gesture} · L` : gesture
     })
     shown.seen.textContent = seen.length > 0 ? seen.join(' + ') : 'Sin mano'
-    const measure = isTwo ? handGap(hands) : pinchOf(hands[0])
-    shown.pinch.textContent = measure === null ? '—' : `${isTwo ? 'separación ' : ''}${measure.toFixed(2)}`
+    shown.pinch.textContent = isTwo ? measureText('separación', handGap(hands)) : oneHandText(hands[0])
     shown.rate.textContent = `${meter.perSecond(at)} cuadros/s · ${took} ms · ${delegate}`
   }
 
@@ -148,8 +161,11 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       if (step) onStretch(step)
       if (wasZooming && stretch.phase() === 'idle') guard.arm()
       // A swipe is one hand alone: none while two show or the zoom is on.
-      const swiped = swipe.see(isTwo || stretch.phase() !== 'idle' ? null : (hands[0] ?? null), at)
-      if (swiped) onSwipe(swiped)
+      const direction = swipe.see(isTwo || stretch.phase() !== 'idle' ? null : (hands[0] ?? null), at)
+      if (direction) {
+        swiped = { to: direction, at }
+        onSwipe(direction)
+      }
       // Two hands, or the zoom engaged with an L lost for a moment: no gesture of one hand acts, and each starts over
       // once one hand is left alone; the one left after the zoom waits until it changes its gesture.
       const top = isTwo || stretch.phase() !== 'idle' ? undefined : result.gestures?.[0]?.[0]
