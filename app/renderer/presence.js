@@ -42,7 +42,9 @@ export function createCameraPresence({ awayMs = 30_000, backChecks = 2 } = {}) {
 
 /**
  * The window away while any source is: `update(source, event)` takes a source's { type: 'away', leftAt } or
- * { type: 'back' } and gives the window's own change, the first away or the last back, or null.
+ * { type: 'back' } and gives the window's own change, the first away or the last back, or null. A back with no source
+ * away is still a back: the page may have missed the away (opened or reloaded meanwhile), and the computer's back
+ * always brought the briefing.
  */
 export function createAwayJoin() {
   const away = new Set()
@@ -53,7 +55,8 @@ export function createAwayJoin() {
         away.add(source)
         return away.size === 1 ? { type: 'away', leftAt: event.leftAt } : null
       }
-      if (event?.type !== 'back' || !away.delete(source)) return null
+      if (event?.type !== 'back') return null
+      away.delete(source)
       return away.size === 0 ? { type: 'back' } : null
     },
   }

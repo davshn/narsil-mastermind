@@ -65,11 +65,16 @@ test('the window is away from the first source that says so, and back only once 
   assert.deepEqual(join.update('computer', { type: 'back' }), { type: 'back' })
 })
 
-test('a source back that was never away, or away twice, changes nothing', () => {
+test('a back with nothing away is still a back, as the computer always said one; with another source away, none', () => {
   const join = createAwayJoin()
-  assert.equal(join.update('camera', { type: 'back' }), null)
+  assert.deepEqual(join.update('computer', { type: 'back' }), { type: 'back' })
+  join.update('camera', { type: 'away', leftAt: 3 })
+  assert.equal(join.update('computer', { type: 'back' }), null)
+})
+
+test('a source away twice changes nothing the second time', () => {
+  const join = createAwayJoin()
   assert.deepEqual(join.update('computer', { type: 'away', leftAt: 7 }), { type: 'away', leftAt: 7 })
   assert.equal(join.update('computer', { type: 'away', leftAt: 9 }), null)
   assert.deepEqual(join.update('computer', { type: 'back' }), { type: 'back' })
-  assert.equal(join.update('computer', { type: 'back' }), null)
 })

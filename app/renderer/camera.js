@@ -102,13 +102,14 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
         if (wanted === 'CPU') throw error
       }
     }
-    faces = await loadFaces(fileset)
+    // The hands are read at once; presence starts once the face detector is there.
+    void loadFaces(fileset).then(loaded => (faces = loaded))
     return recognizer
   }
 
   // The face detector, for presence alone: without it the hands are still read, and presence is not.
   async function loadFaces(fileset) {
-    for (const wanted of [delegate, 'CPU']) {
+    for (const wanted of new Set([delegate, 'CPU'])) {
       try {
         return await vision.FaceDetector.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: FACE_MODEL, delegate: wanted },
@@ -121,11 +122,16 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
     return undefined
   }
 
-  // Whether a face shows, once a second: undefined on the frames between.
+  // Whether a face shows, once a second: undefined on the frames between, and when the detector fails, which never
+  // keeps the hands from being read.
   function lookForFace(bitmap, at) {
     if (!faces || at - faceCheckedAt < FACE_EVERY_MS) return undefined
     faceCheckedAt = at
-    return (faces.detectForVideo(bitmap, at).detections?.length ?? 0) > 0
+    try {
+      return (faces.detectForVideo(bitmap, at).detections?.length ?? 0) > 0
+    } catch {
+      return undefined
+    }
   }
 
   async function listDevices() {
