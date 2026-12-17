@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
+import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, scrollsToEnd, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -136,4 +136,14 @@ test('the chat redraws only when its entries change', () => {
   assert.equal(chatChanged(a, [...a, { from: 'claude', text: 'hola', at: 2 }]), true)
   assert.equal(chatChanged([], []), false)
   assert.equal(chatChanged(a, [{ from: 'you', text: 'hola', at: 5 }]), true)
+})
+
+test('a chat goes to its end when another conversation is shown, wherever the last one was left', () => {
+  assert.equal(scrollsToEnd({ drawn: 'a', shown: 'b', below: 900 }), true)
+  assert.equal(scrollsToEnd({ drawn: undefined, shown: 'a', below: 900 }), true)
+})
+
+test('within one conversation the chat follows its end only when it was there already', () => {
+  assert.equal(scrollsToEnd({ drawn: 'a', shown: 'a', below: 10 }), true)
+  assert.equal(scrollsToEnd({ drawn: 'a', shown: 'a', below: 900 }), false)
 })
