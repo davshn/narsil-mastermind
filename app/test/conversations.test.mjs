@@ -2,7 +2,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { cacheShort, cacheText, contextOf, conversationRows, keptOrder, stateOf, tokensLabel } from '../renderer/conversations.js'
+import {
+  cacheShort,
+  cacheText,
+  contextOf,
+  conversationRows,
+  keptOrder,
+  neighborOf,
+  stateOf,
+  tokensLabel,
+} from '../renderer/conversations.js'
 
 const session = (sessionId, status, extra = {}) => ({ sessionId, cwd: `E:\\Proyectos\\${sessionId}`, title: sessionId, status, ...extra })
 
@@ -100,4 +109,24 @@ test('a row is named by its repository, with its worktree when another row share
     rows.map(row => row.name),
     ['narsil-mastermind · mystifying-carson-ec6c9d', 'narsil-mastermind', 'anduril-bot'],
   )
+})
+
+test('a swipe picks the conversation after or before the one shown, in the list as it shows, and none past its ends', () => {
+  const rows = ['a', 'b', 'c'].map(sessionId => ({ sessionId, isShown: sessionId === 'b' }))
+  assert.equal(neighborOf(rows, 'next'), 'c')
+  assert.equal(neighborOf(rows, 'previous'), 'a')
+  const atEnd = rows.map(row => ({ ...row, isShown: row.sessionId === 'c' }))
+  assert.equal(neighborOf(atEnd, 'next'), undefined)
+  assert.equal(neighborOf(atEnd, 'previous'), 'b')
+  const atStart = rows.map(row => ({ ...row, isShown: row.sessionId === 'a' }))
+  assert.equal(neighborOf(atStart, 'previous'), undefined)
+})
+
+test('with none shown, a swipe picks the first conversation; with none at all, none', () => {
+  const rows = ['a', 'b'].map(sessionId => ({ sessionId, isShown: false }))
+  assert.equal(neighborOf(rows, 'next'), 'a')
+  assert.equal(neighborOf(rows, 'previous'), 'a')
+  assert.equal(neighborOf([], 'next'), undefined)
+  assert.equal(neighborOf(undefined, 'next'), undefined)
+  assert.equal(neighborOf(rows, 'up'), undefined)
 })

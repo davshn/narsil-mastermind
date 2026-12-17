@@ -129,6 +129,58 @@ export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}
   }
 }
 
+/**
+ * A hand swiped to a side: `see(landmarks, now)` takes each frame's one hand (null without one). When the palm, from
+ * the farthest it was on one side within `windowMs`, crossed `reach` hand sizes, mostly sideways (its rise at most
+ * `maxSlant` of its crossing), it gives 'next' for the user's right and 'previous' for their left (the camera sees
+ * the hand mirrored). A frame that lost the moving hand breaks nothing. After a swipe the same way counts again past
+ * `againMs`; the other way, the hand coming back, only past `backMs`, or once no hand showed for `goneMs`.
+ * `travel()` is how far the hand went, in hand sizes, to the user's right above none.
+ */
+export function createSwipe({ reach = 1, windowMs = 500, maxSlant = 0.7, againMs = 600, backMs = 2000, goneMs = 800 } = {}) {
+  let path = []
+  let last
+  let lostSince
+  let went = { across: 0 }
+
+  // The longest crossing from the farthest point to either side to the last one.
+  function farthest() {
+    const now = path.at(-1)
+    let best = { across: 0, from: now }
+    for (const point of path) {
+      const across = now.x - point.x
+      if (Math.abs(across) > Math.abs(best.across)) best = { across, from: point }
+    }
+    return best
+  }
+
+  return {
+    see(landmarks, now) {
+      path = path.filter(point => point.at >= now - windowMs)
+      const size = Array.isArray(landmarks) && landmarks.length >= 21 ? gap(landmarks[WRIST], landmarks[MIDDLE_BASE]) : 0
+      if (!(size > 0)) {
+        lostSince ??= now
+        if (now - lostSince >= goneMs) last = undefined
+        if (path.length === 0) went = { across: 0 }
+        return null
+      }
+      lostSince = undefined
+      const palm = landmarks[MIDDLE_BASE]
+      path.push({ x: palm.x, y: palm.y, size, at: now })
+      const { across, from } = farthest()
+      const mean = (from.size + size) / 2
+      went = { across, mean }
+      if (Math.abs(across) / mean < reach - EPSILON || Math.abs(palm.y - from.y) > maxSlant * Math.abs(across)) return null
+      const direction = across < 0 ? 'next' : 'previous'
+      if (last && now - last.at < (direction === last.direction ? againMs : backMs)) return null
+      path = []
+      last = { direction, at: now }
+      return direction
+    },
+    travel: () => (went.across === 0 ? 0 : Math.round((-went.across / went.mean) * 100) / 100),
+  }
+}
+
 const WRIST = 0
 const THUMB_TIP = 4
 const INDEX_BASE = 5

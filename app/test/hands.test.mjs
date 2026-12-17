@@ -10,6 +10,7 @@ import {
   createSteady,
   createStretch,
   createTrigger,
+  createSwipe,
   createZoomGuard,
   cpuText,
   gestureAction,
@@ -271,4 +272,65 @@ test('the CPU reads as a whole percent, and nothing when unknown', () => {
   assert.equal(cpuText(0), 'CPU 0 %')
   assert.equal(cpuText(undefined), 'CPU —')
   assert.equal(cpuText(Number.NaN), 'CPU —')
+})
+
+// A hand whose palm (the middle finger's base) is at (x, y), its wrist 0.2 below: as the camera sees it, not mirrored.
+const palmAt = (x, y = 0.5) => hand({ 0: { x, y: y + 0.2 }, 9: { x, y } })
+
+// The palm's path, one frame every 66 ms from `from` (null: a frame without the hand): what the swipe gave on each.
+const swipePath = (swipe, path, from = 0) =>
+  path.map((point, frame) => swipe.see(point ? palmAt(...point) : null, from + frame * 66))
+
+test("a hand crossing a hand's size to the user's right gives 'next', to the left 'previous': the camera sees it mirrored", () => {
+  const swipe = createSwipe()
+  assert.deepEqual(swipePath(swipe, [[0.7], [0.6], [0.5], [0.4], [0.3]]), [null, null, 'next', null, null])
+  const other = createSwipe()
+  assert.deepEqual(swipePath(other, [[0.3], [0.4], [0.5], [0.6]]), [null, null, 'previous', null])
+})
+
+test('a hand moving slowly, up or down, or a short way gives no swipe', () => {
+  const slow = createSwipe()
+  assert.ok(swipePath(slow, Array.from({ length: 30 }, (_, frame) => [0.7 - frame * 0.015])).every(step => step === null))
+  const down = createSwipe()
+  assert.ok(swipePath(down, [[0.7, 0.1], [0.6, 0.3], [0.5, 0.5], [0.4, 0.7], [0.3, 0.9]]).every(step => step === null))
+  const short = createSwipe()
+  assert.ok(swipePath(short, [[0.5], [0.45], [0.4], [0.4], [0.4]]).every(step => step === null))
+})
+
+test('a swipe counts even when the moving hand is lost on some frames', () => {
+  const swipe = createSwipe()
+  assert.deepEqual(swipePath(swipe, [[0.7], null, [0.55], null, [0.45]]), [null, null, null, null, 'next'])
+})
+
+test('swiping right, bringing the hand back and swiping right again goes two conversations on', () => {
+  const swipe = createSwipe()
+  assert.equal(swipePath(swipe, [[0.7], [0.6], [0.5]]).at(-1), 'next')
+  assert.ok(swipePath(swipe, [[0.5], [0.6], [0.7], [0.8]], 300).every(step => step === null))
+  assert.equal(swipePath(swipe, [[0.8], [0.7], [0.6]], 800).at(-1), 'next')
+})
+
+test('the other way counts once the hand was lowered a moment, or two seconds after', () => {
+  const lowered = createSwipe()
+  assert.equal(swipePath(lowered, [[0.7], [0.6], [0.5]]).at(-1), 'next')
+  swipePath(lowered, Array(15).fill(null), 200)
+  assert.equal(swipePath(lowered, [[0.3], [0.4], [0.5]], 1200).at(-1), 'previous')
+  const waited = createSwipe()
+  assert.equal(swipePath(waited, [[0.7], [0.6], [0.5]]).at(-1), 'next')
+  assert.equal(swipePath(waited, [[0.3], [0.4], [0.5]], 2200).at(-1), 'previous')
+})
+
+test("the panel reads how far the hand went in hand sizes, to the user's right above none", () => {
+  const swipe = createSwipe()
+  assert.equal(swipe.travel(), 0)
+  swipePath(swipe, [[0.7], [0.65]])
+  assert.equal(swipe.travel(), 0.25)
+  const other = createSwipe()
+  swipePath(other, [[0.3], [0.33]])
+  assert.equal(other.travel(), -0.15)
+})
+
+test('a frame without a whole hand counts as none', () => {
+  const swipe = createSwipe()
+  assert.equal(swipe.see(hand({}), 0), null)
+  assert.equal(swipe.see(undefined, 66), null)
 })
