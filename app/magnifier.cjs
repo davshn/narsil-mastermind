@@ -1,10 +1,10 @@
-// Windows' Magnifier, zoomed by the hand's thumbs: one PowerShell kept open (magnifier-keys.ps1) presses Win + plus,
+// Windows' Magnifier, zoomed by an L on each hand stretched apart or together: one PowerShell kept open (magnifier-keys.ps1) presses Win + plus,
 // Win + minus or Win + Esc as it is told, and nothing else, answering each key once the Magnifier took it. The next key
 // goes only after that answer, so none is dropped while the Magnifier glides, and the zoom grows gradually by its own
-// increment (set in Windows: Accessibility > Magnifier). A step asked while a key still waits is dropped, never queued:
-// the zoom stops as soon as the hand does. The window keeps count of the steps the Magnifier took: 0 is
-// where it was before any. A reset zooms out to 100 % by the Magnifier's own reading and closes it. Runs in
-// Electron's main process only.
+// increment (set in Windows: Accessibility > Magnifier). Steps asked while a key still waits are owed, never lost: the
+// zoom follows the hands, a little behind when they move fast. The zoom it stands at is the Magnifier's own reading
+// from each answer, so a step out stops at 100 % even when the Magnifier was zoomed before the window opened. A reset
+// zooms out to 100 % by that reading and closes it. Runs in Electron's main process only.
 'use strict'
 
 const childProcess = require('node:child_process')
@@ -40,16 +40,20 @@ function createMagnifier({
   let child
   let pending
   let timer
-  let level = 0
-  let target = 0
+  // Steps owed: above 0 that many in, below 0 that many out.
+  let owed = 0
+  // The zoom the Magnifier last read, in %; undefined before any answer.
+  let zoom
   let wantsReset = false
+
+  const isUnzoomed = () => zoom !== undefined && zoom <= 100
 
   // Nothing waits any more: the zoom stays where the Magnifier is.
   function drop() {
     if (timer !== undefined) clearTimer(timer)
     timer = undefined
     pending = undefined
-    target = level
+    owed = 0
   }
 
   function launch() {
@@ -104,8 +108,11 @@ function createMagnifier({
     if (wantsReset) {
       wantsReset = false
       send('reset')
-    } else if (level < target) send('in')
-    else if (level > target) send('out')
+      return
+    }
+    if (owed < 0 && isUnzoomed()) owed = 0
+    if (owed > 0) send('in')
+    else if (owed < 0) send('out')
   }
 
   function answered(answer) {
@@ -113,29 +120,31 @@ function createMagnifier({
     clearTimer(timer)
     timer = undefined
     pending = undefined
-    if (answer.key === 'reset') level = 0
-    else if (answer.after !== answer.before) level += answer.key === 'in' ? 1 : -1
+    zoom = answer.after
+    if (answer.key === 'reset') owed = 0
+    else if (answer.after !== answer.before) owed -= answer.key === 'in' ? 1 : -1
     // Open already and it did not move: the Magnifier is at its edge. A closed one only opened: the key goes again.
-    else if (answer.wasOpen) target = level
+    else if (answer.wasOpen) owed = 0
     next()
   }
 
   return {
-    /** One step 'in' or 'out', between none and maxSteps; nothing while a key still waits. */
+    /** One step 'in' or 'out', owed until the keys before it were taken; at most maxSteps owed, none out at 100 %. */
     step(direction) {
       if (platform !== 'win32' || (direction !== 'in' && direction !== 'out')) return
-      if (pending || wantsReset || level !== target) return
-      target = Math.min(maxSteps, Math.max(0, level + (direction === 'in' ? 1 : -1)))
+      if (wantsReset || pending === 'reset') return
+      if (direction === 'out' && owed <= 0 && isUnzoomed()) return
+      owed = Math.min(maxSteps, Math.max(-maxSteps, owed + (direction === 'in' ? 1 : -1)))
       next()
     },
     /** Zooms the Magnifier out to 100 %, step by step, and closes it; nothing when it is closed. */
     reset() {
       if (platform !== 'win32') return
-      target = 0
+      owed = 0
       wantsReset = true
       next()
     },
-    level: () => level,
+    zoom: () => zoom,
     stop() {
       wantsReset = false
       drop()

@@ -1,5 +1,6 @@
 // What the camera's test mode reads from MediaPipe's results: a gesture counts once it holds for a few frames,
-// the pinch is measured against the hand's own size, and the rate and CPU read as the panel shows them.
+// the pinch and the gap between two hands are measured against the hands' own size, an L on each hand stretched
+// apart or together zooms, and the rate and CPU read as the panel shows them.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -7,10 +8,14 @@ import {
   GESTURES,
   createMeter,
   createSteady,
+  createStretch,
   createTrigger,
+  createZoomGuard,
   cpuText,
   gestureAction,
   gestureLabel,
+  handGap,
+  isLShape,
   nextFrameIn,
   pinchOf,
 } from '../renderer/hands.js'
@@ -54,22 +59,20 @@ test('a gesture that holds acts once, and again only after the hand let it go', 
   assert.equal(trigger.see('Open_Palm'), 'Open_Palm')
 })
 
-test('a gesture that repeats acts again every so often while it holds, and stops as soon as the hand lets it go', () => {
-  const trigger = createTrigger({ repeats: ['Thumb_Up', 'Thumb_Down'], everyMs: 400 })
-  assert.equal(trigger.see('Thumb_Up', 0), 'Thumb_Up')
-  assert.equal(trigger.see('Thumb_Up', 200), null)
-  assert.equal(trigger.see('Thumb_Up', 399), null)
-  assert.equal(trigger.see('Thumb_Up', 400), 'Thumb_Up')
-  assert.equal(trigger.see('Thumb_Up', 790), null)
-  assert.equal(trigger.see('Thumb_Up', 800), 'Thumb_Up')
-  assert.equal(trigger.see('None', 900), null)
-  assert.equal(trigger.see('None', 1300), null)
-  // Turned around: the other thumb acts at once.
-  assert.equal(trigger.see('Thumb_Up', 1400), 'Thumb_Up')
-  assert.equal(trigger.see('Thumb_Down', 1450), 'Thumb_Down')
-  // A gesture that does not repeat still acts once while it holds.
-  assert.equal(trigger.see('Open_Palm', 1500), 'Open_Palm')
-  assert.equal(trigger.see('Open_Palm', 3000), null)
+test('a gesture that must be held acts once it held long enough, and only once while it holds', () => {
+  const trigger = createTrigger({ holdMs: { Closed_Fist: 1000 } })
+  assert.equal(trigger.see('Closed_Fist', 0), null)
+  assert.equal(trigger.see('Closed_Fist', 999), null)
+  assert.equal(trigger.see('Closed_Fist', 1000), 'Closed_Fist')
+  assert.equal(trigger.see('Closed_Fist', 3000), null)
+  // Let go before its time: nothing; held again, the time starts over.
+  assert.equal(trigger.see('None', 3100), null)
+  assert.equal(trigger.see('Closed_Fist', 3200), null)
+  assert.equal(trigger.see('None', 3900), null)
+  assert.equal(trigger.see('Closed_Fist', 4000), null)
+  assert.equal(trigger.see('Closed_Fist', 5000), 'Closed_Fist')
+  // A gesture with no time asked still acts as it starts.
+  assert.equal(trigger.see('Open_Palm', 5100), 'Open_Palm')
 })
 
 test('an open palm stops the reading, whatever the dictation does', () => {
@@ -83,14 +86,12 @@ test('the index pointing up opens a dictation, but never ends one going on', () 
   for (const dictation of ['connecting', 'listening']) assert.equal(gestureAction('Pointing_Up', { dictation }), null, dictation)
 })
 
-test('a thumb up zooms in, a thumb down zooms out and a closed fist sets the zoom back', () => {
-  assert.equal(gestureAction('Thumb_Up', { dictation: 'idle' }), 'zoom-in')
-  assert.equal(gestureAction('Thumb_Down', { dictation: 'listening' }), 'zoom-out')
+test('a closed fist sets the zoom back', () => {
   assert.equal(gestureAction('Closed_Fist', { dictation: 'idle' }), 'unzoom')
 })
 
 test('every other gesture does nothing yet', () => {
-  for (const gesture of ['None', 'Victory', 'ILoveYou', 'Wave']) {
+  for (const gesture of ['None', 'Thumb_Up', 'Thumb_Down', 'Victory', 'ILoveYou', 'Wave']) {
     assert.equal(gestureAction(gesture, { dictation: 'idle' }), null, gesture)
   }
 })
@@ -116,6 +117,136 @@ test('a hand missing points, or with no size, has no pinch', () => {
   assert.equal(pinchOf(undefined), null)
   assert.equal(pinchOf([]), null)
   assert.equal(pinchOf(hand({})), null)
+})
+
+// A hand whose wrist is at (x, 0.8) and its middle finger's base `size` above it.
+const handAt = (x, size = 0.2) => hand({ 0: { x, y: 0.8 }, 9: { x, y: 0.8 - size } })
+
+test('the gap between two hands is the distance of their palms over their mean size, whatever the distance to the camera', () => {
+  assert.equal(handGap([handAt(0.2), handAt(0.6)]), 2)
+  // Twice as far from the camera: the hands half as big and half as far apart.
+  assert.equal(handGap([handAt(0.4, 0.1), handAt(0.6, 0.1)]), 2)
+  assert.equal(handGap([handAt(0.6), handAt(0.2)]), 2)
+})
+
+test('one hand, no hand, or a hand with no size has no gap', () => {
+  assert.equal(handGap([handAt(0.2)]), null)
+  assert.equal(handGap([]), null)
+  assert.equal(handGap(undefined), null)
+  assert.equal(handGap([handAt(0.2), hand({})]), null)
+})
+
+const OPTIONS = { frames: 2, perStep: 0.5, graceMs: 300 }
+
+// Two Ls seen at `gap` on two frames, 100 ms apart: the stretch they leave engaged.
+function engagedAt(gap) {
+  const stretch = createStretch(OPTIONS)
+  assert.equal(stretch.see(gap, 0), null)
+  assert.equal(stretch.see(gap, 100), null)
+  return stretch
+}
+
+test('two Ls seen two frames in a row engage the zoom at once, moving or not, then each stretch of the gap is one step', () => {
+  const stretch = createStretch(OPTIONS)
+  assert.equal(stretch.see(2, 0), null)
+  assert.equal(stretch.phase(), 'arming')
+  assert.equal(stretch.see(2.4, 66), null)
+  assert.equal(stretch.phase(), 'engaged')
+  // Engaged: the gap it engaged at is where the steps count from.
+  assert.equal(stretch.see(2.8, 132), null)
+  assert.equal(stretch.see(2.9, 200), 'in')
+  assert.equal(stretch.see(3.5, 300), 'in')
+  assert.equal(stretch.see(3.1, 400), null)
+  assert.equal(stretch.see(3, 500), 'out')
+  assert.equal(stretch.see(1.9, 600), 'out')
+  assert.equal(stretch.see(1.9, 700), null)
+})
+
+test('two Ls on a frame alone do not engage the zoom', () => {
+  const stretch = createStretch(OPTIONS)
+  for (let at = 0; at <= 1000; at += 200) {
+    assert.equal(stretch.see(2, at), null)
+    assert.equal(stretch.see(null, at + 100), null)
+    assert.equal(stretch.phase(), 'idle')
+  }
+})
+
+test('an L lost for a moment keeps the zoom engaged and counting from where it was', () => {
+  const stretch = engagedAt(2)
+  assert.equal(stretch.see(null, 200), null)
+  assert.equal(stretch.see(null, 400), null)
+  assert.equal(stretch.phase(), 'engaged')
+  assert.equal(stretch.see(2.6, 500), 'in')
+})
+
+test('the Ls gone longer than the grace let the zoom go, and it engages again as soon as they come back', () => {
+  const stretch = engagedAt(2)
+  stretch.see(null, 200)
+  assert.equal(stretch.see(null, 600), null)
+  assert.equal(stretch.phase(), 'idle')
+  assert.equal(stretch.see(4, 700), null)
+  assert.equal(stretch.see(5, 800), null)
+  assert.equal(stretch.phase(), 'engaged')
+  assert.equal(stretch.see(5.5, 900), 'in')
+})
+
+// An upright hand, its wrist at (0.5, 0.9) and its middle finger's base 0.2 above: each finger stretched or folded,
+// the thumb out to the side or tucked against the index's base.
+const MCP = { index: 5, middle: 9, ring: 13, pinky: 17 }
+const BASE = { index: [0.44, 0.72], middle: [0.5, 0.7], ring: [0.55, 0.71], pinky: [0.6, 0.73] }
+function shaped({ thumb = 'out', index = 'up', middle = 'down', ring = 'down', pinky = 'down' } = {}) {
+  const points = { 0: { x: 0.5, y: 0.9 }, 1: { x: 0.42, y: 0.85 }, 2: { x: 0.37, y: 0.8 } }
+  Object.assign(points, thumb === 'out' ? { 3: { x: 0.31, y: 0.76 }, 4: { x: 0.25, y: 0.74 } } : { 3: { x: 0.41, y: 0.76 }, 4: { x: 0.47, y: 0.75 } })
+  for (const [name, state] of Object.entries({ index, middle, ring, pinky })) {
+    const [x, y] = BASE[name]
+    const rises = state === 'up' ? [-0.08, -0.13, -0.17] : [-0.06, -0.02, 0.03]
+    points[MCP[name]] = { x, y }
+    rises.forEach((rise, joint) => (points[MCP[name] + joint + 1] = { x, y: y + rise }))
+  }
+  return hand(points)
+}
+// The same hand turned a quarter around its wrist.
+const turned = landmarks =>
+  landmarks.map(({ x, y, z }) => ({ x: 0.5 - (y - 0.9), y: 0.9 + (x - 0.5), z }))
+
+test('an L is the index and the thumb stretched out, the other fingers folded, however the hand is turned', () => {
+  assert.equal(isLShape(shaped()), true)
+  assert.equal(isLShape(turned(shaped())), true)
+})
+
+test('an open hand, a fist, the index alone or two fingers up are no L', () => {
+  assert.equal(isLShape(shaped({ middle: 'up', ring: 'up', pinky: 'up' })), false)
+  assert.equal(isLShape(shaped({ thumb: 'in', index: 'down' })), false)
+  assert.equal(isLShape(shaped({ thumb: 'in' })), false)
+  assert.equal(isLShape(shaped({ middle: 'up' })), false)
+  assert.equal(isLShape(shaped({ index: 'down' })), false)
+})
+
+test('a hand missing points, or with no size, is no L', () => {
+  assert.equal(isLShape(undefined), false)
+  assert.equal(isLShape([]), false)
+  assert.equal(isLShape(hand({})), false)
+})
+
+test('after the zoom lets go, the hand left does nothing until it changes its gesture', () => {
+  const guard = createZoomGuard()
+  assert.equal(guard.allows('Pointing_Up', 1), true)
+  guard.arm()
+  assert.equal(guard.allows('None', 1), false)
+  // The L left up reads as the index pointing up: it does not open a dictation.
+  assert.equal(guard.allows('Pointing_Up', 1), false)
+  assert.equal(guard.allows('Pointing_Up', 1), false)
+  assert.equal(guard.allows('None', 1), false)
+  assert.equal(guard.allows('Open_Palm', 1), true)
+  assert.equal(guard.allows('Pointing_Up', 1), true)
+})
+
+test('after the zoom lets go, a hand that leaves the view acts again as it comes back', () => {
+  const guard = createZoomGuard()
+  guard.arm()
+  assert.equal(guard.allows('Pointing_Up', 1), false)
+  assert.equal(guard.allows('None', 0), true)
+  assert.equal(guard.allows('Pointing_Up', 1), true)
 })
 
 test('the next frame keeps the pace: its wait is the period less what the last frame took', () => {

@@ -1,11 +1,27 @@
 // The camera and its panel over the map. The panel's Encender turns the camera on and Apagar off; once on it keeps
 // reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
-// app), about fifteen frames a second; each gesture that starts to hold is handed to `onGesture` once, and a thumb up or
-// down again every 400 ms while it holds. The panel draws the hand and shows the gesture that holds, the pinch, the
-// rate and the CPU. Opening it closes the other tool panels.
+// app), about fifteen frames a second, for up to two hands. With one hand, each gesture that starts to hold is handed
+// to `onGesture` once (a fist only once held a second). Two hands each making an L (index and thumb out), seen two
+// frames in a row, engage the zoom: stretched apart or together, they hand `onStretch` 'in' or 'out'. While two hands
+// show, or the zoom stays engaged, no gesture of one hand acts, nor the hand left after it lets go until it changes
+// its gesture. The panel draws the hands and shows the gesture that holds or the zoom's phase, each hand's gesture
+// and L, the pinch or the gap between the hands, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
-import { REPEATING, createMeter, createSteady, createTrigger, cpuText, gestureLabel, nextFrameIn, pinchOf } from './hands.js'
+import {
+  HOLD_MS,
+  createMeter,
+  createSteady,
+  createStretch,
+  createTrigger,
+  createZoomGuard,
+  cpuText,
+  gestureLabel,
+  handGap,
+  isLShape,
+  nextFrameIn,
+  pinchOf,
+} from './hands.js'
 
 const VISION = new URL('../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', import.meta.url).href
 const WASM = new URL('../node_modules/@mediapipe/tasks-vision/wasm', import.meta.url).href
@@ -16,8 +32,9 @@ const CPU_MS = 1000
 const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
 const IS_ON = 'mastermind.cameraOn'
+const ZOOM_LABEL = { arming: 'Dos L', engaged: 'Zoom: separa o junta' }
 
-export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
+export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {} } = {}) {
   const panel = byId('camera')
   const toggle = byId('open-camera')
   const power = byId('camera-power')
@@ -33,7 +50,9 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
     cpu: byId('camera-cpu'),
   }
   const steady = createSteady()
-  const trigger = createTrigger({ repeats: REPEATING })
+  const trigger = createTrigger({ holdMs: HOLD_MS })
+  const stretch = createStretch()
+  const guard = createZoomGuard()
   const meter = createMeter()
   let vision
   let recognizer
@@ -57,7 +76,7 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
         recognizer = await GestureRecognizer.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: MODEL, delegate: wanted },
           runningMode: 'VIDEO',
-          numHands: 1,
+          numHands: 2,
         })
         delegate = wanted
         return recognizer
@@ -90,17 +109,22 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
   function draw(result, held, took, at) {
     const context = canvas.getContext('2d')
     context.clearRect(0, 0, canvas.width, canvas.height)
-    const hand = result.landmarks?.[0]
-    const top = result.gestures?.[0]?.[0]
-    if (hand) {
-      const drawing = new vision.DrawingUtils(context)
+    const hands = result.landmarks ?? []
+    const drawing = new vision.DrawingUtils(context)
+    for (const hand of hands) {
       drawing.drawConnectors(hand, vision.GestureRecognizer.HAND_CONNECTIONS, { color: '#5fd3c6', lineWidth: 3 })
       drawing.drawLandmarks(hand, { color: '#f2c14e', lineWidth: 1, radius: 3 })
     }
-    shown.gesture.textContent = gestureLabel(held)
-    shown.seen.textContent = top ? `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %` : 'Sin mano'
-    const pinch = pinchOf(hand)
-    shown.pinch.textContent = pinch === null ? '—' : pinch.toFixed(2)
+    const isTwo = hands.length >= 2
+    shown.gesture.textContent = ZOOM_LABEL[stretch.phase()] ?? (isTwo ? 'Dos manos' : gestureLabel(held))
+    const seen = hands.map((hand, index) => {
+      const top = result.gestures?.[index]?.[0]
+      const gesture = top ? `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %` : 'Mano'
+      return isLShape(hand) ? `${gesture} · L` : gesture
+    })
+    shown.seen.textContent = seen.length > 0 ? seen.join(' + ') : 'Sin mano'
+    const measure = isTwo ? handGap(hands) : pinchOf(hands[0])
+    shown.pinch.textContent = measure === null ? '—' : `${isTwo ? 'separación ' : ''}${measure.toFixed(2)}`
     shown.rate.textContent = `${meter.perSecond(at)} cuadros/s · ${took} ms · ${delegate}`
   }
 
@@ -115,10 +139,18 @@ export function setupCamera(api, byId, { onGesture = () => {} } = {}) {
       const result = recognizer.recognizeForVideo(bitmap, at)
       bitmap.close()
       meter.tick(at)
-      const top = result.gestures?.[0]?.[0]
+      const hands = result.landmarks ?? []
+      const isTwo = hands.length >= 2
+      const wasZooming = stretch.phase() === 'engaged'
+      const step = stretch.see(isTwo && isLShape(hands[0]) && isLShape(hands[1]) ? handGap(hands) : null, at)
+      if (step) onStretch(step)
+      if (wasZooming && stretch.phase() === 'idle') guard.arm()
+      // Two hands, or the zoom engaged with an L lost for a moment: no gesture of one hand acts, and each starts over
+      // once one hand is left alone; the one left after the zoom waits until it changes its gesture.
+      const top = isTwo || stretch.phase() !== 'idle' ? undefined : result.gestures?.[0]?.[0]
       const held = steady.see(top?.categoryName, top?.score ?? 0)
       const acts = trigger.see(held, at)
-      if (acts) onGesture(acts)
+      if (guard.allows(held, hands.length) && acts) onGesture(acts)
       if (!panel.hidden) draw(result, held, Math.round(performance.now() - at), at)
     } catch {
       // A frame the camera could not give is skipped; the next one is tried.

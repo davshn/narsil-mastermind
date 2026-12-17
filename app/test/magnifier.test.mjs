@@ -1,5 +1,5 @@
 // The magnifier's keys: one PowerShell kept open presses Win + plus, Win + minus or Win + Esc and answers each once the
-// Magnifier took it; a step goes only once the key before was answered, and one asked meanwhile is dropped.
+// Magnifier took it; a key goes only once the key before was answered, and the steps asked meanwhile are owed, not lost.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
@@ -8,7 +8,7 @@ import magnifierModule from '../magnifier.cjs'
 
 const { createMagnifier, toAnswer } = magnifierModule
 
-function setup({ platform = 'win32' } = {}) {
+function setup({ platform = 'win32', startZoom = 100 } = {}) {
   const spawned = []
   const timers = []
   const spawn = (command, args, options) => {
@@ -35,8 +35,8 @@ function setup({ platform = 'win32' } = {}) {
   const child = () => spawned.at(-1).child
   const pressed = () => spawned.flatMap(s => s.child.written)
   const answer = value => child().stdout.emit('data', `${JSON.stringify(value)}\n`)
-  // The Magnifier, open, takes each key: the zoom moves by 10.
-  const zoom = { at: 100 }
+  // The Magnifier, open at `startZoom`, takes each key: the zoom moves by 10, never under 100.
+  const zoom = { at: startZoom }
   const takeAll = () => {
     if (spawned.length === 0) return
     for (let guard = 0; guard < 100; guard++) {
@@ -49,7 +49,7 @@ function setup({ platform = 'win32' } = {}) {
         answer({ key: 'reset', after: 100 })
       } else {
         const before = zoom.at
-        zoom.at += last === 'in' ? 10 : -10
+        zoom.at = Math.max(100, zoom.at + (last === 'in' ? 10 : -10))
         answer({ key: last, before, after: zoom.at, wasOpen: true })
       }
     }
@@ -57,15 +57,9 @@ function setup({ platform = 'win32' } = {}) {
   return { magnifier, spawned, timers, child, pressed, answer, takeAll }
 }
 
-// Steps the zoom up to `steps` above none, each step asked once the one before was taken.
-const stepTo = ({ magnifier, takeAll }, steps) => {
-  for (let i = 0; i < 100 && magnifier.level() < steps; i++) {
-    magnifier.step('in')
-    takeAll()
-  }
-}
+const times = (count, run) => Array.from({ length: count }, run)
 
-test('a step presses one key, and the next step goes only once that key was answered', () => {
+test('a step presses one key, and the next key goes only once that one was answered', () => {
   const { magnifier, spawned, pressed, answer } = setup()
   magnifier.step('in')
   assert.equal(spawned.length, 1)
@@ -74,23 +68,43 @@ test('a step presses one key, and the next step goes only once that key was answ
   assert.equal(spawned[0].options.windowsHide, true)
   assert.deepEqual(pressed(), ['in'])
   answer({ key: 'in', before: 100, after: 110, wasOpen: true })
-  assert.equal(magnifier.level(), 1)
+  assert.equal(magnifier.zoom(), 110)
   magnifier.step('in')
   assert.deepEqual(pressed(), ['in', 'in'])
 })
 
-test('a step asked while a key waits is dropped, never queued', () => {
+test('steps asked while a key waits are owed and pressed one after another, none lost', () => {
+  const { magnifier, pressed, takeAll } = setup()
+  times(4, () => magnifier.step('in'))
+  assert.deepEqual(pressed(), ['in'])
+  takeAll()
+  assert.deepEqual(pressed(), ['in', 'in', 'in', 'in'])
+  assert.equal(magnifier.zoom(), 140)
+  times(4, () => magnifier.step('out'))
+  takeAll()
+  assert.equal(magnifier.zoom(), 100)
+  assert.equal(pressed().length, 8)
+})
+
+test('a step one way while steps the other way are owed takes one of them back', () => {
   const { magnifier, pressed, takeAll } = setup()
   magnifier.step('in')
   magnifier.step('in')
   magnifier.step('out')
   takeAll()
   assert.deepEqual(pressed(), ['in'])
-  assert.equal(magnifier.level(), 1)
+  assert.equal(magnifier.zoom(), 110)
+})
+
+test('the zoom goes out to 100 % from wherever the Magnifier was, even zoomed before the window opened', () => {
+  const { magnifier, pressed, takeAll } = setup({ startZoom: 150 })
+  times(10, () => magnifier.step('out'))
+  takeAll()
+  assert.deepEqual(pressed(), ['out', 'out', 'out', 'out', 'out'])
+  assert.equal(magnifier.zoom(), 100)
   magnifier.step('out')
   takeAll()
-  assert.deepEqual(pressed(), ['in', 'out'])
-  assert.equal(magnifier.level(), 0)
+  assert.equal(pressed().length, 5)
 })
 
 test('a closed Magnifier only opens with the first key: it is pressed again', () => {
@@ -99,47 +113,54 @@ test('a closed Magnifier only opens with the first key: it is pressed again', ()
   answer({ key: 'in', before: 100, after: 100, wasOpen: false })
   assert.deepEqual(pressed(), ['in', 'in'])
   answer({ key: 'in', before: 100, after: 110, wasOpen: true })
-  assert.equal(magnifier.level(), 1)
+  assert.equal(magnifier.zoom(), 110)
 })
 
-test('an open Magnifier that does not move is at its edge: the step ends there', () => {
+test('a closed Magnifier opened at 100 % by a step out is not pressed again', () => {
+  const { magnifier, pressed, answer } = setup()
+  magnifier.step('out')
+  answer({ key: 'out', before: 100, after: 100, wasOpen: false })
+  assert.deepEqual(pressed(), ['out'])
+})
+
+test('an open Magnifier that does not move is at its edge: the steps owed end there', () => {
   const { magnifier, pressed, answer, takeAll } = setup()
+  magnifier.step('in')
   magnifier.step('in')
   answer({ key: 'in', before: 1600, after: 1600, wasOpen: true })
   assert.deepEqual(pressed(), ['in'])
-  assert.equal(magnifier.level(), 0)
   magnifier.step('in')
   takeAll()
   assert.deepEqual(pressed(), ['in', 'in'])
 })
 
-test('the zoom stays between none and its most, and a direction that is neither in nor out is refused', () => {
-  const context = setup()
-  const { magnifier, pressed, takeAll } = context
-  magnifier.step('out')
-  takeAll()
-  assert.deepEqual(pressed(), [])
-  stepTo(context, 25)
-  assert.equal(magnifier.level(), 20)
-  magnifier.step('in')
+test('no more than its most steps are owed, none out at 100 %, and a direction that is neither in nor out is refused', () => {
+  const { magnifier, pressed, takeAll } = setup()
+  times(25, () => magnifier.step('in'))
   takeAll()
   assert.equal(pressed().length, 20)
   for (const wrong of ['up', '', 1, undefined]) magnifier.step(wrong)
   takeAll()
   assert.equal(pressed().length, 20)
+  magnifier.reset()
+  takeAll()
+  magnifier.step('out')
+  takeAll()
+  assert.equal(pressed().length, 21)
 })
 
 test('setting it back asks the script to zoom out to 100 % and close, after the key that waits', () => {
-  const context = setup()
-  const { magnifier, pressed, answer, takeAll } = context
+  const { magnifier, pressed, answer, takeAll } = setup()
+  magnifier.step('in')
   magnifier.step('in')
   magnifier.reset()
   assert.deepEqual(pressed(), ['in'])
   answer({ key: 'in', before: 100, after: 110, wasOpen: true })
   assert.deepEqual(pressed(), ['in', 'reset'])
+  // A step asked while it sets the zoom back is dropped.
   magnifier.step('in')
   takeAll()
-  assert.equal(magnifier.level(), 0)
+  assert.equal(magnifier.zoom(), 100)
   magnifier.step('in')
   takeAll()
   assert.deepEqual(pressed(), ['in', 'reset', 'in'])
@@ -151,7 +172,7 @@ test('an answer for another key, or a line that is no answer, moves nothing', ()
   answer({ key: 'out', before: 110, after: 100, wasOpen: true })
   child().stdout.emit('data', 'noise\n{"key":"in","before":"100","after":110,"wasOpen":true}\n')
   assert.deepEqual(pressed(), ['in'])
-  assert.equal(magnifier.level(), 0)
+  assert.equal(magnifier.zoom(), undefined)
 })
 
 test("the script's answers are checked", () => {
@@ -162,17 +183,19 @@ test("the script's answers are checked", () => {
   }
 })
 
-test('a key never answered ends the script, and the next zoom starts another', () => {
+test('a key never answered ends the script and the steps owed, and the next zoom starts another', () => {
   const { magnifier, spawned, timers, takeAll } = setup()
+  magnifier.step('in')
   magnifier.step('in')
   assert.equal(timers[0].ms, 5000)
   timers.shift().run()
   assert.equal(spawned[0].child.killed, true)
-  assert.equal(magnifier.level(), 0)
+  assert.equal(spawned.length, 1)
   magnifier.step('in')
   assert.equal(spawned.length, 2)
   takeAll()
-  assert.equal(magnifier.level(), 1)
+  assert.deepEqual(spawned[1].child.written, ['in'])
+  assert.equal(magnifier.zoom(), 110)
 })
 
 test('a script that ended while a key waited drops it; the next zoom starts another', () => {
@@ -198,7 +221,7 @@ test('off Windows there is no Magnifier: nothing is started', () => {
   magnifier.step('in')
   magnifier.reset()
   assert.equal(spawned.length, 0)
-  assert.equal(magnifier.level(), 0)
+  assert.equal(magnifier.zoom(), undefined)
 })
 
 test('the script is ASCII and presses only the Windows key with numpad plus, numpad minus or Esc', async () => {

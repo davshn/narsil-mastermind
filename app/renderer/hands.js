@@ -42,52 +42,166 @@ export function createSteady({ frames = 3, minScore = 0.6 } = {}) {
 /**
  * When a held gesture acts: `see(held, now)` takes what createSteady gives each frame and returns the gesture on the
  * frame it starts holding, null on every other. A palm kept up acts once; it acts again only after the hand let it
- * go (no gesture, or another one, in between). A gesture in `repeats` acts again every `everyMs` while it holds.
+ * go (no gesture, or another one, in between). A gesture in `holdMs` acts only once it held that long, still once.
  */
-export function createTrigger({ repeats = [], everyMs = 400 } = {}) {
-  const repeating = new Set(repeats)
+export function createTrigger({ holdMs = {} } = {}) {
   let last = 'None'
-  let actedAt = 0
+  let since = 0
+  let hasActed = false
   return {
     see(held, now = 0) {
-      const starts = held !== 'None' && held !== last
-      const again = !starts && repeating.has(held) && now - actedAt >= everyMs
-      last = held
-      if (!starts && !again) return null
-      actedAt = now
+      if (held !== last) {
+        last = held
+        since = now
+        hasActed = false
+      }
+      if (held === 'None' || hasActed || now - since < (holdMs[held] ?? 0)) return null
+      hasActed = true
       return held
     },
     reset() {
       last = 'None'
+      hasActed = false
     },
   }
 }
 
 const DICTATING = new Set(['connecting', 'listening'])
 
-// The gestures that act again while they hold: each acts as one of the Magnifier's steps.
-export const REPEATING = ['Thumb_Up', 'Thumb_Down']
+// The gestures of one hand that act only once held this long: a fist alone, held a second, sets the zoom back; a
+// shorter one, made in passing, does nothing.
+export const HOLD_MS = { Closed_Fist: 1000 }
 
 /**
- * What a gesture that acts does, given the dictation's phase: 'stop' the reading aloud (an open palm), 'dictate' (the
- * index pointing up opens a dictation, as "Narsil" does; never while one goes on, where it would end and send it),
- * 'zoom-in' and 'zoom-out' (a thumb up or down: one of the Magnifier's steps), 'unzoom' (a closed fist sets the
- * Magnifier back), or null. No gesture answers a permission or a question.
+ * What a gesture of one hand that acts does, given the dictation's phase: 'stop' the reading aloud (an open palm),
+ * 'dictate' (the index pointing up opens a dictation, as "Narsil" does; never while one goes on, where it would end
+ * and send it), 'unzoom' (a closed fist sets the Magnifier back), or null. No gesture answers a permission or a
+ * question.
  */
 export function gestureAction(gesture, { dictation } = {}) {
   if (gesture === 'Open_Palm') return 'stop'
   if (gesture === 'Pointing_Up') return DICTATING.has(dictation) ? null : 'dictate'
-  if (gesture === 'Thumb_Up') return 'zoom-in'
-  if (gesture === 'Thumb_Down') return 'zoom-out'
   if (gesture === 'Closed_Fist') return 'unzoom'
   return null
 }
 
+// Gaps come rounded to thousandths: a stretch of exactly `perStep` must count despite the floating point.
+const EPSILON = 1e-9
+
+/**
+ * Two hands stretching the zoom: `see(distance, now)` takes each frame's gap between the hands (handGap, null unless
+ * both make an L). Two Ls seen `frames` frames in a row engage the zoom, whether they move or not; then it gives 'in'
+ * each time the gap grew `perStep` from where it last stepped, 'out' each time it shrank as much, null otherwise. Once
+ * engaged, an L lost for up to `graceMs` changes nothing; longer, the zoom lets go and engages again as the Ls come
+ * back. `phase()` says 'idle', 'arming' or 'engaged'.
+ */
+export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}) {
+  let phase = 'idle'
+  let run = 0
+  let anchor
+  let lostAt
+  return {
+    see(distance, now) {
+      if (distance === null || distance === undefined) {
+        if (phase === 'arming') phase = 'idle'
+        lostAt ??= now
+        if (phase === 'engaged' && now - lostAt > graceMs) phase = 'idle'
+        return null
+      }
+      lostAt = undefined
+      if (phase !== 'engaged') {
+        run = phase === 'arming' ? run + 1 : 1
+        phase = run >= frames ? 'engaged' : 'arming'
+        anchor = distance
+        return null
+      }
+      if (distance - anchor >= perStep - EPSILON) {
+        anchor = distance
+        return 'in'
+      }
+      if (anchor - distance >= perStep - EPSILON) {
+        anchor = distance
+        return 'out'
+      }
+      return null
+    },
+    phase: () => phase,
+  }
+}
+
 const WRIST = 0
 const THUMB_TIP = 4
+const INDEX_BASE = 5
 const INDEX_TIP = 8
 const MIDDLE_BASE = 9
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+
+// Each finger's middle joint and tip: the index, then the three that fold for an L.
+const INDEX = [6, 8]
+const FOLDING = [
+  [10, 12],
+  [14, 16],
+  [18, 20],
+]
+// A finger is stretched when its tip reaches this much farther from the wrist than its middle joint, and folded when
+// it reaches less far; the thumb is out when its tip is this many hand sizes from the index's base.
+const STRETCHED = 1.15
+const THUMB_OUT = 0.55
+
+/**
+ * Whether a hand makes an L: the index and the thumb stretched out, the middle, ring and little fingers folded. Each
+ * finger is read by distances from the wrist, so the hand may be turned any way; false without a whole hand.
+ */
+export function isLShape(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return false
+  const wrist = landmarks[WRIST]
+  const size = gap(wrist, landmarks[MIDDLE_BASE])
+  if (!(size > 0)) return false
+  const reach = ([joint, tip]) => gap(wrist, landmarks[tip]) / gap(wrist, landmarks[joint])
+  return (
+    reach(INDEX) > STRETCHED &&
+    FOLDING.every(finger => reach(finger) < 1) &&
+    gap(landmarks[THUMB_TIP], landmarks[INDEX_BASE]) / size > THUMB_OUT
+  )
+}
+
+/**
+ * After the zoom lets go, keeps the hand left from acting: an L left up reads as the index pointing up, which would
+ * open a dictation. `arm()` as the zoom lets go; `allows(held, hands)` each frame says whether the gesture held may
+ * act: not the first one the hand holds after the zoom, only another, or any once no hand shows.
+ */
+export function createZoomGuard() {
+  let isGuarding = false
+  let blocked
+  return {
+    arm() {
+      isGuarding = true
+      blocked = undefined
+    },
+    allows(held, hands) {
+      if (!isGuarding) return true
+      if (hands === 0 || (blocked !== undefined && held !== 'None' && held !== blocked)) {
+        isGuarding = false
+        return true
+      }
+      if (held !== 'None') blocked ??= held
+      return false
+    },
+  }
+}
+
+/**
+ * How far apart two hands are: the distance between their palms (each middle finger's base) over their mean size
+ * (wrist to that base), so near and far read the same; null without two whole hands of some size.
+ */
+export function handGap(hands) {
+  if (!Array.isArray(hands) || hands.length < 2) return null
+  const [a, b] = hands
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length < 21 || b.length < 21) return null
+  const size = (gap(a[WRIST], a[MIDDLE_BASE]) + gap(b[WRIST], b[MIDDLE_BASE])) / 2
+  if (!(size > 0) || !(gap(a[WRIST], a[MIDDLE_BASE]) > 0) || !(gap(b[WRIST], b[MIDDLE_BASE]) > 0)) return null
+  return Math.round((gap(a[MIDDLE_BASE], b[MIDDLE_BASE]) / size) * 1000) / 1000
+}
 
 /**
  * How open the pinch is: the gap from the thumb's tip to the index's over the hand's size (wrist to the middle

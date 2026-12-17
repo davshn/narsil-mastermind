@@ -57,7 +57,7 @@ contextBridge.exposeInMainWorld('mastermind', {
     cpu: () => ipcRenderer.invoke('camera:cpu'),
     running: isOn => ipcRenderer.invoke('camera:running', isOn === true),
   },
-  // Windows' Magnifier, zoomed by the thumbs: one of its steps 'in' or 'out', or back to 100 % and closed.
+  // Windows' Magnifier, zoomed by an L on each hand: one of its steps 'in' or 'out', or back to 100 % and closed.
   magnifier: {
     step: direction => ipcRenderer.invoke('magnifier:step', direction),
     reset: () => ipcRenderer.invoke('magnifier:reset'),
