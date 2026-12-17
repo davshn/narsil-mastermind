@@ -2,9 +2,10 @@
 // reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
 // app), about fifteen frames a second, for up to two hands. With one hand, each gesture that starts to hold is handed
-// to `onGesture` once (a fist only once held a second). With two, no gesture of one hand acts: two fists stretched
-// apart or together hand `onStretch` 'in' or 'out'. The panel draws the hands and shows the gesture that holds, the
-// pinch or the gap between the hands, the rate and the CPU. Opening it closes the other tool panels.
+// to `onGesture` once (a fist only once held a second). Two hands, whatever their gesture, held still half a second
+// engage the zoom: stretched apart or together, they hand `onStretch` 'in' or 'out'. While two hands show, or the
+// zoom stays engaged, no gesture of one hand acts. The panel draws the hands and shows the gesture that holds or the
+// zoom's phase, the pinch or the gap between the hands, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
 import {
   HOLD_MS,
@@ -15,7 +16,6 @@ import {
   cpuText,
   gestureLabel,
   handGap,
-  isBothFists,
   nextFrameIn,
   pinchOf,
 } from './hands.js'
@@ -29,6 +29,7 @@ const CPU_MS = 1000
 const SIZE = { width: 640, height: 480 }
 const CHOSEN = 'mastermind.camera'
 const IS_ON = 'mastermind.cameraOn'
+const ZOOM_LABEL = { arming: 'Dos manos: quietas', engaged: 'Zoom: separa o junta' }
 
 export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {} } = {}) {
   const panel = byId('camera')
@@ -112,7 +113,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       drawing.drawLandmarks(hand, { color: '#f2c14e', lineWidth: 1, radius: 3 })
     }
     const isTwo = hands.length >= 2
-    shown.gesture.textContent = isTwo ? (isBothFists(result.gestures) ? 'Dos puños' : 'Dos manos') : gestureLabel(held)
+    shown.gesture.textContent = ZOOM_LABEL[stretch.phase()] ?? gestureLabel(held)
     shown.seen.textContent =
       tops.length > 0 ? tops.map(top => `${gestureLabel(top.categoryName)} · ${Math.round(top.score * 100)} %`).join(' + ') : 'Sin mano'
     const measure = isTwo ? handGap(hands) : pinchOf(hands[0])
@@ -132,10 +133,11 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       bitmap.close()
       meter.tick(at)
       const isTwo = (result.landmarks?.length ?? 0) >= 2
-      const step = stretch.see(isTwo && isBothFists(result.gestures), isTwo ? handGap(result.landmarks) : null)
+      const step = stretch.see(isTwo ? handGap(result.landmarks) : null, at)
       if (step) onStretch(step)
-      // Two hands at once: no gesture of one hand acts, and each starts over once one hand is left.
-      const top = isTwo ? undefined : result.gestures?.[0]?.[0]
+      // Two hands, or the zoom engaged with one lost for a moment: no gesture of one hand acts, and each starts over
+      // once one hand is left alone.
+      const top = isTwo || stretch.phase() !== 'idle' ? undefined : result.gestures?.[0]?.[0]
       const held = steady.see(top?.categoryName, top?.score ?? 0)
       const acts = trigger.see(held, at)
       if (acts) onGesture(acts)

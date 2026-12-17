@@ -14,7 +14,6 @@ import {
   gestureAction,
   gestureLabel,
   handGap,
-  isBothFists,
   nextFrameIn,
   pinchOf,
 } from '../renderer/hands.js'
@@ -135,40 +134,58 @@ test('one hand, no hand, or a hand with no size has no gap', () => {
   assert.equal(handGap([handAt(0.2), hand({})]), null)
 })
 
-test('two fists are both hands closed, each sure enough', () => {
-  const fist = score => [{ categoryName: 'Closed_Fist', score }]
-  assert.equal(isBothFists([fist(0.9), fist(0.7)]), true)
-  assert.equal(isBothFists([fist(0.9), fist(0.5)]), false)
-  assert.equal(isBothFists([fist(0.9), [{ categoryName: 'Open_Palm', score: 0.9 }]]), false)
-  assert.equal(isBothFists([fist(0.9)]), false)
-  assert.equal(isBothFists(undefined), false)
+const OPTIONS = { armMs: 500, stillWithin: 0.2, perStep: 0.5, graceMs: 300 }
+
+// Two hands held still from `from` until `until` at `gap`, one frame every 100 ms: the stretch they leave engaged.
+function engagedAt(gap, { from = 0, until = 500 } = {}) {
+  const stretch = createStretch(OPTIONS)
+  for (let at = from; at <= until; at += 100) assert.equal(stretch.see(gap, at), null)
+  return stretch
+}
+
+test('two hands held still half a second engage the zoom, then each stretch of the gap is one step out or in', () => {
+  const stretch = createStretch(OPTIONS)
+  assert.equal(stretch.see(2, 0), null)
+  assert.equal(stretch.phase(), 'arming')
+  assert.equal(stretch.see(2.1, 300), null)
+  assert.equal(stretch.phase(), 'arming')
+  assert.equal(stretch.see(2.1, 500), null)
+  assert.equal(stretch.phase(), 'engaged')
+  // Engaged: the gap it engaged at is where the steps count from.
+  assert.equal(stretch.see(2.4, 600), null)
+  assert.equal(stretch.see(2.6, 700), 'in')
+  assert.equal(stretch.see(3.2, 800), 'in')
+  assert.equal(stretch.see(2.8, 900), null)
+  assert.equal(stretch.see(2.7, 1000), 'out')
+  assert.equal(stretch.see(1.6, 1100), 'out')
+  assert.equal(stretch.see(1.6, 1200), null)
 })
 
-test('two fists held stretch the zoom: one step out or in per stretch of the gap, from where they started', () => {
-  const stretch = createStretch({ frames: 2, perStep: 0.5 })
-  assert.equal(stretch.see(true, 2), null)
-  // Held: the gap they start at is where the steps count from.
-  assert.equal(stretch.see(true, 2), null)
-  assert.equal(stretch.see(true, 2.3), null)
-  assert.equal(stretch.see(true, 2.5), 'in')
-  assert.equal(stretch.see(true, 2.7), null)
-  assert.equal(stretch.see(true, 3.1), 'in')
-  assert.equal(stretch.see(true, 2.7), null)
-  assert.equal(stretch.see(true, 2.5), 'out')
-  assert.equal(stretch.see(true, 1.4), 'out')
-  assert.equal(stretch.see(true, 1.4), null)
+test('two hands that keep moving never engage the zoom', () => {
+  const stretch = createStretch(OPTIONS)
+  for (let at = 0, gap = 2; at <= 3000; at += 100, gap += 0.3) assert.equal(stretch.see(gap, at), null)
+  assert.equal(stretch.phase(), 'arming')
 })
 
-test('the stretch starts over once the fists are gone, wherever they come back', () => {
-  const stretch = createStretch({ frames: 2, perStep: 0.5 })
-  stretch.see(true, 2)
-  stretch.see(true, 2)
-  assert.equal(stretch.see(false, null), null)
-  assert.equal(stretch.see(true, 4), null)
-  assert.equal(stretch.see(true, 4), null)
-  assert.equal(stretch.see(true, 4.5), 'in')
-  assert.equal(stretch.see(true, null), null)
-  assert.equal(stretch.see(true, 9), null)
+test('a hand lost for a moment keeps the zoom engaged and counting from where it was', () => {
+  const stretch = engagedAt(2)
+  assert.equal(stretch.see(null, 600), null)
+  assert.equal(stretch.see(null, 800), null)
+  assert.equal(stretch.phase(), 'engaged')
+  assert.equal(stretch.see(2.6, 900), 'in')
+})
+
+test('the hands gone longer than the grace let the zoom go, and it engages again only once they hold still', () => {
+  const stretch = engagedAt(2)
+  stretch.see(null, 600)
+  assert.equal(stretch.see(null, 1000), null)
+  assert.equal(stretch.phase(), 'idle')
+  assert.equal(stretch.see(4, 1100), null)
+  assert.equal(stretch.see(5, 1200), null)
+  assert.equal(stretch.phase(), 'arming')
+  assert.equal(stretch.see(5, 1700), null)
+  assert.equal(stretch.phase(), 'engaged')
+  assert.equal(stretch.see(5.5, 1800), 'in')
 })
 
 test('the next frame keeps the pace: its wait is the period less what the last frame took', () => {

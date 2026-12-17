@@ -69,7 +69,7 @@ export function createTrigger({ holdMs = {} } = {}) {
 const DICTATING = new Set(['connecting', 'listening'])
 
 // The gestures of one hand that act only once held this long: a fist alone, held a second, sets the zoom back; a
-// shorter one is the first of two fists coming up to zoom.
+// shorter one, made in passing, does nothing.
 export const HOLD_MS = { Closed_Fist: 1000 }
 
 /**
@@ -85,46 +85,52 @@ export function gestureAction(gesture, { dictation } = {}) {
   return null
 }
 
-// How sure the recognizer must be of each fist to count both.
-const FIST_SCORE = 0.6
-
-/** Whether two hands are both closed fists, each at least FIST_SCORE sure: MediaPipe's gestures, one list per hand. */
-export function isBothFists(gestures) {
-  if (!Array.isArray(gestures) || gestures.length < 2) return false
-  return gestures.slice(0, 2).every(([top] = []) => top?.categoryName === 'Closed_Fist' && top.score >= FIST_SCORE)
-}
+// Gaps come rounded to thousandths: a stretch of exactly `perStep` must count despite the floating point.
+const EPSILON = 1e-9
 
 /**
- * Two fists stretching the zoom: `see(isFists, gap)` takes each frame; once the fists hold `frames` frames, it gives
- * 'in' each time the gap between the hands (handGap) grew `perStep` from where it last stepped, 'out' each time it
- * shrank as much, null otherwise. The fists gone, it starts over from wherever they come back.
+ * Two hands stretching the zoom, whatever their gesture: `see(distance, now)` takes each frame's gap between the hands
+ * (handGap, null without two). The hands held still, the gap within `stillWithin`, for `armMs` engage the zoom; then
+ * it gives 'in' each time the gap grew `perStep` from where it last stepped, 'out' each time it shrank as much, null
+ * otherwise. A hand lost for up to `graceMs` changes nothing; longer, the zoom lets go and must engage again.
+ * `phase()` says 'idle', 'arming' or 'engaged'.
  */
-export function createStretch({ frames = 3, perStep = 0.35 } = {}) {
-  let run = 0
-  let mark
+export function createStretch({ armMs = 500, stillWithin = 0.15, perStep = 0.35, graceMs = 400 } = {}) {
+  let phase = 'idle'
+  let anchor
+  let since
+  let lostAt
   return {
-    see(isFists, gap) {
-      if (!isFists || gap === null || gap === undefined) {
-        run = 0
-        mark = undefined
+    see(distance, now) {
+      if (distance === null || distance === undefined) {
+        lostAt ??= now
+        if (phase !== 'idle' && now - lostAt > graceMs) phase = 'idle'
         return null
       }
-      run++
-      if (run < frames) return null
-      if (mark === undefined) {
-        mark = gap
+      lostAt = undefined
+      if (phase === 'idle' || (phase === 'arming' && Math.abs(distance - anchor) > stillWithin)) {
+        phase = 'arming'
+        anchor = distance
+        since = now
         return null
       }
-      if (gap - mark >= perStep) {
-        mark = gap
+      if (phase === 'arming') {
+        if (now - since < armMs) return null
+        phase = 'engaged'
+        anchor = distance
+        return null
+      }
+      if (distance - anchor >= perStep - EPSILON) {
+        anchor = distance
         return 'in'
       }
-      if (mark - gap >= perStep) {
-        mark = gap
+      if (anchor - distance >= perStep - EPSILON) {
+        anchor = distance
         return 'out'
       }
       return null
     },
+    phase: () => phase,
   }
 }
 
