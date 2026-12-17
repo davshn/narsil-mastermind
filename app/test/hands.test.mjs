@@ -82,6 +82,13 @@ test('an open palm stops the reading, whatever the dictation does', () => {
   }
 })
 
+test('the index pointing up with the microphone muted turns it back on and opens a dictation', () => {
+  assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isMicMuted: true }), 'unmute')
+  assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isMicMuted: false }), 'dictate')
+  assert.equal(gestureAction('Open_Palm', { dictation: 'idle', isMicMuted: true }), 'stop')
+  assert.equal(gestureAction('Closed_Fist', { dictation: 'idle', isMicMuted: true }), 'unzoom')
+})
+
 test('the index pointing up opens a dictation, but never ends one going on', () => {
   for (const dictation of [undefined, 'idle', 'sending', 'error']) assert.equal(gestureAction('Pointing_Up', { dictation }), 'dictate', String(dictation))
   for (const dictation of ['connecting', 'listening']) assert.equal(gestureAction('Pointing_Up', { dictation }), null, dictation)
