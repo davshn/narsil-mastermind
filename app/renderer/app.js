@@ -30,7 +30,7 @@ import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { countsParts, createTrend, pingText, sparkPaths, stateCounts } from './telemetry.js'
 import { createReader, createSpeaker } from './speech.js'
 import { createVoicePulse } from './voice-pulse.js'
-import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, placeOf, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
+import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, placeOf, scrollsToEnd, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -159,6 +159,8 @@ let knownSessions = []
 let isHubDown = false
 /** The chat as drawn; undefined until the first draw for the session shown. */
 let drawnChat
+/** The session whose chat was drawn last: another one shown opens at its end. */
+let drawnChatSession
 let drawnBoard
 let drawnAt = 0
 /** Narsil's experience as last shown: her stage draws her at the core. */
@@ -520,7 +522,12 @@ function showChat(entries) {
   if (drawnChat !== undefined && !chatChanged(drawnChat, entries) && actionsKey === drawnActions) return
   drawnChat = entries
   drawnActions = actionsKey
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40
+  const atBottom = scrollsToEnd({
+    drawn: drawnChatSession,
+    shown: current?.sessionId,
+    below: log.scrollHeight - log.scrollTop - log.clientHeight,
+  })
+  drawnChatSession = current?.sessionId
   const items = withActivity(entries, actions).map(({ message: m, actions: run }) => {
     if (run) return activityRow(run)
     const li = document.createElement('li')

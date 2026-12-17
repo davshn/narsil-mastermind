@@ -103,6 +103,15 @@ export function pauseAction(session) {
 }
 
 /** Whether a newly read chat differs from the one drawn. */
+/**
+ * Whether the chat goes to its end once drawn: always when it shows another conversation than the one drawn
+ * (`drawn` and `shown` are session ids), so a switch opens on the latest; within one, only when it was `below` 40
+ * pixels or less from the end already, so reading higher up is never pulled down.
+ */
+export function scrollsToEnd({ drawn, shown, below }) {
+  return drawn !== shown || below < 40
+}
+
 export function chatChanged(drawn, read) {
   if (drawn.length !== read.length) return true
   return read.some((m, i) => m.at !== drawn[i].at || m.from !== drawn[i].from || m.text !== drawn[i].text)
