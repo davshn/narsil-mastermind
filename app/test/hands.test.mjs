@@ -1,6 +1,6 @@
 // What the camera's test mode reads from MediaPipe's results: a gesture counts once it holds for a few frames,
-// the pinch and the gap between two hands are measured against the hands' own size, two fists stretched apart or
-// together zoom, and the rate and CPU read as the panel shows them.
+// the pinch and the gap between two hands are measured against the hands' own size, an L on each hand stretched
+// apart or together zooms, and the rate and CPU read as the panel shows them.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -10,10 +10,12 @@ import {
   createSteady,
   createStretch,
   createTrigger,
+  createZoomGuard,
   cpuText,
   gestureAction,
   gestureLabel,
   handGap,
+  isLShape,
   nextFrameIn,
   pinchOf,
 } from '../renderer/hands.js'
@@ -186,6 +188,65 @@ test('the hands gone longer than the grace let the zoom go, and it engages again
   assert.equal(stretch.see(5, 1700), null)
   assert.equal(stretch.phase(), 'engaged')
   assert.equal(stretch.see(5.5, 1800), 'in')
+})
+
+// An upright hand, its wrist at (0.5, 0.9) and its middle finger's base 0.2 above: each finger stretched or folded,
+// the thumb out to the side or tucked against the index's base.
+const MCP = { index: 5, middle: 9, ring: 13, pinky: 17 }
+const BASE = { index: [0.44, 0.72], middle: [0.5, 0.7], ring: [0.55, 0.71], pinky: [0.6, 0.73] }
+function shaped({ thumb = 'out', index = 'up', middle = 'down', ring = 'down', pinky = 'down' } = {}) {
+  const points = { 0: { x: 0.5, y: 0.9 }, 1: { x: 0.42, y: 0.85 }, 2: { x: 0.37, y: 0.8 } }
+  Object.assign(points, thumb === 'out' ? { 3: { x: 0.31, y: 0.76 }, 4: { x: 0.25, y: 0.74 } } : { 3: { x: 0.41, y: 0.76 }, 4: { x: 0.47, y: 0.75 } })
+  for (const [name, state] of Object.entries({ index, middle, ring, pinky })) {
+    const [x, y] = BASE[name]
+    const rises = state === 'up' ? [-0.08, -0.13, -0.17] : [-0.06, -0.02, 0.03]
+    points[MCP[name]] = { x, y }
+    rises.forEach((rise, joint) => (points[MCP[name] + joint + 1] = { x, y: y + rise }))
+  }
+  return hand(points)
+}
+// The same hand turned a quarter around its wrist.
+const turned = landmarks =>
+  landmarks.map(({ x, y, z }) => ({ x: 0.5 - (y - 0.9), y: 0.9 + (x - 0.5), z }))
+
+test('an L is the index and the thumb stretched out, the other fingers folded, however the hand is turned', () => {
+  assert.equal(isLShape(shaped()), true)
+  assert.equal(isLShape(turned(shaped())), true)
+})
+
+test('an open hand, a fist, the index alone or two fingers up are no L', () => {
+  assert.equal(isLShape(shaped({ middle: 'up', ring: 'up', pinky: 'up' })), false)
+  assert.equal(isLShape(shaped({ thumb: 'in', index: 'down' })), false)
+  assert.equal(isLShape(shaped({ thumb: 'in' })), false)
+  assert.equal(isLShape(shaped({ middle: 'up' })), false)
+  assert.equal(isLShape(shaped({ index: 'down' })), false)
+})
+
+test('a hand missing points, or with no size, is no L', () => {
+  assert.equal(isLShape(undefined), false)
+  assert.equal(isLShape([]), false)
+  assert.equal(isLShape(hand({})), false)
+})
+
+test('after the zoom lets go, the hand left does nothing until it changes its gesture', () => {
+  const guard = createZoomGuard()
+  assert.equal(guard.allows('Pointing_Up', 1), true)
+  guard.arm()
+  assert.equal(guard.allows('None', 1), false)
+  // The L left up reads as the index pointing up: it does not open a dictation.
+  assert.equal(guard.allows('Pointing_Up', 1), false)
+  assert.equal(guard.allows('Pointing_Up', 1), false)
+  assert.equal(guard.allows('None', 1), false)
+  assert.equal(guard.allows('Open_Palm', 1), true)
+  assert.equal(guard.allows('Pointing_Up', 1), true)
+})
+
+test('after the zoom lets go, a hand that leaves the view acts again as it comes back', () => {
+  const guard = createZoomGuard()
+  guard.arm()
+  assert.equal(guard.allows('Pointing_Up', 1), false)
+  assert.equal(guard.allows('None', 0), true)
+  assert.equal(guard.allows('Pointing_Up', 1), true)
 })
 
 test('the next frame keeps the pace: its wait is the period less what the last frame took', () => {

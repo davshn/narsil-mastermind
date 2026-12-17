@@ -89,10 +89,10 @@ export function gestureAction(gesture, { dictation } = {}) {
 const EPSILON = 1e-9
 
 /**
- * Two hands stretching the zoom, whatever their gesture: `see(distance, now)` takes each frame's gap between the hands
- * (handGap, null without two). The hands held still, the gap within `stillWithin`, for `armMs` engage the zoom; then
+ * Two hands stretching the zoom: `see(distance, now)` takes each frame's gap between the hands (handGap, null unless
+ * both make an L). The hands held still, the gap within `stillWithin`, for `armMs` engage the zoom; then
  * it gives 'in' each time the gap grew `perStep` from where it last stepped, 'out' each time it shrank as much, null
- * otherwise. A hand lost for up to `graceMs` changes nothing; longer, the zoom lets go and must engage again.
+ * otherwise. An L lost for up to `graceMs` changes nothing; longer, the zoom lets go and must engage again.
  * `phase()` says 'idle', 'arming' or 'engaged'.
  */
 export function createStretch({ armMs = 500, stillWithin = 0.15, perStep = 0.35, graceMs = 400 } = {}) {
@@ -136,9 +136,64 @@ export function createStretch({ armMs = 500, stillWithin = 0.15, perStep = 0.35,
 
 const WRIST = 0
 const THUMB_TIP = 4
+const INDEX_BASE = 5
 const INDEX_TIP = 8
 const MIDDLE_BASE = 9
 const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+
+// Each finger's middle joint and tip: the index, then the three that fold for an L.
+const INDEX = [6, 8]
+const FOLDING = [
+  [10, 12],
+  [14, 16],
+  [18, 20],
+]
+// A finger is stretched when its tip reaches this much farther from the wrist than its middle joint, and folded when
+// it reaches less far; the thumb is out when its tip is this many hand sizes from the index's base.
+const STRETCHED = 1.15
+const THUMB_OUT = 0.55
+
+/**
+ * Whether a hand makes an L: the index and the thumb stretched out, the middle, ring and little fingers folded. Each
+ * finger is read by distances from the wrist, so the hand may be turned any way; false without a whole hand.
+ */
+export function isLShape(landmarks) {
+  if (!Array.isArray(landmarks) || landmarks.length < 21) return false
+  const wrist = landmarks[WRIST]
+  const size = gap(wrist, landmarks[MIDDLE_BASE])
+  if (!(size > 0)) return false
+  const reach = ([joint, tip]) => gap(wrist, landmarks[tip]) / gap(wrist, landmarks[joint])
+  return (
+    reach(INDEX) > STRETCHED &&
+    FOLDING.every(finger => reach(finger) < 1) &&
+    gap(landmarks[THUMB_TIP], landmarks[INDEX_BASE]) / size > THUMB_OUT
+  )
+}
+
+/**
+ * After the zoom lets go, keeps the hand left from acting: an L left up reads as the index pointing up, which would
+ * open a dictation. `arm()` as the zoom lets go; `allows(held, hands)` each frame says whether the gesture held may
+ * act: not the first one the hand holds after the zoom, only another, or any once no hand shows.
+ */
+export function createZoomGuard() {
+  let isGuarding = false
+  let blocked
+  return {
+    arm() {
+      isGuarding = true
+      blocked = undefined
+    },
+    allows(held, hands) {
+      if (!isGuarding) return true
+      if (hands === 0 || (blocked !== undefined && held !== 'None' && held !== blocked)) {
+        isGuarding = false
+        return true
+      }
+      if (held !== 'None') blocked ??= held
+      return false
+    },
+  }
+}
 
 /**
  * How far apart two hands are: the distance between their palms (each middle finger's base) over their mean size

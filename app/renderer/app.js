@@ -97,8 +97,8 @@ setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
 // An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
-// "Narsil" does; two hands held still half a second, then stretched apart or together, zoom Windows' Magnifier in or
-// out a step at a time, and one fist held a second sets it back. No gesture answers a permission or a question.
+// "Narsil" does; an L on each hand (index and thumb out) held still half a second, then stretched apart or together,
+// zooms Windows' Magnifier in or out a step at a time, and one fist held a second sets it back. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
     const action = gestureAction(gesture, { dictation: dictationPhase })
