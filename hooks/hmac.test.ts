@@ -1,4 +1,5 @@
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
+import { test } from './test-kit'
 import { hmacSha256 } from './hmac'
 
 test('hmacSha256 gives the HMAC-SHA256 every other program gives', async () => {

@@ -1,4 +1,5 @@
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
+import { test } from './test-kit'
 import { mock } from 'claude-code/testing'
 import { asHub } from './hub-fake'
 import type { TestBody } from 'claude-code/testing'

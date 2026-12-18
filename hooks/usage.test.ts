@@ -1,4 +1,5 @@
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
+import { test } from './test-kit'
 
 import { CACHE_MINUTES_KEY, CACHE_MINUTES_PLAN, cacheField, cacheMinutesFor, contextField } from './usage'
 

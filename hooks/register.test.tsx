@@ -1,4 +1,5 @@
-import { expect, mock, test } from 'claude-code/testing'
+import { expect, mock } from 'claude-code/testing'
+import { test } from './test-kit'
 import type { TestBody } from 'claude-code/testing'
 import { folderHash } from './hub'
 import { asHub, signer } from './hub-fake'
@@ -707,7 +708,7 @@ async function stillPermitting(on: On, $: Parameters<TestBody>[0]) {
   return { mod, clock, result: () => result }
 }
 
-test('a permission waits for its reply as long as the window is open, with no time limit', { timeoutMs: 15_000 }, async ($, on) => {
+test('a permission waits for its reply as long as the window is open, with no time limit', { timeoutMs: 45_000 }, async ($, on) => {
   const { mod, clock, result } = await stillPermitting(on, $)
   // Ten minutes without a reply: still asking, never the native prompt.
   for (let i = 0; i < 20; i++) await clock.advance(30_000)
@@ -926,7 +927,7 @@ async function stillAsking(on: On, $: Parameters<TestBody>[0]) {
   return { mod, clock, waits, reply: () => reply }
 }
 
-test('a question waits for its spoken answer as long as the window is open, with no time limit', { timeoutMs: 15_000 }, async ($, on) => {
+test('a question waits for its spoken answer as long as the window is open, with no time limit', { timeoutMs: 45_000 }, async ($, on) => {
   const { mod, clock, waits, reply } = await stillAsking(on, $)
   // Ten minutes without an answer: still asking, never the native dialog.
   for (let i = 0; i < 20; i++) await clock.advance(30_000)

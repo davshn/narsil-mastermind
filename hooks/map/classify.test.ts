@@ -1,5 +1,6 @@
 // Ported from narsil-check's tests/map.test.tsx: the classification's pure tests.
-import { expect, test } from 'claude-code/testing'
+import { expect } from 'claude-code/testing'
+import { test } from '../test-kit'
 
 import { classify, clean, firstLine, memoryIds, shortModel } from './classify'
 import { SETUP, STATIONS } from './stations'
