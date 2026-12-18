@@ -48,11 +48,15 @@ const STOP_MS = 1000
 const LIVE_MS = 500
 // The newest messages read to rebuild the chat: enough for its 200 entries, tool calls between them included.
 const SEED_MESSAGES = 2400
-// A permission or a question has no time limit while the window is open: the mod asks the hub in rounds this long
-// (under its 30 s cap) and, between them, checks the window is still open and the turn still running.
+// A permission has no time limit while the window is open: the mod asks the hub in rounds this long (under its 30 s
+// cap) and, between them, checks the window is still open and the turn still running. The hub's wait costs the hook
+// nothing; a sleep of its own counts against the engine's 10 s budget, so only a round the hub answered at once is
+// followed by this pause.
 const ASK_ROUND_MS = 25_000
-// A pause between rounds, in case the hub answers a round at once.
 const ROUND_PAUSE_MS = 1000
+// A question waits this long at most: the engine ends a tool.call hook's calls at 20 minutes, and an ask it cut would
+// stay open in the window.
+const QUESTION_WAIT_MS = 19 * 60_000
 // The repository (pull request checks, branch behind) is read at most this often: gh and ls-remote ask GitHub.
 const REPO_EVERY_MS = 120_000
 
@@ -276,13 +280,14 @@ function parse(text: string): Record<string, unknown> | undefined {
 }
 
 // Rule "Si la 1": with the window open, an ask (a permission or a question)
-// waits for your reply while the window is open and the turn runs. read turns the hub's reply into the hook's answer. Anything
-// else (no window, hub down, no reply in time, a reply read refuses) is
+// waits for your reply while the window is open and the turn runs, up to waitMs. read turns the hub's reply into the
+// hook's answer. Anything else (no window, hub down, no reply in time, a reply read refuses) is
 // undefined, and the caller shows the native prompt. The ask is withdrawn either way.
 async function askByVoice<T>(
   $: EngineInterface,
   body: Record<string, unknown>,
   read: (reply: Record<string, unknown>) => T | undefined,
+  waitMs = Infinity,
 ): Promise<T | undefined> {
   if (!sessionId || !(await isWindowOpen($))) return undefined
   const turn = turnsEnded
@@ -292,12 +297,19 @@ async function askByVoice<T>(
   openAsks++
   void report($).catch(() => undefined)
   try {
+    const until = (await $.clock.now()) + waitMs
     let state: Record<string, unknown> | undefined
     for (;;) {
-      const waited = await hubFetch($, `/asks/${id}?wait=${ASK_ROUND_MS}`, { timeoutMs: ASK_ROUND_MS + 5000 })
+      const startedAt = await $.clock.now()
+      const round = Math.min(ASK_ROUND_MS, until - startedAt)
+      if (round <= 0) {
+        state = undefined
+        break
+      }
+      const waited = await hubFetch($, `/asks/${id}?wait=${round}`, { timeoutMs: round + 5000 })
       state = waited.ok ? parse(waited.text) : undefined
       if (state?.status !== 'pending') break
-      await $.clock.sleep(ROUND_PAUSE_MS).catch(() => undefined)
+      if ((await $.clock.now()) - startedAt < ROUND_PAUSE_MS) await $.clock.sleep(ROUND_PAUSE_MS).catch(() => undefined)
       if (turnsEnded !== turn || !(await isWindowOpen($))) break
     }
     const reply = state?.status === 'answered' ? state.reply : undefined
@@ -648,7 +660,7 @@ export const register: Register = on => {
       // tool's result, and the engine's dialog never opens.
       if (e.tool === 'AskUserQuestion') {
         const questions = e.questions
-        const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions)).catch(() => undefined)
+        const answers = await askByVoice($, { kind: 'question', questions }, questionAnswers(questions), QUESTION_WAIT_MS).catch(() => undefined)
         if (answers) {
           feedToolEnd($, entry, e, {})
           return { result: { questions, answers } }
