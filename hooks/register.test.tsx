@@ -985,7 +985,9 @@ test('a question unanswered for 19 minutes is withdrawn before the engine ends i
   await clock.advance(30_000)
   expect(reply()).toEqual(DIALOG)
   expect(mod.calls).toContain('DELETE /asks/ask-1')
-  expect(mod.calls.filter(c => c.startsWith('GET /asks/ask-1?wait=')).at(-1)).not.toBe('GET /asks/ask-1?wait=25000')
+  // Forty-five rounds of 25 s leave 15 s: the last round is cut to them, and the ask is withdrawn once.
+  expect(mod.calls.filter(c => c.startsWith('GET /asks/ask-1?wait=')).at(-1)).toBe('GET /asks/ask-1?wait=15000')
+  expect(mod.calls.filter(c => c === 'DELETE /asks/ask-1').length).toBe(1)
 })
 
 test('a question still unanswered when the window closes goes to the native dialog', async ($, on) => {
