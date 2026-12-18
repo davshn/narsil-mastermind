@@ -97,18 +97,18 @@ let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
-// An open palm held up stops the reading aloud, as speaking does, and sets an enlarged panel back; the index pointing
-// up opens a dictation, as "Narsil" does, turning a muted microphone back on first; an L on each hand (index and thumb
-// out) stretched apart or together zooms Windows' Magnifier in or out a step at a time, and one fist held a second sets
-// it back; a hand swiped to your right shows the next conversation of Conversaciones, to your left the one before; a
-// victory held points at a panel to enlarge it. No gesture answers a permission or a question.
+// An open palm held up stops the reading aloud, as speaking does, or with a panel enlarged only sets it back; the
+// index pointing up opens a dictation, as "Narsil" does, turning a muted microphone back on first; an L on each hand
+// (index and thumb out) stretched apart or together zooms Windows' Magnifier in or out a step at a time, and one fist
+// held a second sets it back; a hand swiped to your right shows the next conversation of Conversaciones, to your left
+// the one before; a victory held points at a panel to enlarge it. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
-    const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted })
-    if (action === 'stop') {
-      speaker.stop()
-      shrinkPanel()
-    } else if (action === 'dictate') void api.voice?.dictate()
+    const isEnlarged = Boolean(document.querySelector('.is-enlarged'))
+    const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted, isEnlarged })
+    if (action === 'stop') speaker.stop()
+    else if (action === 'shrink') shrinkPanel()
+    else if (action === 'dictate') void api.voice?.dictate()
     else if (action === 'unmute') void unmuteAndDictate()
     else if (action === 'unzoom') void api.magnifier?.reset()
   },

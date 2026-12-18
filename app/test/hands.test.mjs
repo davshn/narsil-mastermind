@@ -85,6 +85,12 @@ test('an open palm stops the reading, whatever the dictation does', () => {
   }
 })
 
+test('an open palm with a panel enlarged only sets it back, the reading going on; without one it stops the reading', () => {
+  assert.equal(gestureAction('Open_Palm', { dictation: 'idle', isEnlarged: true }), 'shrink')
+  assert.equal(gestureAction('Open_Palm', { dictation: 'idle', isEnlarged: false }), 'stop')
+  assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isEnlarged: true }), 'dictate')
+})
+
 test('the index pointing up with the microphone muted turns it back on and opens a dictation', () => {
   assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isMicMuted: true }), 'unmute')
   assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isMicMuted: false }), 'dictate')
