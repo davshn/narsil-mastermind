@@ -73,14 +73,18 @@ const DICTATING = new Set(['connecting', 'listening'])
 export const HOLD_MS = { Closed_Fist: 1000 }
 
 /**
- * What a gesture of one hand that acts does, given the dictation's phase: 'stop' the reading aloud (an open palm),
- * 'dictate' (the index pointing up opens a dictation, as "Narsil" does; never while one goes on, where it would end
- * and send it), 'unzoom' (a closed fist sets the Magnifier back), or null. No gesture answers a permission or a
- * question.
+ * What a gesture of one hand that acts does, given the dictation's phase and whether the microphone is muted: 'stop'
+ * the reading aloud (an open palm), 'dictate' (the index pointing up opens a dictation, as "Narsil" does; never while
+ * one goes on, where it would end and send it), 'unmute' (the same with the microphone muted: it turns it back on,
+ * as its button does, and opens the dictation), 'unzoom' (a closed fist sets the Magnifier back), or null. No gesture
+ * answers a permission or a question.
  */
-export function gestureAction(gesture, { dictation } = {}) {
+export function gestureAction(gesture, { dictation, isMicMuted = false } = {}) {
   if (gesture === 'Open_Palm') return 'stop'
-  if (gesture === 'Pointing_Up') return DICTATING.has(dictation) ? null : 'dictate'
+  if (gesture === 'Pointing_Up') {
+    if (DICTATING.has(dictation)) return null
+    return isMicMuted ? 'unmute' : 'dictate'
+  }
   if (gesture === 'Closed_Fist') return 'unzoom'
   return null
 }
@@ -137,7 +141,7 @@ export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}
  * `againMs`; the other way, the hand coming back, only past `backMs`, or once no hand showed for `goneMs`.
  * `travel()` is how far the hand went, in hand sizes, to the user's right above none.
  */
-export function createSwipe({ reach = 1, windowMs = 500, maxSlant = 0.7, againMs = 600, backMs = 2000, goneMs = 800 } = {}) {
+export function createSwipe({ reach = 1.6, windowMs = 500, maxSlant = 0.5, againMs = 1200, backMs = 2000, goneMs = 800 } = {}) {
   let path = []
   let last
   let lostSince
