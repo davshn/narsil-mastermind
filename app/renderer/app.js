@@ -101,7 +101,8 @@ setupFiles(api, $, () => current?.sessionId)
 // index pointing up opens a dictation, as "Narsil" does, turning a muted microphone back on first; an L on each hand
 // (index and thumb out) stretched apart or together zooms Windows' Magnifier in or out a step at a time, and one fist
 // held a second sets it back; a hand swiped to your right shows the next conversation of Conversaciones, to your left
-// the one before; a victory held points at a panel to enlarge it. No gesture answers a permission or a question.
+// the one before; a victory held points at a panel to enlarge it; a thumb down mutes the microphone and the voice, a
+// thumb up turns both back on. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
     const isEnlarged = Boolean(document.querySelector('.is-enlarged'))
@@ -111,6 +112,8 @@ setupCamera(api, $, {
     else if (action === 'dictate') void api.voice?.dictate()
     else if (action === 'unmute') void unmuteAndDictate()
     else if (action === 'unzoom') void api.magnifier?.reset()
+    else if (action === 'mute') void muteAll(true)
+    else if (action === 'unmute-all') void muteAll(false)
   },
   onStretch: direction => void api.magnifier?.step(direction),
   onSwipe: direction => {
@@ -1353,6 +1356,17 @@ document.addEventListener('paste', event => {
   event.preventDefault()
   void attachFiles(files)
 })
+
+// A thumb down mutes the microphone and the voice, a thumb up turns both back on: each kept, as its button keeps it.
+async function muteAll(isOn) {
+  speaker.setMuted(isOn)
+  localStorage.setItem(MUTED_KEY, String(isOn))
+  replier.drop()
+  showSpeaker()
+  const state = await api.voice?.mute(isOn)
+  if (state) showVoice(state)
+  note.textContent = isOn ? 'Micrófono y voz silenciados: el pulgar arriba los activa.' : 'Micrófono y voz activados.'
+}
 
 // The index pointing up with the microphone muted: on again, kept as its button keeps it, then a dictation.
 async function unmuteAndDictate() {

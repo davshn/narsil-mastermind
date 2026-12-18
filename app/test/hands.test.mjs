@@ -107,8 +107,15 @@ test('a closed fist sets the zoom back', () => {
   assert.equal(gestureAction('Closed_Fist', { dictation: 'idle' }), 'unzoom')
 })
 
+test('a thumb down mutes the microphone and the voice, a thumb up turns both back on, whatever the dictation does', () => {
+  for (const dictation of ['idle', 'listening', 'sending']) {
+    assert.equal(gestureAction('Thumb_Down', { dictation }), 'mute', dictation)
+    assert.equal(gestureAction('Thumb_Up', { dictation }), 'unmute-all', dictation)
+  }
+})
+
 test('every other gesture does nothing yet', () => {
-  for (const gesture of ['None', 'Thumb_Up', 'Thumb_Down', 'Victory', 'ILoveYou', 'Wave']) {
+  for (const gesture of ['None', 'Victory', 'ILoveYou', 'Wave']) {
     assert.equal(gestureAction(gesture, { dictation: 'idle' }), null, gesture)
   }
 })
