@@ -19,6 +19,7 @@ import {
   isLShape,
   nextFrameIn,
   pinchOf,
+  zoomGap,
 } from '../renderer/hands.js'
 
 test('a gesture counts once it holds for the frames asked, and a sure enough one only', () => {
@@ -144,7 +145,7 @@ test('one hand, no hand, or a hand with no size has no gap', () => {
   assert.equal(handGap([handAt(0.2), hand({})]), null)
 })
 
-const OPTIONS = { frames: 2, perStep: 0.5, graceMs: 300 }
+const OPTIONS = { frames: 2, perStep: 0.25, graceMs: 300 }
 
 // Two Ls seen at `gap` on two frames, 100 ms apart: the stretch they leave engaged.
 function engagedAt(gap) {
@@ -154,20 +155,27 @@ function engagedAt(gap) {
   return stretch
 }
 
-test('two Ls seen two frames in a row engage the zoom at once, moving or not, then each stretch of the gap is one step', () => {
+test('two Ls seen two frames in a row engage the zoom at once, moving or not, then each stretch of the gap by a share of it is one step', () => {
   const stretch = createStretch(OPTIONS)
-  assert.equal(stretch.see(2, 0), null)
+  assert.equal(stretch.see(1.6, 0), null)
   assert.equal(stretch.phase(), 'arming')
-  assert.equal(stretch.see(2.4, 66), null)
+  assert.equal(stretch.see(2, 66), null)
   assert.equal(stretch.phase(), 'engaged')
-  // Engaged: the gap it engaged at is where the steps count from.
-  assert.equal(stretch.see(2.8, 132), null)
-  assert.equal(stretch.see(2.9, 200), 'in')
-  assert.equal(stretch.see(3.5, 300), 'in')
-  assert.equal(stretch.see(3.1, 400), null)
-  assert.equal(stretch.see(3, 500), 'out')
-  assert.equal(stretch.see(1.9, 600), 'out')
-  assert.equal(stretch.see(1.9, 700), null)
+  // Engaged: the gap it engaged at is where the steps count from, each a quarter of the gap farther or nearer.
+  assert.equal(stretch.see(2.4, 132), null)
+  assert.equal(stretch.see(2.5, 200), 'in')
+  assert.equal(stretch.see(3.2, 300), 'in')
+  assert.equal(stretch.see(2.7, 400), null)
+  assert.equal(stretch.see(2.56, 500), 'out')
+  assert.equal(stretch.see(2, 600), 'out')
+  assert.equal(stretch.see(2, 700), null)
+})
+
+test('with the hands near each other a shorter move is a step than with them far apart', () => {
+  assert.equal(engagedAt(1.2).see(0.96, 200), 'out')
+  assert.equal(engagedAt(4).see(3.6, 200), null)
+  assert.equal(engagedAt(1.2).see(1.5, 200), 'in')
+  assert.equal(engagedAt(4).see(4.5, 200), null)
 })
 
 test('two Ls on a frame alone do not engage the zoom', () => {
@@ -195,7 +203,7 @@ test('the Ls gone longer than the grace let the zoom go, and it engages again as
   assert.equal(stretch.see(4, 700), null)
   assert.equal(stretch.see(5, 800), null)
   assert.equal(stretch.phase(), 'engaged')
-  assert.equal(stretch.see(5.5, 900), 'in')
+  assert.equal(stretch.see(6.5, 900), 'in')
 })
 
 // An upright hand, its wrist at (0.5, 0.9) and its middle finger's base 0.2 above: each finger stretched or folded,
@@ -234,6 +242,20 @@ test('a hand missing points, or with no size, is no L', () => {
   assert.equal(isLShape(undefined), false)
   assert.equal(isLShape([]), false)
   assert.equal(isLShape(hand({})), false)
+})
+
+// The hand moved `dx` to a side.
+const movedBy = (landmarks, dx) => landmarks.map(point => ({ ...point, x: point.x + dx }))
+const OPEN = shaped({ middle: 'up', ring: 'up', pinky: 'up' })
+
+test('the zoom engages only with an L on each hand, and once engaged one L keeps reading the gap', () => {
+  assert.equal(zoomGap([shaped(), movedBy(shaped(), 0.4)], false), 2)
+  assert.equal(zoomGap([shaped(), movedBy(OPEN, 0.4)], false), null)
+  assert.equal(zoomGap([shaped(), movedBy(OPEN, 0.4)], true), 2)
+  assert.equal(zoomGap([OPEN, movedBy(shaped(), 0.4)], true), 2)
+  assert.equal(zoomGap([OPEN, movedBy(OPEN, 0.4)], true), null)
+  assert.equal(zoomGap([shaped()], true), null)
+  assert.equal(zoomGap(undefined, true), null)
 })
 
 test('after the zoom lets go, the hand left does nothing until it changes its gesture', () => {

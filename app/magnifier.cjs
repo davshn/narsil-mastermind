@@ -1,8 +1,8 @@
 // Windows' Magnifier, zoomed by an L on each hand stretched apart or together: one PowerShell kept open (magnifier-keys.ps1) presses Win + plus,
 // Win + minus or Win + Esc as it is told, and nothing else, answering each key once the Magnifier took it. The next key
 // goes only after that answer, so none is dropped while the Magnifier glides, and the zoom grows gradually by its own
-// increment (set in Windows: Accessibility > Magnifier). Steps asked while a key still waits are owed, never lost: the
-// zoom follows the hands, a little behind when they move fast. The zoom it stands at is the Magnifier's own reading
+// increment (set in Windows: Accessibility > Magnifier). Steps asked while a key still waits are owed: the zoom follows
+// the hands, a little behind when they move fast, and turns at once when they turn back. The zoom it stands at is the Magnifier's own reading
 // from each answer, so a step out stops at 100 % even when the Magnifier was zoomed before the window opened. A reset
 // zooms out to 100 % by that reading and closes it. Runs in Electron's main process only.
 'use strict'
@@ -129,12 +129,17 @@ function createMagnifier({
   }
 
   return {
-    /** One step 'in' or 'out', owed until the keys before it were taken; at most maxSteps owed, none out at 100 %. */
+    /**
+     * One step 'in' or 'out', owed until the keys before it were taken; at most maxSteps owed, none out at 100 %. A
+     * step that turns back drops the steps owed the other way that no key took yet, so the zoom turns at once.
+     */
     step(direction) {
       if (platform !== 'win32' || (direction !== 'in' && direction !== 'out')) return
       if (wantsReset || pending === 'reset') return
       if (direction === 'out' && owed <= 0 && isUnzoomed()) return
-      owed = Math.min(maxSteps, Math.max(-maxSteps, owed + (direction === 'in' ? 1 : -1)))
+      const way = direction === 'in' ? 1 : -1
+      if (owed * way < 0) owed = pending === 'in' ? 1 : pending === 'out' ? -1 : 0
+      owed = Math.min(maxSteps, Math.max(-maxSteps, owed + way))
       next()
     },
     /** Zooms the Magnifier out to 100 %, step by step, and closes it; nothing when it is closed. */

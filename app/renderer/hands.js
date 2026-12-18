@@ -93,13 +93,14 @@ export function gestureAction(gesture, { dictation, isMicMuted = false } = {}) {
 const EPSILON = 1e-9
 
 /**
- * Two hands stretching the zoom: `see(distance, now)` takes each frame's gap between the hands (handGap, null unless
- * both make an L). Two Ls seen `frames` frames in a row engage the zoom, whether they move or not; then it gives 'in'
- * each time the gap grew `perStep` from where it last stepped, 'out' each time it shrank as much, null otherwise. Once
- * engaged, an L lost for up to `graceMs` changes nothing; longer, the zoom lets go and engages again as the Ls come
- * back. `phase()` says 'idle', 'arming' or 'engaged'.
+ * Two hands stretching the zoom: `see(distance, now)` takes each frame's gap between the hands (zoomGap). Two Ls seen
+ * `frames` frames in a row engage the zoom, whether they move or not; then it gives 'in' each time the gap grew by
+ * `perStep` of itself from where it last stepped, 'out' each time it shrank as much (to 1 / (1 + perStep) of it), null
+ * otherwise: near each other, where the hands have little room left, a shorter move is a step. Once engaged, a gap
+ * lost for up to `graceMs` changes nothing; longer, the zoom lets go and engages again as the Ls come back.
+ * `phase()` says 'idle', 'arming' or 'engaged'.
  */
-export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}) {
+export function createStretch({ frames = 2, perStep = 0.1, graceMs = 400 } = {}) {
   let phase = 'idle'
   let run = 0
   let anchor
@@ -119,11 +120,11 @@ export function createStretch({ frames = 2, perStep = 0.25, graceMs = 400 } = {}
         anchor = distance
         return null
       }
-      if (distance - anchor >= perStep - EPSILON) {
+      if (distance / anchor >= 1 + perStep - EPSILON) {
         anchor = distance
         return 'in'
       }
-      if (anchor - distance >= perStep - EPSILON) {
+      if (anchor / distance >= 1 + perStep - EPSILON) {
         anchor = distance
         return 'out'
       }
@@ -257,6 +258,16 @@ export function handGap(hands) {
   const size = (gap(a[WRIST], a[MIDDLE_BASE]) + gap(b[WRIST], b[MIDDLE_BASE])) / 2
   if (!(size > 0) || !(gap(a[WRIST], a[MIDDLE_BASE]) > 0) || !(gap(b[WRIST], b[MIDDLE_BASE]) > 0)) return null
   return Math.round((gap(a[MIDDLE_BASE], b[MIDDLE_BASE]) / size) * 1000) / 1000
+}
+
+/**
+ * The gap the zoom reads (handGap): an L on each hand engages it, and once it is engaged one L is enough, since hands
+ * near each other often blur one; null otherwise.
+ */
+export function zoomGap(hands, isEngaged) {
+  if (!Array.isArray(hands) || hands.length < 2) return null
+  const ls = hands.slice(0, 2).filter(isLShape).length
+  return ls === 2 || (isEngaged && ls === 1) ? handGap(hands) : null
 }
 
 /**
