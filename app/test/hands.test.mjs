@@ -108,6 +108,14 @@ test('a closed fist sets the zoom back', () => {
   assert.equal(gestureAction('Closed_Fist', { dictation: 'idle' }), 'unzoom')
 })
 
+test('the index pointing up acts only once held a second, so one raised in passing opens no dictation', () => {
+  const trigger = createTrigger({ holdMs: HOLD_MS })
+  assert.equal(trigger.see('Pointing_Up', 0), null)
+  assert.equal(trigger.see('Pointing_Up', 600), null)
+  assert.equal(trigger.see('Pointing_Up', 1000), 'Pointing_Up')
+  assert.equal(trigger.see('Pointing_Up', 1500), null)
+})
+
 test('a thumb up acts only once held a second, so one made in passing turns nothing on; a thumb down acts at once', () => {
   const trigger = createTrigger({ holdMs: HOLD_MS })
   assert.equal(trigger.see('Thumb_Up', 0), null)
