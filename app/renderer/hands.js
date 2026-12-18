@@ -68,9 +68,9 @@ export function createTrigger({ holdMs = {} } = {}) {
 
 const DICTATING = new Set(['connecting', 'listening'])
 
-// The gestures of one hand that act only once held this long: a fist alone, held a second, sets the zoom back; a
-// shorter one, made in passing, does nothing.
-export const HOLD_MS = { Closed_Fist: 1000 }
+// The gestures of one hand that act only once held this long: a fist alone, held a second, sets the zoom back, and a
+// thumb up turns the microphone and the voice back on; a shorter one, made in passing, does nothing.
+export const HOLD_MS = { Closed_Fist: 1000, Thumb_Up: 1000 }
 
 /**
  * What a gesture of one hand that acts does, given the dictation's phase, whether the microphone is muted and whether a
