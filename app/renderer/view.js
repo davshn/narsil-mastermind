@@ -8,9 +8,12 @@ const DOING = { error: 'con error', waiting: 'te espera', working: 'trabajando',
  * for by voice, or the first it showed) while the hub knows it; else it takes the hub's first, which the hub sorts by
  * need (an error, then waiting on you, then working) and then by the latest, and stays on that one. A session asked
  * for (`awaited`: { sessionId, until }) that the hub does not know yet is shown as soon as it does, until `until`.
+ * While `isHeld` (you write or dictate, isComposing) it changes by itself for nothing, so a message goes where you
+ * wrote it: an ask waits, and a chosen session gone leaves none shown instead of the first.
  */
-export function nextShown({ sessions, chosen, awaited, now }) {
+export function nextShown({ sessions, chosen, awaited, now, isHeld = false }) {
   const isKnown = id => sessions.some(s => s.sessionId === id)
+  if (isHeld && chosen !== undefined) return { shown: sessions.find(s => s.sessionId === chosen), chosen, awaited }
   if (awaited && isKnown(awaited.sessionId)) {
     chosen = awaited.sessionId
     awaited = undefined
@@ -20,6 +23,11 @@ export function nextShown({ sessions, chosen, awaited, now }) {
   const shown = sessions.find(s => s.sessionId === chosen) ?? sessions[0]
   return { shown, chosen: shown?.sessionId ?? chosen, awaited }
 }
+
+const DICTATING = new Set(['connecting', 'listening', 'finishing'])
+
+/** Whether you are writing or dictating a message: the box holds text, or a dictation is open. */
+export const isComposing = ({ dictation, draft } = {}) => DICTATING.has(dictation) || String(draft ?? '').trim() !== ''
 
 const WORKTREES_SUFFIX = '-worktrees'
 

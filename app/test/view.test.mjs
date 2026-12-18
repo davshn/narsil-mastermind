@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, scrollsToEnd, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
+import { RESUME_TEXT, chatChanged, commandMatches, isComposing, liveText, nextShown, pauseAction, scrollsToEnd, sendsOnEnter, sessionDoing, sessionName, suggestionFor, takesSuggestion } from '../renderer/view.js'
 
 const s = (sessionId, status, extra = {}) => ({ sessionId, status, cwd: '', title: '', at: 0, ...extra })
 
@@ -39,6 +39,31 @@ test('a session asked for (idea, orchestrator) is shown once the hub knows it, w
   assert.equal(late.awaited, undefined)
   // Already known: shown at once.
   assert.equal(nextShown({ sessions: list, chosen: 'w', awaited: { sessionId: 'r', until: 30_000 }, now: 0 }).shown.sessionId, 'r')
+})
+
+test('while you write or dictate, the session shown changes by itself for nothing: an ask waits and a gone one leaves none', () => {
+  const list = [s('w', 'waiting'), s('r', 'working')]
+  const awaited = { sessionId: 'w', until: 30_000 }
+  // An ask for a known session waits, even past its 30 s, and is shown once you stop.
+  const held = nextShown({ sessions: list, chosen: 'r', awaited, now: 40_000, isHeld: true })
+  assert.equal(held.shown.sessionId, 'r')
+  assert.equal(held.chosen, 'r')
+  assert.deepEqual(held.awaited, awaited)
+  assert.equal(nextShown({ sessions: list, chosen: 'r', awaited: held.awaited, now: 1_000 }).shown.sessionId, 'w')
+  // The session you were writing to is gone: none is shown, so the message goes nowhere else.
+  const gone = nextShown({ sessions: list, chosen: 'gone', now: 0, isHeld: true })
+  assert.equal(gone.shown, undefined)
+  assert.equal(gone.chosen, 'gone')
+  // None chosen yet: the first is shown as ever.
+  assert.equal(nextShown({ sessions: list, now: 0, isHeld: true }).shown.sessionId, 'w')
+})
+
+test('you are writing or dictating while the box has text or a dictation opens, listens or finishes', () => {
+  assert.equal(isComposing({ dictation: 'idle', draft: '' }), false)
+  assert.equal(isComposing({ dictation: 'idle', draft: '  \n' }), false)
+  assert.equal(isComposing({ dictation: 'idle', draft: 'hola' }), true)
+  for (const dictation of ['connecting', 'listening', 'finishing']) assert.equal(isComposing({ dictation, draft: '' }), true, dictation)
+  assert.equal(isComposing({}), false)
 })
 
 test('a session is named by its title, else its folder, with what it is doing', () => {
