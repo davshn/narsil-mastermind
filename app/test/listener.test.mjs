@@ -187,3 +187,17 @@ test('a MASTERMIND_VOICE_LANG that is not installed: says so once and does not f
   assert.equal(calls.length, 1)
   assert.deepEqual(events, [{ type: 'unavailable', reason: 'language' }])
 })
+
+// The words of one of listen.ps1's lists, `$Name = @( ... )`.
+const wordsOf = (script, name) =>
+  [...script.match(new RegExp(`\\$${name} = @\\(([^)]*)\\)`))[1].matchAll(/'([^']*)'/g)].map(([, word]) => word.toLowerCase())
+
+test('the ear gives talk that sounds like Narsil somewhere else to land, and its script stays ASCII', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const script = await readFile(new URL('../voice/listen.ps1', import.meta.url), 'utf8')
+  assert.match(script, /^[\x09\x0a\x0d\x20-\x7e]*$/, 'the script is ASCII')
+  const decoys = wordsOf(script, 'DecoyWords')
+  for (const near of ['brasil', 'facil', 'dificil', 'civil', 'abril', 'nasal', 'marcial', 'daniel']) assert.ok(decoys.includes(near), near)
+  for (const word of [...wordsOf(script, 'WakeWords'), ...wordsOf(script, 'ConfirmWords')]) assert.ok(!decoys.includes(word), word)
+  assert.equal(new Set(decoys).size, decoys.length, 'no decoy is listed twice')
+})

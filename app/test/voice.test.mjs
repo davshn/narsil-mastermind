@@ -429,7 +429,7 @@ test('Narsil opens a dictation only as a word said on purpose: on its own and cl
   assert.equal(opens.length, 1)
 })
 
-test('Narsil is looser than Confirmo: up to 3 s of voice, heard up to 3 s after, at Low', () => {
+test('Narsil is looser than Confirmo: up to 3 s of voice, heard up to 3 s after, when heard at Medium', () => {
   const { voice, opens, talk, last } = setup()
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
@@ -440,6 +440,32 @@ test('Narsil is looser than Confirmo: up to 3 s of voice, heard up to 3 s after,
   voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
   // The same burst is too long for Confirmo.
   assert.equal(last('confirm').isolated, false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Medium' })
+  assert.equal(opens.length, 1)
+})
+
+test('Narsil heard at Low keeps the strict rules: at most 2 s of voice after at least 0.6 s of silence', () => {
+  const { voice, opens, talk, traced } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  // 2.6 s of voice after a silence: talk in a video, not a word.
+  for (let i = 0; i < 4; i++) talk(false)
+  for (let i = 0; i < 13; i++) talk(true)
+  for (let i = 0; i < 2; i++) talk(false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
+  assert.equal(opens.length, 0)
+  // A short burst after only 0.4 s of silence: a pause between someone's words.
+  for (let i = 0; i < 5; i++) talk(true)
+  for (let i = 0; i < 2; i++) talk(false)
+  for (let i = 0; i < 3; i++) talk(true)
+  talk(false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
+  assert.equal(opens.length, 0)
+  assert.deepEqual(traced, ['wake refused: not said on its own', 'wake refused: not said on its own'])
+  // A short burst after a long silence: said on purpose.
+  for (let i = 0; i < 4; i++) talk(false)
+  for (let i = 0; i < 3; i++) talk(true)
+  talk(false)
   voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
   assert.equal(opens.length, 1)
 })
@@ -536,7 +562,7 @@ test('what the window reads says Narsil however it is written: Narcil, «Nar sil
   }
 })
 
-test('Narsil takes 0.3 s of silence before it; Confirmo still wants 0.6 s', () => {
+test('Narsil heard at High or Medium takes 0.3 s of silence before it; Confirmo still wants 0.6 s', () => {
   const { voice, opens, talk, last } = setup()
   voice.start()
   voice.hear({ type: 'ready', language: 'es-MX' })
@@ -546,7 +572,7 @@ test('Narsil takes 0.3 s of silence before it; Confirmo still wants 0.6 s', () =
   talk(false)
   voice.hear({ type: 'heard', word: 'confirm', confidence: 'High' })
   assert.equal(last('confirm').isolated, false)
-  voice.hear({ type: 'heard', word: 'wake', confidence: 'Low' })
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Medium' })
   assert.equal(opens.length, 1)
 })
 
