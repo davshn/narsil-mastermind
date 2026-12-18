@@ -86,14 +86,25 @@ test('steps asked while a key waits are owed and pressed one after another, none
   assert.equal(pressed().length, 8)
 })
 
-test('a step one way while steps the other way are owed takes one of them back', () => {
+test('turning back drops the steps owed the other way that no key took yet: the zoom turns at once', () => {
   const { magnifier, pressed, takeAll } = setup()
-  magnifier.step('in')
-  magnifier.step('in')
+  times(4, () => magnifier.step('in'))
   magnifier.step('out')
   takeAll()
-  assert.deepEqual(pressed(), ['in'])
-  assert.equal(magnifier.zoom(), 110)
+  assert.deepEqual(pressed(), ['in', 'out'])
+  assert.equal(magnifier.zoom(), 100)
+})
+
+test('turning back keeps the key already pressed and drops only the steps owed behind it', () => {
+  const { magnifier, pressed, answer } = setup({ startZoom: 150 })
+  times(3, () => magnifier.step('out'))
+  answer({ key: 'out', before: 150, after: 140, wasOpen: true })
+  magnifier.step('in')
+  answer({ key: 'out', before: 140, after: 130, wasOpen: true })
+  assert.deepEqual(pressed(), ['out', 'out', 'in'])
+  answer({ key: 'in', before: 130, after: 140, wasOpen: true })
+  assert.deepEqual(pressed(), ['out', 'out', 'in'])
+  assert.equal(magnifier.zoom(), 140)
 })
 
 test('the zoom goes out to 100 % from wherever the Magnifier was, even zoomed before the window opened', () => {

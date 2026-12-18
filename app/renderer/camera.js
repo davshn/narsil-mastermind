@@ -3,7 +3,8 @@
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
 // app), about fifteen frames a second, for up to two hands. With one hand, each gesture that starts to hold is handed
 // to `onGesture` once (a fist only once held a second). Two hands each making an L (index and thumb out), seen two
-// frames in a row, engage the zoom: stretched apart or together, they hand `onStretch` 'in' or 'out'. While two hands
+// frames in a row, engage the zoom, and once engaged one L keeps it: stretched apart or together, they hand `onStretch`
+// 'in' or 'out'. While two hands
 // show, or the zoom stays engaged, no gesture of one hand acts, nor the hand left after it lets go until it changes
 // its gesture. One hand swiped to a side hands `onSwipe` 'next' or 'previous'. Once a second MediaPipe's face
 // detector looks for a face on the same frame: nobody, no face nor hand, for 30 seconds hands `onPresence` an away,
@@ -25,6 +26,7 @@ import {
   isLShape,
   nextFrameIn,
   pinchOf,
+  zoomGap,
 } from './hands.js'
 import { createCameraPresence } from './presence.js'
 
@@ -206,7 +208,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       }
       const isTwo = hands.length >= 2
       const wasZooming = stretch.phase() === 'engaged'
-      const step = stretch.see(isTwo && isLShape(hands[0]) && isLShape(hands[1]) ? handGap(hands) : null, at)
+      const step = stretch.see(zoomGap(hands, wasZooming), at)
       if (step) onStretch(step)
       if (wasZooming && stretch.phase() === 'idle') guard.arm()
       // A swipe is one hand alone: none while two show or the zoom is on.
