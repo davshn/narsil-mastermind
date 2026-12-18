@@ -74,10 +74,11 @@ export const HOLD_MS = { Closed_Fist: 1000 }
 
 /**
  * What a gesture of one hand that acts does, given the dictation's phase, whether the microphone is muted and whether a
- * panel is enlarged: 'stop' the reading aloud (an open palm), 'shrink' (the same palm with a panel enlarged only sets it
- * back, the reading going on), 'dictate' (the index pointing up opens a dictation, as "Narsil" does; never while
- * one goes on, where it would end and send it), 'unmute' (the same with the microphone muted: it turns it back on,
- * as its button does, and opens the dictation), 'unzoom' (a closed fist sets the Magnifier back), or null. No gesture
+ * panel is enlarged: 'stop' the reading aloud (an open palm), 'shrink' (the same palm with a panel enlarged only sets
+ * it back, the reading going on), 'dictate' (the index pointing up opens a dictation, as "Narsil" does; never while one
+ * goes on, where it would end and send it), 'unmute' (the same with the microphone muted: it turns it back on, as its
+ * button does, and opens the dictation), 'unzoom' (a closed fist sets the Magnifier back), 'mute' (a thumb down mutes
+ * the microphone and the voice, as their buttons do), 'unmute-all' (a thumb up turns both back on), or null. No gesture
  * answers a permission or a question.
  */
 export function gestureAction(gesture, { dictation, isMicMuted = false, isEnlarged = false } = {}) {
@@ -87,6 +88,8 @@ export function gestureAction(gesture, { dictation, isMicMuted = false, isEnlarg
     return isMicMuted ? 'unmute' : 'dictate'
   }
   if (gesture === 'Closed_Fist') return 'unzoom'
+  if (gesture === 'Thumb_Down') return 'mute'
+  if (gesture === 'Thumb_Up') return 'unmute-all'
   return null
 }
 
