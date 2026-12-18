@@ -16,13 +16,14 @@ const mastermind = (args: string) => ({ command: 'mastermind', args }) as never
 // unless options.isUp is false; starting it (the PowerShell run) brings it up.
 // options.isImpostor: another program holds the hub's port and answers as the hub would, without the token.
 function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?: boolean; isImpostor?: boolean } = {}) {
-  // isWindowOpen: GET /window. askState: what GET /asks/<id> answers.
+  // isWindowOpen: GET /window. askState: what GET /asks/<id> answers: at once, or with hold (the test clock's sleep) a
+  // pending one after the round's wait, as the real hub holds it.
   // prompts: the session's dictated prompts queued in the hub.
   // stop: whether the window asked to stop the session, taken once. aborts: the turns the mod ended.
   // archives: the sessions the window asked to archive, taken once.
   // choice: the model and effort chosen for the session in the window. isNew: the next report is the hub's first.
   // health: what GET /health answers past its name; a hub of another plugin folder unless a test says otherwise.
-  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], stop: false, archives: [] as unknown[], choice: {} as unknown, isNew: false, health: { version: 'v', root: 'C:/elsewhere' } as Record<string, unknown>, pending: [] as unknown[] }
+  const hub = { isUp: options.isUp ?? true, isWindowOpen: false, askState: { status: 'pending' } as unknown, prompts: [] as unknown[], stop: false, archives: [] as unknown[], choice: {} as unknown, isNew: false, health: { version: 'v', root: 'C:/elsewhere' } as Record<string, unknown>, pending: [] as unknown[], hold: undefined as ((ms: number) => Promise<void>) | undefined }
   const posts: Post[] = []
   const calls: string[] = []
   // The headers of every request sent to the hub's port.
@@ -79,7 +80,11 @@ function engine(on: On, options: { isUp?: boolean; token?: string; hasElectron?:
     if (method === 'POST' && path === '/sessions/local_abc-123/chat') return json(200, { at: 1234 })
     if (method === 'POST' && path === '/asks') return json(201, { id: 'ask-1' })
     if (method === 'GET' && path === '/asks') return json(200, hub.pending)
-    if (method === 'GET' && path.startsWith('/asks/ask-1')) return json(200, hub.askState)
+    if (method === 'GET' && path.startsWith('/asks/ask-1')) {
+      const wait = Number(new URL(e.url).searchParams.get('wait')) || 0
+      const isHeld = hub.hold !== undefined && wait > 0 && (hub.askState as { status?: unknown })?.status === 'pending'
+      return isHeld ? hub.hold!(wait).then(() => json(200, hub.askState)) : json(200, hub.askState)
+    }
     if (method === 'GET' && path === '/sessions/local_abc-123/prompts') return json(200, hub.prompts.splice(0))
     if (method === 'GET' && path === '/sessions/local_abc-123/prompts?slash=keep') {
       const isSlash = (p: unknown) => /^\/[^\s/]+(?:\s|$)/.test(String((p as { text?: unknown })?.text))
@@ -702,16 +707,20 @@ async function stillPermitting(on: On, $: Parameters<TestBody>[0]) {
   await clock.settle()
   mod.hub.isWindowOpen = true
   mod.hub.askState = { status: 'pending' }
+  mod.hub.hold = ms => clock.sleep(ms)
   let result: unknown
   void permission($).then(value => (result = value))
   await clock.settle()
   return { mod, clock, result: () => result }
 }
 
-test('a permission waits for its reply as long as the window is open, with no time limit', { timeoutMs: 45_000 }, async ($, on) => {
+// The long waits run the mod's timers for every simulated second, so they take longer than the default allows.
+const LONG_WAIT = { timeoutMs: 45_000 }
+
+test('a permission waits for its reply as long as the window is open, with no time limit', LONG_WAIT, async ($, on) => {
   const { mod, clock, result } = await stillPermitting(on, $)
-  // Ten minutes without a reply: still asking, never the native prompt.
-  for (let i = 0; i < 20; i++) await clock.advance(30_000)
+  // Twenty minutes without a reply, past where a question stops: still asking, never the native prompt.
+  for (let i = 0; i < 40; i++) await clock.advance(30_000)
   expect(result()).toBe(undefined)
   expect(mod.calls.filter(c => c === 'GET /asks/ask-1?wait=25000').length).toBeGreaterThan(5)
   expect(mod.calls).not.toContain('DELETE /asks/ask-1')
@@ -920,6 +929,7 @@ async function stillAsking(on: On, $: Parameters<TestBody>[0]) {
   await clock.settle()
   mod.hub.isWindowOpen = true
   mod.hub.askState = { status: 'pending' }
+  mod.hub.hold = ms => clock.sleep(ms)
   let reply: unknown
   void $.tool.call({ tool: 'AskUserQuestion', questions: QUESTIONS } as never).then(value => (reply = value))
   await clock.settle()
@@ -927,7 +937,7 @@ async function stillAsking(on: On, $: Parameters<TestBody>[0]) {
   return { mod, clock, waits, reply: () => reply }
 }
 
-test('a question waits for its spoken answer as long as the window is open, with no time limit', { timeoutMs: 45_000 }, async ($, on) => {
+test('a question waits for its spoken answer as long as the window is open', LONG_WAIT, async ($, on) => {
   const { mod, clock, waits, reply } = await stillAsking(on, $)
   // Ten minutes without an answer: still asking, never the native dialog.
   for (let i = 0; i < 20; i++) await clock.advance(30_000)
@@ -940,6 +950,42 @@ test('a question waits for its spoken answer as long as the window is open, with
   await clock.advance(30_000)
   expect(reply()).toEqual({ result: { questions: QUESTIONS, answers } })
   expect(mod.calls).toContain('DELETE /asks/ask-1')
+})
+
+test('the next round follows a long round at once: no pause the engine would count against the hook', async ($, on) => {
+  const { mod, clock, waits, reply } = await stillAsking(on, $)
+  expect(waits()).toBe(1)
+  await clock.advance(25_000)
+  expect(waits()).toBe(2)
+
+  mod.hub.askState = { status: 'answered', reply: { answers: { 'Which database?': 'SQLite', 'Which extras?': 'Auth' } } }
+  await clock.advance(25_000)
+  expect(reply()).not.toBe(undefined)
+})
+
+test('a round the hub answers at once is followed by a second of pause', async ($, on) => {
+  const { mod, clock, waits, reply } = await stillAsking(on, $)
+  mod.hub.hold = undefined
+  await clock.advance(25_000)
+  const before = waits()
+  await clock.advance(10_000)
+  expect(waits() - before).toBe(10)
+
+  mod.hub.askState = { status: 'answered', reply: { answers: { 'Which database?': 'SQLite', 'Which extras?': 'Auth' } } }
+  await clock.advance(1000)
+  expect(reply()).not.toBe(undefined)
+})
+
+test('a question unanswered for 19 minutes is withdrawn before the engine ends it, and the native dialog opens', LONG_WAIT, async ($, on) => {
+  const { mod, clock, reply } = await stillAsking(on, $)
+  for (let i = 0; i < 37; i++) await clock.advance(30_000)
+  expect(reply()).toBe(undefined)
+  expect(mod.calls).not.toContain('DELETE /asks/ask-1')
+
+  await clock.advance(30_000)
+  expect(reply()).toEqual(DIALOG)
+  expect(mod.calls).toContain('DELETE /asks/ask-1')
+  expect(mod.calls.filter(c => c.startsWith('GET /asks/ask-1?wait=')).at(-1)).not.toBe('GET /asks/ask-1?wait=25000')
 })
 
 test('a question still unanswered when the window closes goes to the native dialog', async ($, on) => {
