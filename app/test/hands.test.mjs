@@ -11,6 +11,7 @@ import {
   createSteady,
   createStretch,
   createTrigger,
+  HOLD_MS,
   createSwipe,
   createZoomGuard,
   cpuText,
@@ -105,6 +106,15 @@ test('the index pointing up opens a dictation, but never ends one going on', () 
 
 test('a closed fist sets the zoom back', () => {
   assert.equal(gestureAction('Closed_Fist', { dictation: 'idle' }), 'unzoom')
+})
+
+test('a thumb up acts only once held a second, so one made in passing turns nothing on; a thumb down acts at once', () => {
+  const trigger = createTrigger({ holdMs: HOLD_MS })
+  assert.equal(trigger.see('Thumb_Up', 0), null)
+  assert.equal(trigger.see('Thumb_Up', 600), null)
+  assert.equal(trigger.see('Thumb_Up', 1000), 'Thumb_Up')
+  assert.equal(trigger.see('Thumb_Up', 1500), null)
+  assert.equal(trigger.see('Thumb_Down', 1600), 'Thumb_Down')
 })
 
 test('a thumb down mutes the microphone and the voice, a thumb up turns both back on, whatever the dictation does', () => {
