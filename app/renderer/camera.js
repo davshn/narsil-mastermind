@@ -6,8 +6,11 @@
 // frames in a row, engage the zoom, and once engaged one L keeps it: stretched apart or together, they hand `onStretch`
 // 'in' or 'out'. While two hands
 // show, or the zoom stays engaged, no gesture of one hand acts, nor the hand left after it lets go until it changes
-// its gesture. One hand swiped to a side hands `onSwipe` 'next' or 'previous'. The panel draws the hands and shows the gesture that holds or the zoom's phase, each hand's gesture
-// and L, the pinch or the gap between the hands, the rate and the CPU. Opening it closes the other tool panels.
+// its gesture. One hand swiped to a side hands `onSwipe` 'next' or 'previous'. Once a second MediaPipe's face
+// detector looks for a face on the same frame: nobody, no face nor hand, for 30 seconds hands `onPresence` an away,
+// and someone again a back. The panel draws the hands and shows the gesture that holds or the zoom's phase, each
+// hand's gesture and L, the pinch or the gap between the hands, who is there, the rate and the CPU. Opening it closes
+// the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
 import {
   HOLD_MS,
@@ -25,10 +28,14 @@ import {
   pinchOf,
   zoomGap,
 } from './hands.js'
+import { createCameraPresence } from './presence.js'
 
 const VISION = new URL('../node_modules/@mediapipe/tasks-vision/vision_bundle.mjs', import.meta.url).href
 const WASM = new URL('../node_modules/@mediapipe/tasks-vision/wasm', import.meta.url).href
 const MODEL = new URL('../assets/models/gesture_recognizer.task', import.meta.url).href
+const FACE_MODEL = new URL('../assets/models/blaze_face_short_range.tflite', import.meta.url).href
+// A face is looked for once a second, on the frame the hands are read from.
+const FACE_EVERY_MS = 1000
 // A frame starts every 66 ms (about 15 a second): a palm holds its three frames in about 200 ms.
 const FRAME_MS = 66
 const CPU_MS = 1000
@@ -40,7 +47,7 @@ const SWIPE_LABEL = { next: 'Deslizar: siguiente', previous: 'Deslizar: anterior
 // How long the gesture row names a swipe once it acted.
 const SWIPE_SHOWN_MS = 1000
 
-export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {}, onSwipe = () => {} } = {}) {
+export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {}, onSwipe = () => {}, onPresence = () => {} } = {}) {
   const panel = byId('camera')
   const toggle = byId('open-camera')
   const power = byId('camera-power')
@@ -52,6 +59,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
     gesture: byId('camera-gesture'),
     seen: byId('camera-seen'),
     pinch: byId('camera-pinch'),
+    presence: byId('camera-presence'),
     rate: byId('camera-rate'),
     cpu: byId('camera-cpu'),
   }
@@ -61,6 +69,10 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
   const guard = createZoomGuard()
   const swipe = createSwipe()
   let swiped = { to: undefined, at: -Infinity }
+  const presence = createCameraPresence()
+  let faces
+  let faceCheckedAt = -Infinity
+  let isFaceShown = false
   const meter = createMeter()
   let vision
   let recognizer
@@ -87,10 +99,40 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
           numHands: 2,
         })
         delegate = wanted
-        return recognizer
+        break
       } catch (error) {
         if (wanted === 'CPU') throw error
       }
+    }
+    // The hands are read at once; presence starts once the face detector is there.
+    void loadFaces(fileset).then(loaded => (faces = loaded))
+    return recognizer
+  }
+
+  // The face detector, for presence alone: without it the hands are still read, and presence is not.
+  async function loadFaces(fileset) {
+    for (const wanted of new Set([delegate, 'CPU'])) {
+      try {
+        return await vision.FaceDetector.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: FACE_MODEL, delegate: wanted },
+          runningMode: 'VIDEO',
+        })
+      } catch {
+        // The next delegate is tried; with none, presence stays off.
+      }
+    }
+    return undefined
+  }
+
+  // Whether a face shows, once a second: undefined on the frames between, and when the detector fails, which never
+  // keeps the hands from being read.
+  function lookForFace(bitmap, at) {
+    if (!faces || at - faceCheckedAt < FACE_EVERY_MS) return undefined
+    faceCheckedAt = at
+    try {
+      return (faces.detectForVideo(bitmap, at).detections?.length ?? 0) > 0
+    } catch {
+      return undefined
     }
   }
 
@@ -142,6 +184,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
     })
     shown.seen.textContent = seen.length > 0 ? seen.join(' + ') : 'Sin mano'
     shown.pinch.textContent = isTwo ? measureText('separación', handGap(hands)) : oneHandText(hands[0])
+    shown.presence.textContent = !faces ? 'Sin detector' : presence.isAway() ? 'Ausente' : isFaceShown ? 'Cara' : hands.length > 0 ? 'Manos' : 'Nadie'
     shown.rate.textContent = `${meter.perSecond(at)} cuadros/s · ${took} ms · ${delegate}`
   }
 
@@ -154,9 +197,15 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       if (stream !== running) return bitmap.close()
       const at = performance.now()
       const result = recognizer.recognizeForVideo(bitmap, at)
+      const isFace = lookForFace(bitmap, at)
       bitmap.close()
       meter.tick(at)
       const hands = result.landmarks ?? []
+      if (isFace !== undefined) {
+        isFaceShown = isFace
+        const change = presence.see(isFace || hands.length > 0, Date.now())
+        if (change) onPresence(change)
+      }
       const isTwo = hands.length >= 2
       const wasZooming = stretch.phase() === 'engaged'
       const step = stretch.see(zoomGap(hands, wasZooming), at)
@@ -230,6 +279,11 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
     video.srcObject = null
     setPower(false)
     clear()
+    // Off, the camera no longer tells whether you are here.
+    isFaceShown = false
+    faceCheckedAt = -Infinity
+    const change = presence.stop()
+    if (change) onPresence(change)
   }
 
   function turnOff() {

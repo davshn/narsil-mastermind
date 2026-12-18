@@ -19,12 +19,12 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 }
 // Under the app folder, each with the file types it may serve: the page with its modules and art, the terminal's
-// library, the camera's gesture recognizer (MediaPipe's code and WebAssembly) and its model.
+// library, the camera's gesture recognizer and face detector (MediaPipe's code and WebAssembly) and their models.
 const ROOTS = [
   { dir: 'renderer', types: TYPES },
   { dir: path.join('node_modules', '@xterm'), types: TYPES },
   { dir: path.join('node_modules', '@mediapipe', 'tasks-vision'), types: { '.js': SCRIPT, '.mjs': SCRIPT, '.wasm': 'application/wasm' } },
-  { dir: path.join('assets', 'models'), types: { '.task': 'application/octet-stream' } },
+  { dir: path.join('assets', 'models'), types: { '.task': 'application/octet-stream', '.tflite': 'application/octet-stream' } },
 ]
 
 /** The file an address of the scheme names, with its type: undefined for anything outside what the page is made of. */

@@ -27,6 +27,8 @@ function appDir(t) {
   writeFileSync(join(dir, 'node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm'), 'wasm')
   writeFileSync(join(dir, 'node_modules/@mediapipe/other/index.js'), 'secret()')
   writeFileSync(join(dir, 'assets/models/gesture_recognizer.task'), 'model')
+  writeFileSync(join(dir, 'assets/models/blaze_face_short_range.tflite'), 'faces')
+  writeFileSync(join(dir, 'renderer/stray.tflite'), 'faces')
   writeFileSync(join(dir, 'assets/narsil-icon.png'), 'png')
   writeFileSync(join(dir, 'assets/models/notes.wasm'), 'wasm')
   writeFileSync(join(dir, 'renderer/stray.task'), 'model')
@@ -41,7 +43,7 @@ test("the window's page is at the scheme's own address", () => {
   assert.equal(pageFile(PAGE_URL, APP)?.file, join(APP, 'renderer', 'index.html'))
 })
 
-test('the scheme serves the page, its modules, its art, xterm and MediaPipe with its model, each as its type', async t => {
+test('the scheme serves the page, its modules, its art, xterm and MediaPipe with its models, each as its type', async t => {
   const dir = appDir(t)
   const served = [
     ['renderer/index.html', 'text/html; charset=utf-8', '<!doctype html>'],
@@ -52,6 +54,7 @@ test('the scheme serves the page, its modules, its art, xterm and MediaPipe with
     ['node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.js', 'text/javascript; charset=utf-8', 'loader()'],
     ['node_modules/@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm', 'application/wasm', 'wasm'],
     ['assets/models/gesture_recognizer.task', 'application/octet-stream', 'model'],
+    ['assets/models/blaze_face_short_range.tflite', 'application/octet-stream', 'faces'],
     ['renderer/app.js?v=2#top', 'text/javascript; charset=utf-8', 'export {}'],
   ]
   for (const [path, type, text] of served) {
@@ -73,6 +76,7 @@ test('nothing else on the disk is served: not the main process, another package,
     'assets/narsil-icon.png',
     'assets/models/notes.wasm',
     'renderer/stray.task',
+    'renderer/stray.tflite',
     'renderer/notes.txt',
     'renderer/',
     'renderer',
