@@ -2,15 +2,15 @@
 // reading the hand with the panel closed, the top bar's Cámara lit meanwhile, and the window remembers it across
 // restarts. MediaPipe's gesture recognizer runs here, on this computer (its WebAssembly and model are files of the
 // app), about fifteen frames a second, for up to two hands. With one hand, each gesture that starts to hold is handed
-// to `onGesture` once (a fist or a thumb up only once held a second). Two hands each making an L (index and thumb out),
-// seen two frames in a row, engage the zoom, and once engaged one L keeps it: stretched apart or together, they hand
-// `onStretch` 'in' or 'out'. While two hands show, or the zoom stays engaged, no gesture of one hand acts, nor the hand
-// left after it lets go until it changes its gesture. One hand swiped to a side hands `onSwipe` 'next' or 'previous'; a
-// victory held hands `onPoint` where it points on the window each frame, and null once it ends, swiping nothing
-// meanwhile. Once a second MediaPipe's face detector looks for a face on the same frame: nobody, no face nor hand, for
-// 30 seconds hands `onPresence` an away, and someone again a back. The panel draws the hands and shows the gesture that
-// holds or the zoom's phase, each hand's gesture and L, the pinch or the gap between the hands, who is there, the rate
-// and the CPU. Opening it closes the other tool panels.
+// to `onGesture` once (a fist, a thumb up or the index pointing up only once held a second). Two hands each making an L
+// (index and thumb out), seen two frames in a row, engage the zoom, and once engaged one L keeps it: stretched apart or
+// together, they hand `onStretch` 'in' or 'out'. While two hands show, or the zoom stays engaged, no gesture of one
+// hand acts, nor the hand left after it lets go until it changes its gesture. One hand swiped to a side hands `onSwipe`
+// 'next' or 'previous'; a victory held hands `onPoint` where it points on the window each frame, and null once it ends,
+// swiping nothing meanwhile. Once a second MediaPipe's face detector looks for a face on the same frame: nobody, no
+// face nor hand, for 30 seconds hands `onPresence` an away, and someone again a back. The panel draws the hands and
+// shows the gesture that holds or the zoom's phase, each hand's gesture and L, the pinch or the gap between the hands,
+// who is there, the rate and the CPU. Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
 import {
   HOLD_MS,
