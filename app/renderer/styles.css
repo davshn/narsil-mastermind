@@ -637,3 +637,14 @@ body {
 .chat-log::-webkit-scrollbar, .asks::-webkit-scrollbar { width: 6px; }
 .chat-log::-webkit-scrollbar-thumb, .asks::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 3px; }
 .chat-log::-webkit-scrollbar-button, .asks::-webkit-scrollbar-button { display: none; }
+/* The hand's pointer: a ring over everything that fills as it stays on a panel, never in the way of a click. */
+.hand-pointer {
+  position: fixed; left: 0; top: 0; z-index: 60; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%;
+  border: 2px solid var(--accent); pointer-events: none;
+  background: conic-gradient(color-mix(in srgb, var(--accent) 55%, transparent) calc(var(--progress, 0) * 360deg), transparent 0);
+}
+.hand-pointer[hidden] { display: none; }
+/* A panel enlarged by the hand: the whole window, over the rest, until an open palm or Esc sets it back. */
+.panel.is-enlarged, .files-panel.is-enlarged { position: fixed; inset: 14px 22px; z-index: 50; }
+.panel.is-enlarged .body, #chat.is-enlarged .body { height: 100%; }
+.panel.is-enlarged .content { font-size: 16px; }

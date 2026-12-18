@@ -73,14 +73,15 @@ const DICTATING = new Set(['connecting', 'listening'])
 export const HOLD_MS = { Closed_Fist: 1000 }
 
 /**
- * What a gesture of one hand that acts does, given the dictation's phase and whether the microphone is muted: 'stop'
- * the reading aloud (an open palm), 'dictate' (the index pointing up opens a dictation, as "Narsil" does; never while
+ * What a gesture of one hand that acts does, given the dictation's phase, whether the microphone is muted and whether a
+ * panel is enlarged: 'stop' the reading aloud (an open palm), 'shrink' (the same palm with a panel enlarged only sets it
+ * back, the reading going on), 'dictate' (the index pointing up opens a dictation, as "Narsil" does; never while
  * one goes on, where it would end and send it), 'unmute' (the same with the microphone muted: it turns it back on,
  * as its button does, and opens the dictation), 'unzoom' (a closed fist sets the Magnifier back), or null. No gesture
  * answers a permission or a question.
  */
-export function gestureAction(gesture, { dictation, isMicMuted = false } = {}) {
-  if (gesture === 'Open_Palm') return 'stop'
+export function gestureAction(gesture, { dictation, isMicMuted = false, isEnlarged = false } = {}) {
+  if (gesture === 'Open_Palm') return isEnlarged ? 'shrink' : 'stop'
   if (gesture === 'Pointing_Up') {
     if (DICTATING.has(dictation)) return null
     return isMicMuted ? 'unmute' : 'dictate'
@@ -299,3 +300,47 @@ export function createMeter({ windowMs = 1000 } = {}) {
 }
 
 export const cpuText = percent => (Number.isFinite(percent) ? `CPU ${Math.round(percent)} %` : 'CPU —')
+
+// The middle of the camera's view, from 20 % to 80 % each way, spans the whole window: the hand need not reach the
+// view's edges to point at the window's.
+const POINT_FROM = 0.2
+const POINT_SPAN = 0.6
+const toWindow = value => Math.round(Math.min(1, Math.max(0, (value - POINT_FROM) / POINT_SPAN)) * 1000) / 1000
+
+/**
+ * Where a hand points on the window, { x, y } from 0 to 1 from its top left: its index fingertip, mirrored as the user
+ * sees themself, the middle of the camera's view spanning the whole window. Undefined for a hand without it.
+ */
+export function pointerOf(landmarks) {
+  const tip = landmarks?.[INDEX_TIP]
+  if (!tip) return undefined
+  return { x: toWindow(1 - tip.x), y: toWindow(tip.y) }
+}
+
+/**
+ * A panel pointed at long enough: `see(target, now)` takes each frame's panel under the pointer (null for none) and
+ * gives it once it stayed the same for `holdMs`; another panel, or none, starts over. `progress(now)` is how far
+ * along that wait is, from 0 to 1.
+ */
+export function createDwell({ holdMs = 1000 } = {}) {
+  let target = null
+  let since = 0
+  let isChosen = false
+  return {
+    see(next, now) {
+      if (next !== target) {
+        target = next
+        since = now
+        isChosen = false
+        return null
+      }
+      if (target === null || isChosen || now - since < holdMs) return null
+      isChosen = true
+      return target
+    },
+    progress(now) {
+      if (target === null) return 0
+      return Math.min(1, (now - since) / holdMs)
+    },
+  }
+}
