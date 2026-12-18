@@ -4,13 +4,13 @@
 // app), about fifteen frames a second, for up to two hands. With one hand, each gesture that starts to hold is handed
 // to `onGesture` once (a fist only once held a second). Two hands each making an L (index and thumb out), seen two
 // frames in a row, engage the zoom, and once engaged one L keeps it: stretched apart or together, they hand `onStretch`
-// 'in' or 'out'. While two hands
-// show, or the zoom stays engaged, no gesture of one hand acts, nor the hand left after it lets go until it changes
-// its gesture. One hand swiped to a side hands `onSwipe` 'next' or 'previous'. Once a second MediaPipe's face
-// detector looks for a face on the same frame: nobody, no face nor hand, for 30 seconds hands `onPresence` an away,
-// and someone again a back. The panel draws the hands and shows the gesture that holds or the zoom's phase, each
-// hand's gesture and L, the pinch or the gap between the hands, who is there, the rate and the CPU. Opening it closes
-// the other tool panels.
+// 'in' or 'out'. While two hands show, or the zoom stays engaged, no gesture of one hand acts, nor the hand left after
+// it lets go until it changes its gesture. One hand swiped to a side hands `onSwipe` 'next' or 'previous'; a victory
+// held hands `onPoint` where it points on the window each frame, and null once it ends, swiping nothing meanwhile. Once
+// a second MediaPipe's face detector looks for a face on the same frame: nobody, no face nor hand, for 30 seconds hands
+// `onPresence` an away, and someone again a back. The panel draws the hands and shows the gesture that holds or the
+// zoom's phase, each hand's gesture and L, the pinch or the gap between the hands, who is there, the rate and the CPU.
+// Opening it closes the other tool panels.
 // MediaPipe loads when the camera first turns on: the rest of the page never waits for it, nor breaks with it.
 import {
   HOLD_MS,
@@ -26,6 +26,7 @@ import {
   isLShape,
   nextFrameIn,
   pinchOf,
+  pointerOf,
   zoomGap,
 } from './hands.js'
 import { createCameraPresence } from './presence.js'
@@ -47,7 +48,7 @@ const SWIPE_LABEL = { next: 'Deslizar: siguiente', previous: 'Deslizar: anterior
 // How long the gesture row names a swipe once it acted.
 const SWIPE_SHOWN_MS = 1000
 
-export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {}, onSwipe = () => {}, onPresence = () => {} } = {}) {
+export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () => {}, onSwipe = () => {}, onPresence = () => {}, onPoint = () => {} } = {}) {
   const panel = byId('camera')
   const toggle = byId('open-camera')
   const power = byId('camera-power')
@@ -69,6 +70,7 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
   const guard = createZoomGuard()
   const swipe = createSwipe()
   let swiped = { to: undefined, at: -Infinity }
+  let isPointing = false
   const presence = createCameraPresence()
   let faces
   let faceCheckedAt = -Infinity
@@ -211,16 +213,21 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
       const step = stretch.see(zoomGap(hands, wasZooming), at)
       if (step) onStretch(step)
       if (wasZooming && stretch.phase() === 'idle') guard.arm()
-      // A swipe is one hand alone: none while two show or the zoom is on.
-      const direction = swipe.see(isTwo || stretch.phase() !== 'idle' ? null : (hands[0] ?? null), at)
-      if (direction) {
-        swiped = { to: direction, at }
-        onSwipe(direction)
-      }
       // Two hands, or the zoom engaged with an L lost for a moment: no gesture of one hand acts, and each starts over
       // once one hand is left alone; the one left after the zoom waits until it changes its gesture.
       const top = isTwo || stretch.phase() !== 'idle' ? undefined : result.gestures?.[0]?.[0]
       const held = steady.see(top?.categoryName, top?.score ?? 0)
+      // A victory held points at the window; it ends once the hand makes another gesture or goes.
+      const wasPointing = isPointing
+      isPointing = held === 'Victory'
+      if (isPointing) onPoint(pointerOf(hands[0]) ?? null)
+      else if (wasPointing) onPoint(null)
+      // A swipe is one hand alone: none while two show, the zoom is on or the hand points.
+      const direction = swipe.see(isTwo || stretch.phase() !== 'idle' || isPointing ? null : (hands[0] ?? null), at)
+      if (direction) {
+        swiped = { to: direction, at }
+        onSwipe(direction)
+      }
       const acts = trigger.see(held, at)
       if (guard.allows(held, hands.length) && acts) onGesture(acts)
       if (!panel.hidden) draw(result, held, Math.round(performance.now() - at), at)
@@ -278,6 +285,8 @@ export function setupCamera(api, byId, { onGesture = () => {}, onStretch = () =>
     capture = undefined
     video.srcObject = null
     setPower(false)
+    if (isPointing) onPoint(null)
+    isPointing = false
     clear()
     // Off, the camera no longer tells whether you are here.
     isFaceShown = false

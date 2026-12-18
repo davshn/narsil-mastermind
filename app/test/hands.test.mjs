@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 
 import {
   GESTURES,
+  createDwell,
   createMeter,
   createSteady,
   createStretch,
@@ -18,6 +19,7 @@ import {
   handGap,
   isLShape,
   nextFrameIn,
+  pointerOf,
   pinchOf,
   zoomGap,
 } from '../renderer/hands.js'
@@ -385,4 +387,54 @@ test('a frame without a whole hand counts as none', () => {
   const swipe = createSwipe()
   assert.equal(swipe.see(hand({}), 0), null)
   assert.equal(swipe.see(undefined, 66), null)
+})
+
+// A hand whose index fingertip is at (x, y), as the camera sees it: not mirrored.
+const pointingAt = (x, y) => hand({ 8: { x, y } })
+
+test("the pointer follows the index fingertip, mirrored, the middle of the camera's view spanning the whole window", () => {
+  assert.deepEqual(pointerOf(pointingAt(0.5, 0.5)), { x: 0.5, y: 0.5 })
+  assert.deepEqual(pointerOf(pointingAt(0.8, 0.2)), { x: 0, y: 0 })
+  assert.deepEqual(pointerOf(pointingAt(0.2, 0.8)), { x: 1, y: 1 })
+  assert.deepEqual(pointerOf(pointingAt(0.35, 0.65)), { x: 0.75, y: 0.75 })
+})
+
+test('past the middle of the view the pointer stays at the window\'s edge', () => {
+  assert.deepEqual(pointerOf(pointingAt(0.95, 0.05)), { x: 0, y: 0 })
+  assert.deepEqual(pointerOf(pointingAt(0.02, 0.99)), { x: 1, y: 1 })
+})
+
+test('a hand without its fingertip points nowhere', () => {
+  assert.equal(pointerOf(null), undefined)
+  assert.equal(pointerOf([]), undefined)
+})
+
+test('a panel pointed at for a second is chosen once', () => {
+  const dwell = createDwell()
+  assert.equal(dwell.see('plan', 0), null)
+  assert.equal(dwell.see('plan', 600), null)
+  assert.equal(dwell.see('plan', 1000), 'plan')
+  assert.equal(dwell.see('plan', 1500), null)
+  assert.equal(dwell.see('plan', 3000), null)
+})
+
+test('moving to another panel, or pointing at none, starts the second over', () => {
+  const dwell = createDwell()
+  dwell.see('plan', 0)
+  assert.equal(dwell.see('ideas', 800), null)
+  assert.equal(dwell.see('ideas', 1500), null)
+  assert.equal(dwell.see('ideas', 1800), 'ideas')
+  dwell.see(null, 2000)
+  assert.equal(dwell.see('ideas', 2100), null)
+  assert.equal(dwell.see('ideas', 3100), 'ideas')
+})
+
+test('how far along the second is, for the ring to fill', () => {
+  const dwell = createDwell()
+  assert.equal(dwell.progress(0), 0)
+  dwell.see('plan', 0)
+  assert.equal(dwell.progress(500), 0.5)
+  assert.equal(dwell.progress(2000), 1)
+  dwell.see(null, 2100)
+  assert.equal(dwell.progress(2200), 0)
 })

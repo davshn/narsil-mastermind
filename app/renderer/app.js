@@ -9,7 +9,7 @@ import { setupSwitches } from './switches.js'
 import { setupTerminal } from './terminal.js'
 import { setupFiles } from './files.js'
 import { setupCamera } from './camera.js'
-import { gestureAction } from './hands.js'
+import { createDwell, gestureAction } from './hands.js'
 import { createCards } from './cards.js'
 import { cacheShort, conversationRows, keptOrder, neighborOf } from './conversations.js'
 import { createAwayJoin } from './presence.js'
@@ -97,15 +97,18 @@ let current
 setupBrowser(api, $)
 setupTerminal(api, $, () => current?.cwd)
 setupFiles(api, $, () => current?.sessionId)
-// An open palm held up stops the reading aloud, as speaking does; the index pointing up opens a dictation, as
-// "Narsil" does, turning a muted microphone back on first; an L on each hand (index and thumb out) stretched apart or
-// together zooms Windows' Magnifier in or out a step at a time, and one fist held a second sets it back; a hand swiped to your right shows the next
-// conversation of Conversaciones, to your left the one before. No gesture answers a permission or a question.
+// An open palm held up stops the reading aloud, as speaking does, and sets an enlarged panel back; the index pointing
+// up opens a dictation, as "Narsil" does, turning a muted microphone back on first; an L on each hand (index and thumb
+// out) stretched apart or together zooms Windows' Magnifier in or out a step at a time, and one fist held a second sets
+// it back; a hand swiped to your right shows the next conversation of Conversaciones, to your left the one before; a
+// victory held points at a panel to enlarge it. No gesture answers a permission or a question.
 setupCamera(api, $, {
   onGesture: gesture => {
     const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted })
-    if (action === 'stop') speaker.stop()
-    else if (action === 'dictate') void api.voice?.dictate()
+    if (action === 'stop') {
+      speaker.stop()
+      shrinkPanel()
+    } else if (action === 'dictate') void api.voice?.dictate()
     else if (action === 'unmute') void unmuteAndDictate()
     else if (action === 'unzoom') void api.magnifier?.reset()
   },
@@ -115,6 +118,41 @@ setupCamera(api, $, {
     if (id) showSession(id)
   },
   onPresence: event => cameraPresence(event),
+  onPoint: point => pointAt(point),
+})
+
+// A victory held points: a ring follows the hand over the window and fills as it stays on a panel; a second on one
+// enlarges it to the whole window, and an open palm, or Esc, sets it back.
+const ENLARGEABLE = '#brief, #ideas, #chat, #conversations, #plan, #warnings, #files'
+const pointerRing = Object.assign(document.createElement('div'), { className: 'hand-pointer', hidden: true })
+document.body.append(pointerRing)
+const dwell = createDwell()
+function pointAt(point) {
+  const now = performance.now()
+  if (!point) {
+    pointerRing.hidden = true
+    dwell.see(null, now)
+    return
+  }
+  const x = point.x * window.innerWidth
+  const y = point.y * window.innerHeight
+  pointerRing.hidden = false
+  pointerRing.style.transform = `translate(${x}px, ${y}px)`
+  const target = document.elementFromPoint(x, y)?.closest(ENLARGEABLE)
+  const chosen = dwell.see(target?.id ?? null, now)
+  pointerRing.style.setProperty('--progress', String(dwell.progress(now)))
+  if (chosen) enlargePanel(document.getElementById(chosen))
+}
+function enlargePanel(panel) {
+  if (!panel || panel.classList.contains('is-enlarged')) return
+  shrinkPanel()
+  panel.classList.add('is-enlarged')
+}
+function shrinkPanel() {
+  document.querySelector('.is-enlarged')?.classList.remove('is-enlarged')
+}
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.querySelector('.is-enlarged')) shrinkPanel()
 })
 const refreshSwitches = setupSwitches(api, $, () => current, text => (note.textContent = text))
 const pauseButton = $('pause')
