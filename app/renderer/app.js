@@ -31,7 +31,7 @@ import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { countsParts, createTrend, pingText, sparkPaths, stateCounts } from './telemetry.js'
 import { createReader, createSpeaker } from './speech.js'
 import { createVoicePulse } from './voice-pulse.js'
-import { RESUME_TEXT, chatChanged, commandMatches, liveText, nextShown, pauseAction, placeOf, scrollsToEnd, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
+import { RESUME_TEXT, chatChanged, commandMatches, isComposing, liveText, nextShown, pauseAction, placeOf, scrollsToEnd, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
 import { ATTACHED_MAX, attachError, sizeLabel, withAttachments } from './attachments.js'
@@ -116,9 +116,10 @@ setupCamera(api, $, {
     else if (action === 'unmute-all') void muteAll(false)
   },
   onStretch: direction => void api.magnifier?.step(direction),
+  // Not while you write or dictate: the message goes to the conversation you wrote it for.
   onSwipe: direction => {
     const id = neighborOf(conversationRowsShown, direction)
-    if (id) showSession(id)
+    if (id && !composing()) showSession(id)
   },
   onPresence: event => cameraPresence(event),
   onPoint: point => pointAt(point),
@@ -766,7 +767,7 @@ async function tick() {
   showHub(sessions, performance.now() - asked)
   followOpening(sessions)
   followApprovals(sessions)
-  const next = nextShown({ sessions, chosen, awaited, now: Date.now() })
+  const next = nextShown({ sessions, chosen, awaited, now: Date.now(), isHeld: composing() })
   chosen = next.chosen
   awaited = next.awaited
   showConversations(sessions, next.shown?.sessionId)
@@ -1185,7 +1186,7 @@ input.addEventListener('keydown', event => {
 /** Queues a prompt for the session shown; whether the hub took it, with the note saying so. */
 async function sendToShown(text) {
   if (current === undefined) {
-    note.textContent = 'No hay sesión a la que enviarlo.'
+    note.textContent = chosen === undefined ? 'No hay sesión a la que enviarlo.' : 'La conversación a la que escribías ya no está: el mensaje queda en el cuadro.'
     return false
   }
   // It would wait in the session's queue behind the app's card, sent only once you click it: it stays in the box.
@@ -1560,7 +1561,7 @@ ${session.approval}`))
 }
 
 function followOpening(sessions) {
-  if (!openingIn) return
+  if (!openingIn || composing()) return
   const found = newSessionIn(sessions, openingIn)
   if (found) {
     chosen = found.sessionId
@@ -1592,6 +1593,10 @@ async function sendDictation(said) {
 
 // The dictation's phase as last shown: what a chime compares the next event with.
 let dictationPhase = 'idle'
+/** Whether you write or dictate a message now: meanwhile the conversation shown changes only by your click or voice. */
+function composing() {
+  return isComposing({ dictation: dictationPhase, draft: input.value })
+}
 
 if (api.voice) {
   api.voice.listen(event => {
