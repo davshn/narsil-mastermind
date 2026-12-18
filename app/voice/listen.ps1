@@ -184,9 +184,13 @@ if (-not $language) { Trace 'no speech recognition language installed'; exit 3 }
 # How the recognizer writes each word back as it hears it.
 $WakeWords = @('Narsil', 'Nar sil', 'Narcil')
 $ConfirmWords = @('Confirmo')
-# Everyday Spanish that is neither word and sounds like neither (narsil-pet's,
-# with a few near "Confirmo" so they land here instead). Without accents.
+# Everyday Spanish that is neither word (narsil-pet's), with a few that sound
+# near "Confirmo" or "Narsil", so talk that sounds like them lands here
+# instead. Without accents.
 $DecoyWords = @(
+  'Brasil', 'facil', 'dificil', 'civil', 'abril', 'nariz', 'lapiz', 'nasal',
+  'marcial', 'Daniel', 'Manuel', 'Gabriel', 'Raquel', 'mar', 'nada',
+  'perfil', 'atril', 'barril', 'naranja', 'nacional', 'normal', 'final',
   'si', 'no', 'bueno', 'entonces', 'pero', 'ahora', 'vale', 'listo', 'claro',
   'eso', 'mira', 'oye', 'gracias', 'hola', 'ya', 'porque', 'Claude', 'archivo',
   'programa', 'mensaje', 'pregunta', 'prueba', 'error', 'vamos', 'tengo',

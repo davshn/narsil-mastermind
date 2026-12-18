@@ -25,11 +25,12 @@ const CONFIDENCES = new Set(['High', 'Medium', 'Low', 'Rejected'])
 const QUEUE_MAX = 200
 // A word said on purpose: at most wordMaxMs of voice, after at least silenceBeforeMs of silence, heard at most
 // heardWithinMs after it ended (the recognizer's delay). Background talk (a video, people nearby) is longer or
-// unbroken. "Confirmo" approves: it stays strict. "Narsil" only opens a dictation, and was hard to say right: it
-// takes a longer burst ("Narsil, tengo…") after a shorter silence, heard later, at any confidence but Rejected. A
-// 20-minute video did not open one at the strict rules.
+// unbroken. "Confirmo" approves: it stays strict. "Narsil" only opens a dictation, and was hard to say right: heard
+// at High or Medium it takes a longer burst ("Narsil, tengo…") after a shorter silence, heard later. Heard at Low,
+// which talk in a video or nearby often is, it keeps the strict rules, at which a 20-minute video opened none.
 const CONFIRM_WORD = { wordMaxMs: 2_000, silenceBeforeMs: 600, heardWithinMs: 2_500 }
 const WAKE_WORD = { wordMaxMs: 3_000, silenceBeforeMs: 300, heardWithinMs: 3_000 }
+const UNSURE_WAKE_WORD = { wordMaxMs: 2_000, silenceBeforeMs: 600, heardWithinMs: 3_000 }
 // "Narsil" in what the window reads, however it is written: Narcil, «Nar sil», with an accent.
 const SAYS_WAKE = /\bnar ?[sc]il/
 const WAKE_CONFIDENCES = new Set(['High', 'Medium', 'Low'])
@@ -213,7 +214,7 @@ function createVoice({
     let refused
     if (!WAKE_CONFIDENCES.has(event.confidence)) refused = `not sure enough (${event.confidence ?? 'unknown'})`
     else if (now() < wakeSaidUntil) refused = 'the window is saying it'
-    else if (!isSpeaking && !isolatedAt(now(), WAKE_WORD)) refused = 'not said on its own'
+    else if (!isSpeaking && !isolatedAt(now(), event.confidence === 'Low' ? UNSURE_WAKE_WORD : WAKE_WORD)) refused = 'not said on its own'
     if (refused) return trace(`wake refused: ${refused}`)
     trace('wake taken')
     begin()
