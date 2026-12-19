@@ -61,7 +61,7 @@ test('prFrom reads the number of the pull request a dictation asks to open', () 
 })
 
 test('«llama a Claude» and «abre la llamada» ask for a voice call with Claude, as Gemini may write them', () => {
-  for (const text of ['Llama a Claude.', 'Narsil, llama a Claude', 'llámame a claude', 'Abre la llamada', 'abre una llamada con Claude', 'inicia la llamada con claude', 'Empieza una llamada.']) {
+  for (const text of ['Llama a Claude.', 'Narsil, llama a Claude', 'llámame a claude', 'Narsil, llámame.', 'Abre la llamada', 'abre una llamada con Claude', 'inicia la llamada con claude', 'Empieza una llamada.']) {
     assert.equal(callFrom(text), true, text)
   }
 })

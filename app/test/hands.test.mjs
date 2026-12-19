@@ -469,3 +469,12 @@ test('how far along the second is, for the ring to fill', () => {
   dwell.see(null, 2100)
   assert.equal(dwell.progress(2200), 0)
 })
+
+test('during a call with Claude the index pointing up opens nothing, and a thumb up still turns everything back on', () => {
+  for (const isMicMuted of [true, false]) {
+    assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isMicMuted, isInCall: true }), null, String(isMicMuted))
+  }
+  assert.equal(gestureAction('Thumb_Up', { dictation: 'idle', isMicMuted: true, isInCall: true }), 'unmute-all')
+  assert.equal(gestureAction('Thumb_Down', { dictation: 'idle', isInCall: true }), 'mute')
+  assert.equal(gestureAction('Pointing_Up', { dictation: 'idle', isMicMuted: true, isInCall: false }), 'unmute')
+})

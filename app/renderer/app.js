@@ -106,7 +106,7 @@ setupFiles(api, $, () => current?.sessionId)
 setupCamera(api, $, {
   onGesture: gesture => {
     const isEnlarged = Boolean(document.querySelector('.is-enlarged'))
-    const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted, isEnlarged })
+    const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted, isEnlarged, isInCall })
     if (action === 'stop') speaker.stop()
     else if (action === 'shrink') shrinkPanel()
     else if (action === 'dictate') void api.voice?.dictate()
@@ -300,6 +300,9 @@ function tell(text) {
 // Whether an ask holds the voice: it waits for «Confirmo» or a dictated answer.
 let isAskHeld = false
 let isMicMuted = false
+// From a call with Claude opened by voice until the microphone is on again: Mastermind stays silent meanwhile, so the
+// call neither hears it nor gets its dictations, and the index pointing up opens nothing.
+let isInCall = false
 // Which of Fish Audio's models read the last piece: 'free' or 'paid'.
 let readingTier = 'free'
 const speaker = createSpeaker({
@@ -1380,6 +1383,7 @@ async function unmuteAndDictate() {
 // box's does. A dictation that cannot be sent waits in the box, never lost.
 function showVoice(state) {
   isMicMuted = state.ear === 'muted'
+  if (!isMicMuted) isInCall = false
   for (const [button, look] of [
     [mic, micFor(state)],
     [micMute, muteFor(state)],
@@ -1448,7 +1452,6 @@ function calls(text) {
     return true
   }
   const said = {
-    started: `Abrí la llamada con Claude en ${name}.`,
     'no-mark': 'Primero marca el botón: pon el ratón sobre Hablar con Claude, en la app de Claude, y di «el botón de llamada está aquí».',
     'not-front': 'Claude no se puso delante: no pulsé nada.',
     resized: 'La ventana de Claude cambió de tamaño: no pulsé nada. Vuelve a marcar el botón.',
@@ -1457,7 +1460,13 @@ function calls(text) {
   void api
     .callClaude(current.sessionId)
     .catch(() => ({ outcome: 'failed' }))
-    .then(({ outcome, difference } = {}) => {
+    .then(async ({ outcome, difference } = {}) => {
+      if (outcome === 'started') {
+        isInCall = true
+        await muteAll(true)
+        note.textContent = `Abrí la llamada con Claude en ${name}. Micrófono y voz de Mastermind silenciados: el pulgar arriba los activa.`
+        return
+      }
       if (outcome === 'changed') return sayOpen(`No veo el botón donde lo marcaste${difference === undefined ? '' : ` (diferencia ${difference})`}: no pulsé nada.`)
       sayOpen(said[outcome] ?? `No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
     })

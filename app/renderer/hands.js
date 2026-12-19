@@ -82,10 +82,11 @@ export const HOLD_MS = { Closed_Fist: 1000, Thumb_Up: 1000, Pointing_Up: 1000 }
  * the microphone and the voice, as their buttons do), 'unmute-all' (a thumb up turns both back on), or null. No gesture
  * answers a permission or a question.
  */
-export function gestureAction(gesture, { dictation, isMicMuted = false, isEnlarged = false } = {}) {
+export function gestureAction(gesture, { dictation, isMicMuted = false, isEnlarged = false, isInCall = false } = {}) {
   if (gesture === 'Open_Palm') return isEnlarged ? 'shrink' : 'stop'
   if (gesture === 'Pointing_Up') {
-    if (DICTATING.has(dictation)) return null
+    // During a call with Claude, Mastermind's microphone stays off: only a thumb up turns it back on.
+    if (isInCall || DICTATING.has(dictation)) return null
     return isMicMuted ? 'unmute' : 'dictate'
   }
   if (gesture === 'Closed_Fist') return 'unzoom'

@@ -45,7 +45,7 @@ export function prFrom(text) {
 
 // What starts a voice call with Claude in the shown conversation: «llama a Claude», «abre la llamada (con Claude)».
 // The whole dictation must be the request, so «llama a Claude para que revise el login» is still a message.
-const CALLS = [/^(?:llama|llamame|llamar) a claude$/, /^(?:abre|abrir|inicia|iniciar|empieza|empezar|haz) (?:una |la )?llamada(?: con claude)?$/]
+const CALLS = [/^(?:llama|llamame|llamar) a claude$/, /^llamame$/, /^(?:abre|abrir|inicia|iniciar|empieza|empezar|haz) (?:una |la )?llamada(?: con claude)?$/]
 
 /** Whether a dictation asks for a voice call with Claude. */
 export function callFrom(text) {
