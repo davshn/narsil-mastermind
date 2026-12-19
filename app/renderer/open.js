@@ -43,6 +43,31 @@ export function prFrom(text) {
   return asked ? Number(asked[1]) : undefined
 }
 
+// What starts a voice call with Claude in the shown conversation: «llama a Claude», «abre la llamada (con Claude)».
+// The whole dictation must be the request, so «llama a Claude para que revise el login» is still a message.
+const CALLS = [/^(?:llama|llamame|llamar) a claude$/, /^llamame$/, /^(?:abre|abrir|inicia|iniciar|empieza|empezar|haz) (?:una |la )?llamada(?: con claude)?$/]
+
+/** Whether a dictation asks for a voice call with Claude. */
+export function callFrom(text) {
+  const said = plain(String(text ?? '')).replace(/^nar ?[sc]{1,2}i[sl]{0,2} /, '')
+  return CALLS.some(pattern => pattern.test(said))
+}
+
+// What marks the call button under the mouse: «el botón de llamada está aquí», «marca el botón de llamada».
+const MARKS_CALL = [/^(?:el )?boton de (?:la )?llamada (?:esta )?aqui$/, /^marca (?:el )?boton de (?:la )?llamada$/]
+
+/** Whether a dictation marks the call button under the mouse. */
+export function marksCallFrom(text) {
+  const said = plain(String(text ?? '')).replace(/^nar ?[sc]{1,2}i[sl]{0,2} /, '')
+  return MARKS_CALL.some(pattern => pattern.test(said))
+}
+
+/** Why no call opens in a session: 'none' without one, 'waiting' while a permission or question shows in it; else undefined. */
+export function callRefusedFor(session) {
+  if (!session) return 'none'
+  return session.status === 'waiting' ? 'waiting' : undefined
+}
+
 /**
  * What a dictation asks: { repo, task? } to open a conversation in a repository, { unknown } when its name fits none
  * or several, undefined when it is a message.

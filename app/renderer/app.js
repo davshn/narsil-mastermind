@@ -17,7 +17,7 @@ import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
+import { callFrom, callRefusedFor, marksCallFrom, newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -30,7 +30,7 @@ import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { countsParts, createTrend, pingText, sparkPaths, stateCounts } from './telemetry.js'
 import { createReader, createSpeaker } from './speech.js'
-import { createVoicePulse } from './voice-pulse.js'
+import { createLevelPulse, createVoicePulse } from './voice-pulse.js'
 import { RESUME_TEXT, chatChanged, commandMatches, isComposing, liveText, nextShown, pauseAction, placeOf, scrollsToEnd, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
@@ -106,7 +106,7 @@ setupFiles(api, $, () => current?.sessionId)
 setupCamera(api, $, {
   onGesture: gesture => {
     const isEnlarged = Boolean(document.querySelector('.is-enlarged'))
-    const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted, isEnlarged })
+    const action = gestureAction(gesture, { dictation: dictationPhase, isMicMuted, isEnlarged, isInCall })
     if (action === 'stop') speaker.stop()
     else if (action === 'shrink') shrinkPanel()
     else if (action === 'dictate') void api.voice?.dictate()
@@ -300,6 +300,26 @@ function tell(text) {
 // Whether an ask holds the voice: it waits for «Confirmo» or a dictated answer.
 let isAskHeld = false
 let isMicMuted = false
+// From a call with Claude opened by voice until the microphone is on again: Mastermind stays silent meanwhile, so the
+// call neither hears it nor gets its dictations, and the index pointing up opens nothing.
+let isInCall = false
+// During that call, the voice band moves with the Claude app's sound, as it does with Narsil's voice.
+const callPulse = createLevelPulse({
+  set: (level, bands) => {
+    map.style.setProperty('--voice', level.toFixed(3))
+    bands.forEach((band, k) => map.style.setProperty(`--b${k}`, band.toFixed(3)))
+    map.classList.toggle('voicing', level > 0)
+  },
+})
+api.onClaudeLevel?.(value => {
+  if (isInCall) callPulse.feed(value)
+})
+function setInCall(isOn) {
+  if (isInCall === isOn) return
+  isInCall = isOn
+  void api.claudeLevel?.(isOn)
+  if (!isOn) callPulse.stop()
+}
 // Which of Fish Audio's models read the last piece: 'free' or 'paid'.
 let readingTier = 'free'
 const speaker = createSpeaker({
@@ -1380,6 +1400,7 @@ async function unmuteAndDictate() {
 // box's does. A dictation that cannot be sent waits in the box, never lost.
 function showVoice(state) {
   isMicMuted = state.ear === 'muted'
+  if (!isMicMuted) setInCall(false)
   for (const [button, look] of [
     [mic, micFor(state)],
     [micMute, muteFor(state)],
@@ -1431,6 +1452,57 @@ function opensPr(text) {
     return true
   }
   void api.openLink(pr.url).then(isOpen => sayOpen(isOpen ? `Abrí el PR ${number} en el navegador.` : `No pude abrir el PR ${number}.`))
+  return true
+}
+
+/** Whether the dictation asked for a voice call with Claude in the shown conversation; then it is done here. */
+function calls(text) {
+  if (!callFrom(text)) return false
+  const refused = callRefusedFor(current)
+  if (refused === 'none' || !api.callClaude) {
+    sayOpen('No hay conversación en la que abrir la llamada.')
+    return true
+  }
+  const name = sessionName(current, knownSessions)
+  if (refused === 'waiting') {
+    sayOpen(`${name} espera tu respuesta a un permiso o una pregunta: no abro la llamada.`)
+    return true
+  }
+  const said = {
+    'no-mark': 'Primero marca el botón: pon el ratón sobre Hablar con Claude, en la app de Claude, y di «el botón de llamada está aquí».',
+    'not-front': 'Claude no se puso delante: no pulsé nada.',
+    resized: 'La ventana de Claude cambió de tamaño: no pulsé nada. Vuelve a marcar el botón.',
+    moved: 'El ratón se movió justo antes del clic: no pulsé nada.',
+  }
+  void api
+    .callClaude(current.sessionId)
+    .catch(() => ({ outcome: 'failed' }))
+    .then(async ({ outcome, difference } = {}) => {
+      if (outcome === 'started') {
+        setInCall(true)
+        await muteAll(true)
+        note.textContent = `Abrí la llamada con Claude en ${name}. Micrófono y voz de Mastermind silenciados: el pulgar arriba los activa.`
+        return
+      }
+      if (outcome === 'changed') return sayOpen(`No veo el botón donde lo marcaste${difference === undefined ? '' : ` (diferencia ${difference})`}: no pulsé nada.`)
+      sayOpen(said[outcome] ?? `No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
+    })
+  return true
+}
+
+/** Whether the dictation marked the call button under the mouse; then it is done here. */
+function marksCall(text) {
+  if (!marksCallFrom(text)) return false
+  if (!api.markCallButton) return false
+  void api
+    .markCallButton()
+    .catch(() => false)
+    .then(outcome => {
+      if (outcome === 'marked') return sayOpen('Guardé dónde está el botón de llamada.')
+      if (outcome === 'not-on-claude') return sayOpen('Pon el ratón sobre Hablar con Claude, en la app de Claude, y vuelve a decirlo.')
+      if (outcome === 'too-plain') return sayOpen('Ahí no veo ningún botón: pon el ratón justo encima del icono de Hablar con Claude y vuelve a decirlo.')
+      sayOpen('No pude guardar el botón de llamada.')
+    })
   return true
 }
 
@@ -1620,7 +1692,7 @@ if (api.voice) {
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opensPr(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opensPr(event.text) || marksCall(event.text) || calls(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text
