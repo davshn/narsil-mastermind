@@ -119,7 +119,7 @@ contextBridge.exposeInMainWorld('mastermind', {
   // Sends the draft the Claude app shows: 'sent', 'not-front' when Claude's window could not come to the front, else false.
   sendDraft: () => ipcRenderer.invoke('claude:send-draft'),
   // A voice call in a session, clicking the marked call button: { outcome, difference? }, the outcome one of 'started',
-  // 'no-mark', 'no-session', 'not-front', 'resized', 'changed' (nothing clicked) or 'failed'.
+  // 'no-mark', 'no-session', 'not-front', 'resized', 'changed', 'moved' (nothing clicked) or 'failed'.
   callClaude: sessionId => ipcRenderer.invoke('claude:call', String(sessionId ?? '')),
   // Marks the call button under the mouse in Claude's window: 'marked', 'not-on-claude', 'too-plain', else false.
   markCallButton: () => ipcRenderer.invoke('claude:mark-call'),

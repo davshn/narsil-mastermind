@@ -54,8 +54,8 @@ test('marking runs its script hidden and keeps what it read; off Claude\'s windo
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const off = exec(5)
   assert.equal(await markCallButton({ dir, execFile: off.execFile }), 'not-on-claude')
-  assert.equal(await markCallButton({ dir, execFile: exec(8).execFile }), 'too-plain')
   assert.equal(readMark(dir), undefined)
+  assert.equal(await markCallButton({ dir, execFile: exec(8).execFile }), 'too-plain')
   assert.equal(readMark(dir), undefined)
   assert.equal(await markCallButton({ dir, execFile: exec(0, 'garbage').execFile }), false)
   assert.equal(readMark(dir), undefined)
@@ -79,6 +79,7 @@ test('pressing hands the script the mark and the tolerance, and says why it pres
   assert.deepEqual(await startCall(MARK, { execFile: exec(6, '41.7\r\n').execFile }), { outcome: 'changed', difference: 41.7 })
   assert.deepEqual(await startCall(MARK, { execFile: exec(7).execFile }), { outcome: 'resized' })
   assert.deepEqual(await startCall(MARK, { execFile: exec(2).execFile }), { outcome: 'not-front' })
+  assert.deepEqual(await startCall(MARK, { execFile: exec(9, '3.0\r\n').execFile }), { outcome: 'moved' })
   assert.deepEqual(await startCall(MARK, { execFile: exec(1).execFile }), { outcome: 'failed' })
 })
 

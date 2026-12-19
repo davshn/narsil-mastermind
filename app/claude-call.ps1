@@ -4,7 +4,8 @@
 # when marked, so the button looks the same; it goes back where it was afterwards. Writes how different the patch
 # looked (0 to 255). Started by the Narsil Mastermind window (claude-call.cjs). Exit 0: clicked; 6: the patch looks
 # different, nothing clicked; 7: the window changed size, nothing clicked; 2: Claude's main window is not in front,
-# nothing clicked; 3: a patch that is not one; 1: no Claude window.
+# nothing clicked; 9: the mouse moved or something covered the point just before the click, nothing clicked; 3: a
+# patch that is not one; 1: no Claude window.
 # This file is ASCII: Windows PowerShell reads a script without a BOM as ANSI.
 param(
   [Parameter(Mandatory)] [int]$X,
@@ -76,7 +77,7 @@ try {
     $difference = $total / $saved.Length
     Write-Output ([string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', $difference))
     $code = 6
-    if ($difference -le $Tolerance -and -not (Test-StillOnTarget)) { $code = 2 }
+    if ($difference -le $Tolerance -and -not (Test-StillOnTarget)) { $code = 9 }
     elseif ($difference -le $Tolerance) {
       # 2 and 4 are MOUSEEVENTF_LEFTDOWN and LEFTUP, at the cursor resting on the point.
       [MastermindCall.User32]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)

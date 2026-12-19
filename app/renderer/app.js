@@ -1452,11 +1452,15 @@ function calls(text) {
     'no-mark': 'Primero marca el botón: pon el ratón sobre Hablar con Claude, en la app de Claude, y di «el botón de llamada está aquí».',
     'not-front': 'Claude no se puso delante: no pulsé nada.',
     resized: 'La ventana de Claude cambió de tamaño: no pulsé nada. Vuelve a marcar el botón.',
+    moved: 'El ratón se movió justo antes del clic: no pulsé nada.',
   }
-  void api.callClaude(current.sessionId).then(({ outcome, difference } = {}) => {
-    if (outcome === 'changed') return sayOpen(`No veo el botón donde lo marcaste${difference === undefined ? '' : ` (diferencia ${difference})`}: no pulsé nada.`)
-    sayOpen(said[outcome] ?? `No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
-  })
+  void api
+    .callClaude(current.sessionId)
+    .catch(() => ({ outcome: 'failed' }))
+    .then(({ outcome, difference } = {}) => {
+      if (outcome === 'changed') return sayOpen(`No veo el botón donde lo marcaste${difference === undefined ? '' : ` (diferencia ${difference})`}: no pulsé nada.`)
+      sayOpen(said[outcome] ?? `No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
+    })
   return true
 }
 
@@ -1464,12 +1468,15 @@ function calls(text) {
 function marksCall(text) {
   if (!marksCallFrom(text)) return false
   if (!api.markCallButton) return false
-  void api.markCallButton().then(outcome => {
-    if (outcome === 'marked') return sayOpen('Guardé dónde está el botón de llamada.')
-    if (outcome === 'not-on-claude') return sayOpen('Pon el ratón sobre Hablar con Claude, en la app de Claude, y vuelve a decirlo.')
-    if (outcome === 'too-plain') return sayOpen('Ahí no veo ningún botón: pon el ratón justo encima del icono de Hablar con Claude y vuelve a decirlo.')
-    sayOpen('No pude guardar el botón de llamada.')
-  })
+  void api
+    .markCallButton()
+    .catch(() => false)
+    .then(outcome => {
+      if (outcome === 'marked') return sayOpen('Guardé dónde está el botón de llamada.')
+      if (outcome === 'not-on-claude') return sayOpen('Pon el ratón sobre Hablar con Claude, en la app de Claude, y vuelve a decirlo.')
+      if (outcome === 'too-plain') return sayOpen('Ahí no veo ningún botón: pon el ratón justo encima del icono de Hablar con Claude y vuelve a decirlo.')
+      sayOpen('No pude guardar el botón de llamada.')
+    })
   return true
 }
 

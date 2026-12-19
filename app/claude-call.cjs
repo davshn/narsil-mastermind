@@ -83,9 +83,13 @@ const CALL_OUTCOMES = new Map([
   [2, 'not-front'],
   [6, 'changed'],
   [7, 'resized'],
+  [9, 'moved'],
 ])
 
-/** Clicks the marked button: { outcome } of 'started', 'not-front', 'resized', 'changed' (with its difference), or 'failed'. */
+/**
+ * Clicks the marked button: { outcome } of 'started', 'not-front', 'resized', 'changed' (with its difference),
+ * 'moved' (the mouse moved, or something covered the point, just before the click), or 'failed'.
+ */
 async function startCall(mark, { execFile = childProcess.execFile, script = CALL_SCRIPT } = {}) {
   const args = ['-X', mark.x, '-Y', mark.y, '-Width', mark.width, '-Height', mark.height, '-Patch', mark.patch, '-Tolerance', TOLERANCE].map(String)
   const { code, stdout } = await runScript(execFile, script, args)
