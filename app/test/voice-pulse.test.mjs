@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { BANDS, createVoicePulse, voiceBands, voiceLevel } from '../renderer/voice-pulse.js'
+import { BANDS, createLevelPulse, createVoicePulse, peakBands, peakLevel, voiceBands, voiceLevel } from '../renderer/voice-pulse.js'
 
 const tone = (amplitude, length = 256) => Float32Array.from({ length }, (_, k) => amplitude * Math.sin(k / 3))
 
@@ -80,4 +80,43 @@ test('the pulse sets a level and the bands each frame while it runs, and zeros o
   assert.deepEqual(set.at(-1), { level: 0, bands: Array(BANDS).fill(0) })
   pulse.stop()
   assert.equal(cancelled, 1)
+})
+
+test('a peak another app reports moves the level as a voice does: up fast, down slowly, never past 1, nothing in silence', () => {
+  assert.equal(peakLevel(0, 0), 0)
+  const first = peakLevel(0.4, 0)
+  assert.ok(first > 0.3 && first <= 1)
+  assert.ok(peakLevel(1, 1) <= 1)
+  const after = peakLevel(0, first)
+  assert.ok(after > 0 && after < first)
+})
+
+test('bands made from a level alone stay in range, move with time, grow with the level, and rest in silence', () => {
+  const settle = (level, phase) => {
+    let bands = []
+    for (let k = 0; k < 30; k++) bands = peakBands(level, phase, bands)
+    return bands
+  }
+  const quiet = settle(0, 0)
+  assert.equal(quiet.length, BANDS)
+  assert.ok(quiet.every(band => band === 0))
+  const loud = settle(0.8, 0)
+  assert.ok(loud.every(band => band >= 0 && band <= 1))
+  assert.ok(loud.some(band => band > 0.2))
+  assert.notDeepEqual(settle(0.8, 3), loud)
+  const sum = bands => bands.reduce((total, band) => total + band, 0)
+  assert.ok(sum(settle(0.3, 0)) < sum(loud))
+})
+
+test('the level pulse sets the level and bands for each peak fed, and zeros once stopped', () => {
+  const sets = []
+  const pulse = createLevelPulse({ set: (level, bands) => sets.push({ level, bands }) })
+  pulse.feed(0.5)
+  pulse.feed(0.5)
+  assert.equal(sets.length, 2)
+  assert.ok(sets[1].level > 0)
+  assert.equal(sets[1].bands.length, BANDS)
+  pulse.stop()
+  assert.equal(sets.at(-1).level, 0)
+  assert.ok(sets.at(-1).bands.every(band => band === 0))
 })

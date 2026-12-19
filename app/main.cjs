@@ -23,6 +23,7 @@ const { createSwitchReader, dataRoots } = require('./session-switches.cjs')
 const { copyText } = require('./copy.cjs')
 const { openInClaude, openNewConversation } = require('./claude-link.cjs')
 const { callClaude, markCallButton, readMark, startCall } = require('./claude-call.cjs')
+const { createLevelReader } = require('./claude-level.cjs')
 const { webAddress } = require('./links.cjs')
 const { followDaylight } = require('./daylight.cjs')
 const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
@@ -136,6 +137,14 @@ ipcMain.handle('magnifier:reset', event => {
   return null
 })
 app.on('will-quit', () => magnifier.stop())
+// How loud the Claude app sounds, for the voice band of the window that opened a call there, while it asks.
+let levelOwner
+const claudeLevel = createLevelReader({
+  onLevel: value => {
+    if (levelOwner && !levelOwner.isDestroyed()) levelOwner.webContents.send('claude-level', value)
+  },
+})
+app.on('will-quit', () => claudeLevel.stop())
 
 // The window's voice out: the page asks for each piece it reads, and gets the
 // audio from Fish Audio. MASTERMIND_TTS_ENDPOINT points it at a stand-in (a check).
@@ -305,6 +314,14 @@ ipcMain.handle('claude:call', (event, sessionId) =>
       })
     : { outcome: 'failed' },
 )
+ipcMain.handle('claude:level', (event, isOn) => {
+  if (!isPage(event)) return false
+  if (isOn === true) {
+    levelOwner = BrowserWindow.fromWebContents(event.sender)
+    claudeLevel.start()
+  } else claudeLevel.stop()
+  return true
+})
 // The call button marked where the mouse rests on it, in Claude's window.
 ipcMain.handle('claude:mark-call', event => (isPage(event) ? markCallButton({ dir: app.getPath('userData') }) : false))
 

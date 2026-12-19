@@ -30,7 +30,7 @@ import { MILESTONE_MS, moodOf, spriteBox } from './pet.js'
 import { celebrationOf, levelText, narsilLevel } from './level.js'
 import { countsParts, createTrend, pingText, sparkPaths, stateCounts } from './telemetry.js'
 import { createReader, createSpeaker } from './speech.js'
-import { createVoicePulse } from './voice-pulse.js'
+import { createLevelPulse, createVoicePulse } from './voice-pulse.js'
 import { RESUME_TEXT, chatChanged, commandMatches, isComposing, liveText, nextShown, pauseAction, placeOf, scrollsToEnd, sendsOnEnter, sessionName, suggestionFor, takesSuggestion } from './view.js'
 import { chimeFor, micFor, muteFor, speakerFor, speechNote, tierNote, voiceNote } from './voice.js'
 import { createAttachVoice } from './attach-voice.js'
@@ -303,6 +303,23 @@ let isMicMuted = false
 // From a call with Claude opened by voice until the microphone is on again: Mastermind stays silent meanwhile, so the
 // call neither hears it nor gets its dictations, and the index pointing up opens nothing.
 let isInCall = false
+// During that call, the voice band moves with the Claude app's sound, as it does with Narsil's voice.
+const callPulse = createLevelPulse({
+  set: (level, bands) => {
+    map.style.setProperty('--voice', level.toFixed(3))
+    bands.forEach((band, k) => map.style.setProperty(`--b${k}`, band.toFixed(3)))
+    map.classList.toggle('voicing', level > 0)
+  },
+})
+api.onClaudeLevel?.(value => {
+  if (isInCall) callPulse.feed(value)
+})
+function setInCall(isOn) {
+  if (isInCall === isOn) return
+  isInCall = isOn
+  void api.claudeLevel?.(isOn)
+  if (!isOn) callPulse.stop()
+}
 // Which of Fish Audio's models read the last piece: 'free' or 'paid'.
 let readingTier = 'free'
 const speaker = createSpeaker({
@@ -1383,7 +1400,7 @@ async function unmuteAndDictate() {
 // box's does. A dictation that cannot be sent waits in the box, never lost.
 function showVoice(state) {
   isMicMuted = state.ear === 'muted'
-  if (!isMicMuted) isInCall = false
+  if (!isMicMuted) setInCall(false)
   for (const [button, look] of [
     [mic, micFor(state)],
     [micMute, muteFor(state)],
@@ -1462,7 +1479,7 @@ function calls(text) {
     .catch(() => ({ outcome: 'failed' }))
     .then(async ({ outcome, difference } = {}) => {
       if (outcome === 'started') {
-        isInCall = true
+        setInCall(true)
         await muteAll(true)
         note.textContent = `Abrí la llamada con Claude en ${name}. Micrófono y voz de Mastermind silenciados: el pulgar arriba los activa.`
         return

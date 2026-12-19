@@ -121,6 +121,14 @@ contextBridge.exposeInMainWorld('mastermind', {
   // A voice call in a session, clicking the marked call button: { outcome, difference? }, the outcome one of 'started',
   // 'no-mark', 'no-session', 'not-front', 'resized', 'changed', 'moved' (nothing clicked) or 'failed'.
   callClaude: sessionId => ipcRenderer.invoke('claude:call', String(sessionId ?? '')),
+  // Starts (true) or stops reading how loud the Claude app sounds, for the voice band during a call.
+  claudeLevel: isOn => ipcRenderer.invoke('claude:level', isOn === true),
+  // Calls back with each level (0 to 1) of the Claude app's sound while it is read.
+  onClaudeLevel: callback => {
+    const listener = (_, value) => callback(value)
+    ipcRenderer.on('claude-level', listener)
+    return () => ipcRenderer.removeListener('claude-level', listener)
+  },
   // Marks the call button under the mouse in Claude's window: 'marked', 'not-on-claude', 'too-plain', else false.
   markCallButton: () => ipcRenderer.invoke('claude:mark-call'),
   // Resolves true once the window is shown (it loads hidden while it is placed), false if it closes first.
