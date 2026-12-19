@@ -27,7 +27,7 @@ const { webAddress } = require('./links.cjs')
 const { followDaylight } = require('./daylight.cjs')
 const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
 const { createAuditWatch } = require('./vulns/watch.cjs')
-const { followFocus } = require('./focus.cjs')
+const { bringToFront, followFocus } = require('./focus.cjs')
 const { createHubClient, defaultStateDir } = require('./hub-client.cjs')
 const { loadWindowKey } = require('./window-key.cjs')
 const { isLocalDirectory, isLocalFolder } = require('./local-folder.cjs')
@@ -290,10 +290,14 @@ ipcMain.handle('claude:new', (event, folder, prompt) =>
 // The draft the Claude app shows, sent: Enter is pressed in its window only once that window is in front.
 ipcMain.handle('claude:send-draft', event => (isPage(event) ? pressEnterInClaude() : false))
 // A voice call asked by voice: the session shown opens in the Claude app, and its call button is clicked where it was
-// marked, only while it still looks as it did then.
+// marked, only while it still looks as it did then; once the call opens, the window comes back to the front.
 ipcMain.handle('claude:call', (event, sessionId) =>
   isPage(event)
     ? callClaude(sessionId, {
+        onStarted: () => {
+          const owner = BrowserWindow.fromWebContents(event.sender)
+          if (owner && !owner.isDestroyed()) bringToFront(owner)
+        },
         mark: readMark(app.getPath('userData')),
         openSession: id => openInClaude(id, { openExternal: url => shell.openExternal(url) }),
         wait: ms => new Promise(resolve => setTimeout(resolve, ms)),

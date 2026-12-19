@@ -99,3 +99,18 @@ test('a call needs a mark and a session the link opens; then it opens it, waits 
   assert.deepEqual(await callClaude('local_abc', deps(MARK)), { outcome: 'started' })
   assert.deepEqual(steps, [['open', 'local_abc'], ['wait', 1500], ['start', MARK]])
 })
+
+test('once the call opens, the window comes back to the front; a call held back leaves Claude in front', async () => {
+  for (const [outcome, raised] of [['started', 1], ['changed', 0], ['not-front', 0], ['failed', 0]]) {
+    let raises = 0
+    const result = await callClaude('local_abc', {
+      mark: MARK,
+      openSession: async () => true,
+      wait: async () => {},
+      start: async () => ({ outcome }),
+      onStarted: () => raises++,
+    })
+    assert.equal(result.outcome, outcome)
+    assert.equal(raises, raised, outcome)
+  }
+})

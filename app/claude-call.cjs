@@ -101,13 +101,16 @@ async function startCall(mark, { execFile = childProcess.execFile, script = CALL
 
 /**
  * A voice call in a session: nothing without a mark; else the session opens in the Claude app, which is given time
- * to show it, and the marked button is clicked. { outcome: 'no-mark' | 'no-session' } or what start resolves.
+ * to show it, and the marked button is clicked; once the call opens, onStarted brings the window back. { outcome:
+ * 'no-mark' | 'no-session' } or what start resolves.
  */
-async function callClaude(sessionId, { mark, openSession, wait, start }) {
+async function callClaude(sessionId, { mark, openSession, wait, start, onStarted = () => {} }) {
   if (!mark) return { outcome: 'no-mark' }
   if (!(await openSession(sessionId))) return { outcome: 'no-session' }
   await wait(SHOW_WAIT_MS)
-  return start(mark)
+  const result = await start(mark)
+  if (result?.outcome === 'started') onStarted()
+  return result
 }
 
 module.exports = { PATCH_BYTES, TOLERANCE, callClaude, markCallButton, parseMark, readMark, saveMark, startCall }
