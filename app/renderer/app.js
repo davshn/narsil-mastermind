@@ -1444,7 +1444,8 @@ function calls(text) {
   const name = sessionName(current, knownSessions)
   void api.callClaude(current.sessionId).then(outcome => {
     if (outcome === 'started') return sayOpen(`Abrí la llamada con Claude en ${name}.`)
-    if (outcome === 'no-button') return sayOpen(`No encontré el botón de llamada en Claude: pulsa Talk to Claude en ${name}.`)
+    if (outcome === 'no-button') return sayOpen(`No encontré el botón de llamada en Claude: pulsa Hablar con Claude en ${name}.`)
+    if (outcome === 'no-tree') return sayOpen(`Claude no deja ver sus botones a Windows: pulsa Hablar con Claude en ${name}.`)
     sayOpen(`No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
   })
   return true

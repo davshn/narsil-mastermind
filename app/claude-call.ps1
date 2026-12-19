@@ -1,7 +1,8 @@
 # Starts a voice call in the conversation the Claude desktop app shows, when you ask for it by voice ("Narsil, llama a
 # Claude"): brings Claude's main window to the front and presses, through UI Automation, its one button named
 # "Talk to Claude", and nothing else. Started by the Narsil Mastermind window (placement.cjs). Exit 0: pressed;
-# 3: no single enabled button by that name, nothing pressed; 1: no Claude window.
+# 3: no single enabled control by that name, nothing pressed; 4: Claude's window shows Windows almost none of its
+# controls, nothing pressed; 1: no Claude window.
 # This file is ASCII: Windows PowerShell reads a script without a BOM as ANSI.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
@@ -16,8 +17,10 @@ Add-Type -Namespace MastermindCall -Name User32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr window);
 [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
 '@
-# The button's name, in the app's English and Spanish.
-$names = @('Talk to Claude', 'Hablar con Claude')
+# The button's name, in the app's English and Spanish: as its name, or as its tooltip when it is an icon.
+$names = @('*Talk to Claude*', '*Hablar con Claude*')
+# Fewer controls than this means the app has not shown Windows its tree, rather than that the button is missing.
+$treeMin = 20
 $claude = Get-Process -Name claude -ErrorAction SilentlyContinue |
   Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like 'Claude*' } |
   Select-Object -First 1
@@ -38,18 +41,26 @@ try {
 }
 # Only inside Claude's own main window, as found above: never another program's.
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($window)
-$isButton = New-Object System.Windows.Automation.PropertyCondition(
-  [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-  [System.Windows.Automation.ControlType]::Button)
-# The app builds its accessibility tree once a client first asks for it, so the button may show a moment later.
+function Test-Named($element) {
+  foreach ($name in $names) {
+    if ($element.Current.Name -like $name -or $element.Current.HelpText -like $name) { return $true }
+  }
+  return $false
+}
+# The app builds its accessibility tree once a client first asks for it, so the button may show a few seconds later.
 $found = @()
-for ($try = 0; $try -lt 10; $try++) {
-  $found = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $isButton) |
-    Where-Object { $names -contains $_.Current.Name -and $_.Current.IsEnabled })
+$all = @()
+for ($try = 0; $try -lt 20; $try++) {
+  $all = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))
+  $found = @($all | Where-Object { $_.Current.IsEnabled -and (Test-Named $_) })
   if ($found.Count -gt 0) { break }
   Start-Sleep -Milliseconds 300
 }
-if ($found.Count -ne 1) { exit 3 }
+if ($found.Count -eq 0 -and $all.Count -lt $treeMin) { exit 4 }
+# A control and the label inside it can both carry the name: the one to press is the one that can be pressed.
+$pressable = @($found | Where-Object { $p = $null; $_.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p) })
+if ($pressable.Count -ne 1) { exit 3 }
+$found = $pressable
 $pattern = $null
 if (-not $found[0].TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { exit 3 }
 $pattern.Invoke()

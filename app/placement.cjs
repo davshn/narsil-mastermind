@@ -80,14 +80,17 @@ function pressEnterInClaude({ execFile = childProcess.execFile, script = SEND_SC
   })
 }
 
-/** Presses Claude's "Talk to Claude" button: 'started', 'no-button' when it found no single such button (nothing pressed), else false. */
+/**
+ * Presses Claude's "Talk to Claude" button: 'started'; 'no-button' when it found no single such button, 'no-tree' when
+ * Claude's window showed Windows almost none of its controls (nothing pressed either way); else false.
+ */
 function startCallInClaude({ execFile = childProcess.execFile, script = CALL_SCRIPT, timeoutMs = CALL_WAIT_MS } = {}) {
   return new Promise(resolve => {
     execFile(
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
       { windowsHide: true, timeout: timeoutMs },
-      error => resolve(!error ? 'started' : error.code === 3 ? 'no-button' : false),
+      error => resolve(!error ? 'started' : error.code === 3 ? 'no-button' : error.code === 4 ? 'no-tree' : false),
     )
   })
 }

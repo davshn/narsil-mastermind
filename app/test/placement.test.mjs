@@ -126,6 +126,7 @@ test('starting a call in Claude runs its script hidden: started, no call button 
   }
   assert.equal(await startCallInClaude({ execFile: execFile(0) }), 'started')
   assert.equal(await startCallInClaude({ execFile: execFile(3) }), 'no-button')
+  assert.equal(await startCallInClaude({ execFile: execFile(4) }), 'no-tree')
   assert.equal(await startCallInClaude({ execFile: execFile(1) }), false)
   assert.equal(runs[0].file, 'powershell.exe')
   assert.match(runs[0].script, /claude-call.ps1$/)
