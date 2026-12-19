@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 
 import link from '../claude-link.cjs'
 
-const { claudeLinkFor, newConversationLink, openInClaude, openNewConversation } = link
+const { callInClaude, claudeLinkFor, newConversationLink, openInClaude, openNewConversation } = link
 
 const REPOS = [{ name: 'anduril', path: 'E:\\Proyectos\\anduril' }, { name: 'pet', path: 'E:\\Proyectos\\narsil-pet' }]
 
@@ -40,4 +40,24 @@ test('opening hands only a session link to Windows, and says whether it did', as
   assert.equal(await openInClaude('javascript:alert(1)', { openExternal }), false)
   assert.deepEqual(opened, ['claude://code/continue?session=local_abc-123&source=desktop_action'])
   assert.equal(await openInClaude('local_abc-123', { openExternal: async () => { throw new Error('no handler') } }), false)
+})
+
+test('a call opens the session in the Claude app first, waits for it, then starts the call there', async () => {
+  const steps = []
+  const outcome = await callInClaude('local_abc-1', {
+    openExternal: async url => steps.push(['open', url]),
+    wait: async ms => steps.push(['wait', ms]),
+    start: async () => (steps.push(['start']), 'started'),
+  })
+  assert.equal(outcome, 'started')
+  assert.deepEqual(steps, [['open', 'claude://code/continue?session=local_abc-1&source=desktop_action'], ['wait', 1500], ['start']])
+})
+
+test('a call for no session, or one the link could not open, presses nothing', async () => {
+  let started = 0
+  const start = async () => (started++, 'started')
+  const wait = async () => {}
+  assert.equal(await callInClaude('../etc', { openExternal: async () => {}, wait, start }), 'no-session')
+  assert.equal(await callInClaude('local_abc', { openExternal: async () => { throw new Error('no handler') }, wait, start }), 'no-session')
+  assert.equal(started, 0)
 })

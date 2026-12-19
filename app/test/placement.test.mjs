@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 import placement from '../placement.cjs'
 
-const { parseCenter, displayFor, placeWindow, findClaudeCenter, bringClaudeForward, pressEnterInClaude } = placement
+const { parseCenter, displayFor, placeWindow, findClaudeCenter, bringClaudeForward, pressEnterInClaude, startCallInClaude } = placement
 
 // Two screens side by side, the right one at 150 %: physical pixels are 1.5 DIPs there.
 const LEFT = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
@@ -116,4 +116,18 @@ test("the send script presses Enter only after it has seen Claude's own main win
   const guards = [/\$ownerName -ne 'claude'/, /\$front -ne \$window/, /\$owner -ne \$claude\.Id/, /MainWindowTitle -notlike 'Claude\*'/]
   for (const guard of guards) assert.equal(before.some(line => guard.test(line)), true, String(guard))
   assert.equal(lines.slice(press).some(line => /\bexit 2\b/.test(line)), false)
+})
+
+test('starting a call in Claude runs its script hidden: started, no call button (nothing pressed), or failed', async () => {
+  const runs = []
+  const execFile = code => (file, args, options, done) => {
+    runs.push({ file, script: args.at(-1), hidden: options.windowsHide })
+    done(code === 0 ? null : Object.assign(new Error('exit'), { code }))
+  }
+  assert.equal(await startCallInClaude({ execFile: execFile(0) }), 'started')
+  assert.equal(await startCallInClaude({ execFile: execFile(3) }), 'no-button')
+  assert.equal(await startCallInClaude({ execFile: execFile(1) }), false)
+  assert.equal(runs[0].file, 'powershell.exe')
+  assert.match(runs[0].script, /claude-call.ps1$/)
+  assert.equal(runs[0].hidden, true)
 })

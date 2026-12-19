@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { newSessionIn, openFrom, prFrom, sendsDraftFrom } from '../renderer/open.js'
+import { callFrom, newSessionIn, openFrom, prFrom, sendsDraftFrom } from '../renderer/open.js'
 
 const repo = name => ({ name, path: `E:\\Proyectos\\${name}` })
 const REPOS = [repo('anduril'), repo('narsil-pet'), repo('narsil-check'), repo('narsil-mastermind'), repo('portfolio-v3')]
@@ -58,4 +58,16 @@ test('prFrom reads the number of the pull request a dictation asks to open', () 
   }
   for (const [text, number] of Object.entries(asks)) assert.equal(prFrom(text), number, text)
   for (const text of ['abre el PR', 'abre el archivo 59', 'el PR 59 tiene un error', 'abre una conversación en anduril', '', undefined]) assert.equal(prFrom(text), undefined, String(text))
+})
+
+test('«llama a Claude» and «abre la llamada» ask for a voice call with Claude, as Gemini may write them', () => {
+  for (const text of ['Llama a Claude.', 'Narsil, llama a Claude', 'llámame a claude', 'Abre la llamada', 'abre una llamada con Claude', 'inicia la llamada con claude', 'Empieza una llamada.']) {
+    assert.equal(callFrom(text), true, text)
+  }
+})
+
+test('a message that only mentions a call or Claude is still a message', () => {
+  for (const text of ['llama a Claude para que revise el login', 'la llamada de ayer falló', 'abre la llamada de la API en el código', 'habla con Claude', 'claude', '', undefined]) {
+    assert.equal(callFrom(text), false, String(text))
+  }
 })

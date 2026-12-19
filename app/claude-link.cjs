@@ -45,4 +45,17 @@ async function openNewConversation({ folder, prompt }, { repos, openExternal }) 
   )
 }
 
-module.exports = { claudeLinkFor, newConversationLink, openInClaude, openNewConversation }
+// How long the Claude app takes to show a session its link opened, before the call button is looked for there.
+const SHOW_WAIT_MS = 1500
+
+/**
+ * A voice call in a session: opens it in the Claude app, waits for the app to show it, then starts the call there.
+ * 'no-session' when it was no session or the link did not open, so nothing is pressed; else what start resolved.
+ */
+async function callInClaude(sessionId, { openExternal, wait, start }) {
+  if (!(await openInClaude(sessionId, { openExternal }))) return 'no-session'
+  await wait(SHOW_WAIT_MS)
+  return start()
+}
+
+module.exports = { callInClaude, claudeLinkFor, newConversationLink, openInClaude, openNewConversation }

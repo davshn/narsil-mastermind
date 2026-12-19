@@ -43,6 +43,16 @@ export function prFrom(text) {
   return asked ? Number(asked[1]) : undefined
 }
 
+// What starts a voice call with Claude in the shown conversation: «llama a Claude», «abre la llamada (con Claude)».
+// The whole dictation must be the request, so «llama a Claude para que revise el login» is still a message.
+const CALLS = [/^(?:llama|llamame|llamar) a claude$/, /^(?:abre|abrir|inicia|iniciar|empieza|empezar|haz) (?:una |la )?llamada(?: con claude)?$/]
+
+/** Whether a dictation asks for a voice call with Claude. */
+export function callFrom(text) {
+  const said = plain(String(text ?? '')).replace(/^nar ?[sc]{1,2}i[sl]{0,2} /, '')
+  return CALLS.some(pattern => pattern.test(said))
+}
+
 /**
  * What a dictation asks: { repo, task? } to open a conversation in a repository, { unknown } when its name fits none
  * or several, undefined when it is a message.

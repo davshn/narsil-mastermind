@@ -17,7 +17,7 @@ import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
+import { callFrom, newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -1434,6 +1434,22 @@ function opensPr(text) {
   return true
 }
 
+/** Whether the dictation asked for a voice call with Claude in the shown conversation; then it is done here. */
+function calls(text) {
+  if (!callFrom(text)) return false
+  if (!current || !api.callClaude) {
+    sayOpen('No hay conversación en la que abrir la llamada.')
+    return true
+  }
+  const name = sessionName(current, knownSessions)
+  void api.callClaude(current.sessionId).then(outcome => {
+    if (outcome === 'started') return sayOpen(`Abrí la llamada con Claude en ${name}.`)
+    if (outcome === 'no-button') return sayOpen(`No encontré el botón de llamada en Claude: pulsa Talk to Claude en ${name}.`)
+    sayOpen(`No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
+  })
+  return true
+}
+
 /** Whether the dictation asked to open a conversation; then it is done here. */
 function opens(text) {
   const asked = openFrom(text, repos)
@@ -1620,7 +1636,7 @@ if (api.voice) {
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opensPr(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opensPr(event.text) || calls(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text

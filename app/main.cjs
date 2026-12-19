@@ -21,7 +21,7 @@ const { createBrowser, lockSession } = require('./browser.cjs')
 const { createTerminal } = require('./terminal.cjs')
 const { createSwitchReader, dataRoots } = require('./session-switches.cjs')
 const { copyText } = require('./copy.cjs')
-const { openInClaude, openNewConversation } = require('./claude-link.cjs')
+const { callInClaude, openInClaude, openNewConversation } = require('./claude-link.cjs')
 const { webAddress } = require('./links.cjs')
 const { followDaylight } = require('./daylight.cjs')
 const { createAudit, nodeAuditDeps } = require('./vulns/audit.cjs')
@@ -33,7 +33,7 @@ const { isLocalDirectory, isLocalFolder } = require('./local-folder.cjs')
 const { PAGE_SCHEME, PAGE_URL, pageResponse } = require('./page-protocol.cjs')
 const { allowsPermission, cpuPercent } = require('./camera.cjs')
 const { createMagnifier } = require('./magnifier.cjs')
-const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
+const { bringClaudeForward, placeWindow, pressEnterInClaude, startCallInClaude } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
 const { createProjectReader } = require('./project.cjs')
@@ -288,6 +288,12 @@ ipcMain.handle('claude:new', (event, folder, prompt) =>
 )
 // The draft the Claude app shows, sent: Enter is pressed in its window only once that window is in front.
 ipcMain.handle('claude:send-draft', event => (isPage(event) ? pressEnterInClaude() : false))
+// A voice call asked by voice: the session shown opens in the Claude app, and only its "Talk to Claude" button is pressed.
+ipcMain.handle('claude:call', (event, sessionId) =>
+  isPage(event)
+    ? callInClaude(sessionId, { openExternal: url => shell.openExternal(url), wait: ms => new Promise(resolve => setTimeout(resolve, ms)), start: () => startCallInClaude() })
+    : false,
+)
 
 // The open sessions' projects and the repositories, for the words a dictation expects (voice/vocabulary.cjs).
 let projects = []

@@ -98,6 +98,7 @@ Every session can propose the ideas, corrections and follow-ups it notices outsi
 - "Abre el PR 59" (*open PR 59*) opens that pull request of the shown repository in your browser.
 - "Programa una tarea en backendTemplate para revisar las dependencias cada lunes a las 9" (*schedule a task...*) opens a conversation that creates that cloud scheduled task.
 - "Ve a la conversación pet" (*go to the pet conversation*) shows that session and reads its last answer.
+- "Llama a Claude" (*call Claude*), or "abre la llamada", opens the shown conversation in the Claude app and presses its **Talk to Claude** button, to start the app's own voice call there. The window presses that one button only, found by its name, and only when you ask; when it cannot find it, it presses nothing and tells you to press it yourself.
 
 ### Attach files and screenshots by voice
 - "Toma un pantallazo de Chrome" (*take a screenshot of Chrome*) attaches a picture of that window, or of a screen.
@@ -172,6 +173,7 @@ You can also ask for the facilitator and the orchestrator in your own words, typ
 | "Ve a la conversación pet" | Shows that conversation and reads its last answer. |
 | "Abre una conversación en anduril (para …)" | Opens a new conversation in that repository. |
 | "Abre el PR 59" | Opens that pull request in your browser. |
+| "Llama a Claude" · "Abre la llamada" | Starts the Claude app's voice call in the shown conversation. |
 | "Programa una tarea en backendTemplate para …" | Opens a conversation that creates that cloud scheduled task. |
 | "Toma un pantallazo de Chrome" | Attaches a screenshot of that window or screen. |
 | "Adjunta el archivo informe que está en Descargas" | Attaches that file. |
