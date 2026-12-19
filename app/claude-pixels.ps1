@@ -31,9 +31,10 @@ $PlainSpread = 15
 # Physical pixels for the cursor, the windows and the screen alike: -4 is per-monitor awareness, v2.
 if (-not [MastermindCall.User32]::SetProcessDpiAwarenessContext([IntPtr]-4)) { $null = [MastermindCall.User32]::SetProcessDPIAware() }
 
+# The app titles its main window "Claude", or the conversation it shows followed by " - Claude" with a long dash.
 function Find-ClaudeWindow {
   Get-Process -Name claude -ErrorAction SilentlyContinue |
-    Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like 'Claude*' } |
+    Where-Object { $_.MainWindowHandle -ne 0 -and ($_.MainWindowTitle -like 'Claude*' -or $_.MainWindowTitle -like '* Claude') } |
     Select-Object -First 1
 }
 
