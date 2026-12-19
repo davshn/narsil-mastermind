@@ -34,6 +34,9 @@ const UNSURE_WAKE_WORD = { wordMaxMs: 2_000, silenceBeforeMs: 600, heardWithinMs
 // "Narsil" in what the window reads, however it is written: Narcil, «Nar sil», with an accent.
 const SAYS_WAKE = /\bnar ?[sc]il/
 const WAKE_CONFIDENCES = new Set(['High', 'Medium', 'Low'])
+// The lowest score (the recognizer's raw confidence, which the ear sends as `raw`) a "Narsil" heard at Low needs: one
+// said on purpose scored 0.11 to 0.27, and one from a video on the TV 0 to 0.07.
+const LOW_WAKE_MIN_SCORE = 0.1
 const TICK_MS = 200
 
 // Words a Spanish sentence does not end on: joining words, articles, prepositions and pronouns before a verb.
@@ -213,6 +216,7 @@ function createVoice({
   function wake(event) {
     let refused
     if (!WAKE_CONFIDENCES.has(event.confidence)) refused = `not sure enough (${event.confidence ?? 'unknown'})`
+    else if (event.confidence === 'Low' && typeof event.raw === 'number' && event.raw < LOW_WAKE_MIN_SCORE) refused = `not sure enough (Low, ${event.raw})`
     else if (now() < wakeSaidUntil) refused = 'the window is saying it'
     else if (!isSpeaking && !isolatedAt(now(), event.confidence === 'Low' ? UNSURE_WAKE_WORD : WAKE_WORD)) refused = 'not said on its own'
     if (refused) return trace(`wake refused: ${refused}`)
