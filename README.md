@@ -98,7 +98,7 @@ Every session can propose the ideas, corrections and follow-ups it notices outsi
 - "Abre el PR 59" (*open PR 59*) opens that pull request of the shown repository in your browser.
 - "Programa una tarea en backendTemplate para revisar las dependencias cada lunes a las 9" (*schedule a task...*) opens a conversation that creates that cloud scheduled task.
 - "Ve a la conversación pet" (*go to the pet conversation*) shows that session and reads its last answer.
-- "Llama a Claude" (*call Claude*), or "abre la llamada", opens the shown conversation in the Claude app and presses its **Talk to Claude** button, to start the app's own voice call there. The window presses that one button only, found by its name, and only when you ask; when it cannot find it, it presses nothing and tells you to press it yourself.
+- "Llama a Claude" (*call Claude*), or "abre la llamada", opens the shown conversation in the Claude app and clicks its **Talk to Claude** button, to start the app's own voice call there. Claude's window does not show Windows its buttons, so you mark this one once: rest the mouse on it and say "el botón de llamada está aquí". A call clicks there only when Claude's window is in front at the same size, the conversation is not waiting on a permission or a question, and the screen at that spot still looks as it did when you marked it; otherwise it clicks nothing and says why. The patch of screen it compares is kept in the window's own folder and never leaves your computer.
 
 ### Attach files and screenshots by voice
 - "Toma un pantallazo de Chrome" (*take a screenshot of Chrome*) attaches a picture of that window, or of a screen.
@@ -174,6 +174,7 @@ You can also ask for the facilitator and the orchestrator in your own words, typ
 | "Abre una conversación en anduril (para …)" | Opens a new conversation in that repository. |
 | "Abre el PR 59" | Opens that pull request in your browser. |
 | "Llama a Claude" · "Abre la llamada" | Starts the Claude app's voice call in the shown conversation. |
+| "El botón de llamada está aquí" | Marks the call button under the mouse, for "Llama a Claude". |
 | "Programa una tarea en backendTemplate para …" | Opens a conversation that creates that cloud scheduled task. |
 | "Toma un pantallazo de Chrome" | Attaches a screenshot of that window or screen. |
 | "Adjunta el archivo informe que está en Descargas" | Attaches that file. |

@@ -118,9 +118,11 @@ contextBridge.exposeInMainWorld('mastermind', {
   newConversation: (folder, prompt) => ipcRenderer.invoke('claude:new', String(folder ?? ''), String(prompt ?? '')),
   // Sends the draft the Claude app shows: 'sent', 'not-front' when Claude's window could not come to the front, else false.
   sendDraft: () => ipcRenderer.invoke('claude:send-draft'),
-  // A voice call in a session: 'started', 'no-button' when Claude showed no call button, 'no-tree' when it showed Windows
-  // none of its controls, 'no-session', else false.
+  // A voice call in a session, clicking the marked call button: { outcome, difference? }, the outcome one of 'started',
+  // 'no-mark', 'no-session', 'not-front', 'resized', 'changed' (nothing clicked) or 'failed'.
   callClaude: sessionId => ipcRenderer.invoke('claude:call', String(sessionId ?? '')),
+  // Marks the call button under the mouse in Claude's window: 'marked', 'not-on-claude', else false.
+  markCallButton: () => ipcRenderer.invoke('claude:mark-call'),
   // Resolves true once the window is shown (it loads hidden while it is placed), false if it closes first.
   whenShown: () => ipcRenderer.invoke('window:shown'),
   // Calls back with { type: 'away', leftAt } when you leave the computer and { type: 'back' } when you return.

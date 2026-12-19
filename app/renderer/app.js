@@ -17,7 +17,7 @@ import { createHeard } from './heard.js'
 import { planLimits } from './limits.js'
 import { markdownElements } from './markdown.js'
 import { replyFor } from './nextstep.js'
-import { callFrom, newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
+import { callFrom, callRefusedFor, marksCallFrom, newSessionIn, openFrom, prFrom, sendsDraftFrom } from './open.js'
 import { createNotices } from './notices.js'
 import { PANELS, createPanels } from './panels.js'
 import { scheduleFrom, scheduleOrder } from './schedule.js'
@@ -1437,16 +1437,37 @@ function opensPr(text) {
 /** Whether the dictation asked for a voice call with Claude in the shown conversation; then it is done here. */
 function calls(text) {
   if (!callFrom(text)) return false
-  if (!current || !api.callClaude) {
+  const refused = callRefusedFor(current)
+  if (refused === 'none' || !api.callClaude) {
     sayOpen('No hay conversación en la que abrir la llamada.')
     return true
   }
   const name = sessionName(current, knownSessions)
-  void api.callClaude(current.sessionId).then(outcome => {
-    if (outcome === 'started') return sayOpen(`Abrí la llamada con Claude en ${name}.`)
-    if (outcome === 'no-button') return sayOpen(`No encontré el botón de llamada en Claude: pulsa Hablar con Claude en ${name}.`)
-    if (outcome === 'no-tree') return sayOpen(`Claude no deja ver sus botones a Windows: pulsa Hablar con Claude en ${name}.`)
-    sayOpen(`No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
+  if (refused === 'waiting') {
+    sayOpen(`${name} espera tu respuesta a un permiso o una pregunta: no abro la llamada.`)
+    return true
+  }
+  const said = {
+    started: `Abrí la llamada con Claude en ${name}.`,
+    'no-mark': 'Primero marca el botón: pon el ratón sobre Hablar con Claude, en la app de Claude, y di «el botón de llamada está aquí».',
+    'not-front': 'Claude no se puso delante: no pulsé nada.',
+    resized: 'La ventana de Claude cambió de tamaño: no pulsé nada. Vuelve a marcar el botón.',
+  }
+  void api.callClaude(current.sessionId).then(({ outcome, difference } = {}) => {
+    if (outcome === 'changed') return sayOpen(`No veo el botón donde lo marcaste${difference === undefined ? '' : ` (diferencia ${difference})`}: no pulsé nada.`)
+    sayOpen(said[outcome] ?? `No pude abrir la llamada en ${name}: ábrela en la app de Claude.`)
+  })
+  return true
+}
+
+/** Whether the dictation marked the call button under the mouse; then it is done here. */
+function marksCall(text) {
+  if (!marksCallFrom(text)) return false
+  if (!api.markCallButton) return false
+  void api.markCallButton().then(outcome => {
+    if (outcome === 'marked') return sayOpen('Guardé dónde está el botón de llamada.')
+    if (outcome === 'not-on-claude') return sayOpen('Pon el ratón sobre Hablar con Claude, en la app de Claude, y vuelve a decirlo.')
+    sayOpen('No pude guardar el botón de llamada.')
   })
   return true
 }
@@ -1637,7 +1658,7 @@ if (api.voice) {
     // A question waiting for its spoken answer takes the dictation; otherwise it goes to the session.
     // Then «ve a la conversación…» and a session's name shows that session; anything else is sent to the one shown.
     if (event.type === 'done') {
-      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opensPr(event.text) || calls(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
+      return void (approver.dictation(event.text) || sendsDraftDictated(event.text) || opensPr(event.text) || marksCall(event.text) || calls(event.text) || opens(event.text) || schedules(event.text) || attachVoice.dictation(event.text) || switcher.dictation(event.text, knownSessions, current?.sessionId) || sendDictation(event.text))
     }
     const text = voiceNote(event)
     if (text !== undefined) note.textContent = text

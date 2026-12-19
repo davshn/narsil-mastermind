@@ -9,9 +9,6 @@ const path = require('node:path')
 const SCRIPT = path.join(__dirname, 'claude-screen.ps1')
 const FRONT_SCRIPT = path.join(__dirname, 'claude-front.ps1')
 const SEND_SCRIPT = path.join(__dirname, 'claude-send.ps1')
-const CALL_SCRIPT = path.join(__dirname, 'claude-call.ps1')
-// How long the call script may look for its button: the app builds its accessibility tree when first asked.
-const CALL_WAIT_MS = 10_000
 // How long the window waits for the locator before it opens under the mouse.
 const WAIT_MS = 4000
 // Where Windows puts a minimized window.
@@ -80,19 +77,4 @@ function pressEnterInClaude({ execFile = childProcess.execFile, script = SEND_SC
   })
 }
 
-/**
- * Presses Claude's "Talk to Claude" button: 'started'; 'no-button' when it found no single such button, 'no-tree' when
- * Claude's window showed Windows almost none of its controls (nothing pressed either way); else false.
- */
-function startCallInClaude({ execFile = childProcess.execFile, script = CALL_SCRIPT, timeoutMs = CALL_WAIT_MS } = {}) {
-  return new Promise(resolve => {
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
-      { windowsHide: true, timeout: timeoutMs },
-      error => resolve(!error ? 'started' : error.code === 3 ? 'no-button' : error.code === 4 ? 'no-tree' : false),
-    )
-  })
-}
-
-module.exports = { parseCenter, findClaudeCenter, displayFor, placeWindow, bringClaudeForward, pressEnterInClaude, startCallInClaude }
+module.exports = { parseCenter, findClaudeCenter, displayFor, placeWindow, bringClaudeForward, pressEnterInClaude }

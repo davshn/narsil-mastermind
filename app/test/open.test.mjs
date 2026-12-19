@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { callFrom, newSessionIn, openFrom, prFrom, sendsDraftFrom } from '../renderer/open.js'
+import { callFrom, callRefusedFor, marksCallFrom, newSessionIn, openFrom, prFrom, sendsDraftFrom } from '../renderer/open.js'
 
 const repo = name => ({ name, path: `E:\\Proyectos\\${name}` })
 const REPOS = [repo('anduril'), repo('narsil-pet'), repo('narsil-check'), repo('narsil-mastermind'), repo('portfolio-v3')]
@@ -70,4 +70,19 @@ test('a message that only mentions a call or Claude is still a message', () => {
   for (const text of ['llama a Claude para que revise el login', 'la llamada de ayer falló', 'abre la llamada de la API en el código', 'habla con Claude', 'claude', '', undefined]) {
     assert.equal(callFrom(text), false, String(text))
   }
+})
+
+test('«el botón de llamada está aquí» marks the call button under the mouse; anything else is a message', () => {
+  for (const text of ['El botón de llamada está aquí.', 'Narsil, el botón de la llamada está aquí', 'botón de llamada aquí', 'Marca el botón de llamada.']) {
+    assert.equal(marksCallFrom(text), true, text)
+  }
+  for (const text of ['el botón de llamada no funciona', 'marca el botón', 'aquí', '', undefined]) {
+    assert.equal(marksCallFrom(text), false, String(text))
+  }
+})
+
+test('no call opens in a conversation waiting on a permission or a question, so no click can land on its card', () => {
+  assert.equal(callRefusedFor({ status: 'waiting' }), 'waiting')
+  assert.equal(callRefusedFor(undefined), 'none')
+  for (const status of ['idle', 'done', 'working', 'error']) assert.equal(callRefusedFor({ status }), undefined, status)
 })

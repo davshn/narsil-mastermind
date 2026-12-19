@@ -1,29 +1,24 @@
 # Starts a voice call in the conversation the Claude desktop app shows, when you ask for it by voice ("Narsil, llama a
-# Claude"): brings Claude's main window to the front and presses, through UI Automation, its one button named
-# "Talk to Claude", and nothing else. Started by the Narsil Mastermind window (placement.cjs). Exit 0: pressed;
-# 3: no single enabled control by that name, nothing pressed; 4: Claude's window shows Windows almost none of its
-# controls, nothing pressed; 1: no Claude window.
+# Claude"): clicks where you marked its call button (claude-call-mark.ps1), and only once Claude's main window is in
+# front, has the size it had then, and shows there what it showed then. The mouse rests on the point first, as it did
+# when marked, so the button looks the same; it goes back where it was afterwards. Writes how different the patch
+# looked (0 to 255). Started by the Narsil Mastermind window (claude-call.cjs). Exit 0: clicked; 6: the patch looks
+# different, nothing clicked; 7: the window changed size, nothing clicked; 2: Claude's main window is not in front,
+# nothing clicked; 3: a patch that is not one; 1: no Claude window.
 # This file is ASCII: Windows PowerShell reads a script without a BOM as ANSI.
+param(
+  [Parameter(Mandatory)] [int]$X,
+  [Parameter(Mandatory)] [int]$Y,
+  [Parameter(Mandatory)] [int]$Width,
+  [Parameter(Mandatory)] [int]$Height,
+  [Parameter(Mandatory)] [string]$Patch,
+  [Parameter(Mandatory)] [double]$Tolerance
+)
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient
-Add-Type -AssemblyName UIAutomationTypes
-Add-Type -Namespace MastermindCall -Name User32 -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
-[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int command);
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
-[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint attach, uint to, bool isAttached);
-[DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr window);
-[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
-'@
-# The button's name, in the app's English and Spanish: as its name, or as its tooltip when it is an icon.
-$names = @('*Talk to Claude*', '*Hablar con Claude*')
-# Fewer controls than this means the app has not shown Windows its tree, rather than that the button is missing.
-$treeMin = 20
-$claude = Get-Process -Name claude -ErrorAction SilentlyContinue |
-  Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -like 'Claude*' } |
-  Select-Object -First 1
+. (Join-Path $PSScriptRoot 'claude-pixels.ps1')
+$saved = [Convert]::FromBase64String($Patch)
+if ($saved.Length -ne $PatchSide * $PatchSide * 3) { exit 3 }
+$claude = Find-ClaudeWindow
 if (-not $claude) { exit 1 }
 $window = $claude.MainWindowHandle
 # 9 is SW_RESTORE: a minimized window comes back as it was.
@@ -39,29 +34,46 @@ try {
 } finally {
   if ($isAttached) { $null = [MastermindCall.User32]::AttachThreadInput($thread, $holderThread, $false) }
 }
-# Only inside Claude's own main window, as found above: never another program's.
-$root = [System.Windows.Automation.AutomationElement]::FromHandle($window)
-function Test-Named($element) {
-  foreach ($name in $names) {
-    if ($element.Current.Name -like $name -or $element.Current.HelpText -like $name) { return $true }
+Start-Sleep -Milliseconds 400
+
+function Test-ClaudeInFront {
+  $front = [MastermindCall.User32]::GetForegroundWindow()
+  $owner = [uint32]0
+  $null = [MastermindCall.User32]::GetWindowThreadProcessId($front, [ref]$owner)
+  return $front -eq $window -and $owner -eq $claude.Id
+}
+
+if (-not (Test-ClaudeInFront)) { exit 2 }
+$rect = Get-WindowRect $window
+if (-not $rect) { exit 2 }
+if ($rect.Right - $rect.Left -ne $Width -or $rect.Bottom - $rect.Top -ne $Height) { exit 7 }
+$target = New-Object MastermindCall.User32+POINT
+$target.X = $rect.Left + $X
+$target.Y = $rect.Top + $Y
+$before = New-Object MastermindCall.User32+POINT
+$null = [MastermindCall.User32]::GetCursorPos([ref]$before)
+$null = [MastermindCall.User32]::SetCursorPos($target.X, $target.Y)
+$code = 2
+try {
+  Start-Sleep -Milliseconds 250
+  # Still Claude in front, and nothing in front of it at the point: the top window there is its main window.
+  $isClear = (Test-ClaudeInFront) -and [MastermindCall.User32]::GetAncestor([MastermindCall.User32]::WindowFromPoint($target), 2) -eq $window
+  if ($isClear) {
+    $now = Get-Patch $target.X $target.Y
+    $total = 0
+    for ($i = 0; $i -lt $saved.Length; $i++) { $total += [Math]::Abs([int]$now[$i] - [int]$saved[$i]) }
+    $difference = $total / $saved.Length
+    Write-Output ([string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', $difference))
+    $code = 6
+    if ($difference -le $Tolerance) {
+      # 2 and 4 are MOUSEEVENTF_LEFTDOWN and LEFTUP, at the cursor resting on the point.
+      [MastermindCall.User32]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+      [MastermindCall.User32]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+      Start-Sleep -Milliseconds 100
+      $code = 0
+    }
   }
-  return $false
+} finally {
+  $null = [MastermindCall.User32]::SetCursorPos($before.X, $before.Y)
 }
-# The app builds its accessibility tree once a client first asks for it, so the button may show a few seconds later.
-$found = @()
-$all = @()
-for ($try = 0; $try -lt 20; $try++) {
-  $all = @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))
-  $found = @($all | Where-Object { $_.Current.IsEnabled -and (Test-Named $_) })
-  if ($found.Count -gt 0) { break }
-  Start-Sleep -Milliseconds 300
-}
-if ($found.Count -eq 0 -and $all.Count -lt $treeMin) { exit 4 }
-# A control and the label inside it can both carry the name: the one to press is the one that can be pressed.
-$pressable = @($found | Where-Object { $p = $null; $_.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p) })
-if ($pressable.Count -ne 1) { exit 3 }
-$found = $pressable
-$pattern = $null
-if (-not $found[0].TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { exit 3 }
-$pattern.Invoke()
-exit 0
+exit $code
