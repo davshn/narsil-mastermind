@@ -65,10 +65,14 @@ function runScript(execFile, script, args) {
   })
 }
 
-/** Marks the call button under the mouse: 'marked', 'not-on-claude' when the mouse is not on Claude's window, else false. */
+/**
+ * Marks the call button under the mouse: 'marked'; 'not-on-claude' when the mouse is not on Claude's window,
+ * 'too-plain' when the spot under it is one flat colour (nothing kept either way); else false.
+ */
 async function markCallButton({ dir, execFile = childProcess.execFile, script = MARK_SCRIPT }) {
   const { code, stdout } = await runScript(execFile, script, [])
   if (code === 5) return 'not-on-claude'
+  if (code === 8) return 'too-plain'
   if (code !== 0) return false
   const mark = parseMark(stdout)
   return mark && saveMark(dir, mark) ? 'marked' : false

@@ -121,7 +121,7 @@ contextBridge.exposeInMainWorld('mastermind', {
   // A voice call in a session, clicking the marked call button: { outcome, difference? }, the outcome one of 'started',
   // 'no-mark', 'no-session', 'not-front', 'resized', 'changed' (nothing clicked) or 'failed'.
   callClaude: sessionId => ipcRenderer.invoke('claude:call', String(sessionId ?? '')),
-  // Marks the call button under the mouse in Claude's window: 'marked', 'not-on-claude', else false.
+  // Marks the call button under the mouse in Claude's window: 'marked', 'not-on-claude', 'too-plain', else false.
   markCallButton: () => ipcRenderer.invoke('claude:mark-call'),
   // Resolves true once the window is shown (it loads hidden while it is placed), false if it closes first.
   whenShown: () => ipcRenderer.invoke('window:shown'),

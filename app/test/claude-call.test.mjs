@@ -54,6 +54,8 @@ test('marking runs its script hidden and keeps what it read; off Claude\'s windo
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const off = exec(5)
   assert.equal(await markCallButton({ dir, execFile: off.execFile }), 'not-on-claude')
+  assert.equal(await markCallButton({ dir, execFile: exec(8).execFile }), 'too-plain')
+  assert.equal(readMark(dir), undefined)
   assert.equal(readMark(dir), undefined)
   assert.equal(await markCallButton({ dir, execFile: exec(0, 'garbage').execFile }), false)
   assert.equal(readMark(dir), undefined)

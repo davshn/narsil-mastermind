@@ -52,9 +52,20 @@ $target.X = $rect.Left + $X
 $target.Y = $rect.Top + $Y
 $before = New-Object MastermindCall.User32+POINT
 $null = [MastermindCall.User32]::GetCursorPos([ref]$before)
-$null = [MastermindCall.User32]::SetCursorPos($target.X, $target.Y)
 $code = 2
+
+# The cursor still on the point, Claude still in front, and nothing in front of it there: checked again right
+# before the click, since the click lands wherever the cursor is.
+function Test-StillOnTarget {
+  $now = New-Object MastermindCall.User32+POINT
+  if (-not [MastermindCall.User32]::GetCursorPos([ref]$now)) { return $false }
+  if ($now.X -ne $target.X -or $now.Y -ne $target.Y) { return $false }
+  if (-not (Test-ClaudeInFront)) { return $false }
+  return [MastermindCall.User32]::GetAncestor([MastermindCall.User32]::WindowFromPoint($target), 2) -eq $window
+}
+
 try {
+  $null = [MastermindCall.User32]::SetCursorPos($target.X, $target.Y)
   Start-Sleep -Milliseconds 250
   # Still Claude in front, and nothing in front of it at the point: the top window there is its main window.
   $isClear = (Test-ClaudeInFront) -and [MastermindCall.User32]::GetAncestor([MastermindCall.User32]::WindowFromPoint($target), 2) -eq $window
@@ -65,7 +76,8 @@ try {
     $difference = $total / $saved.Length
     Write-Output ([string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0:0.0}', $difference))
     $code = 6
-    if ($difference -le $Tolerance) {
+    if ($difference -le $Tolerance -and -not (Test-StillOnTarget)) { $code = 2 }
+    elseif ($difference -le $Tolerance) {
       # 2 and 4 are MOUSEEVENTF_LEFTDOWN and LEFTUP, at the cursor resting on the point.
       [MastermindCall.User32]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
       [MastermindCall.User32]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)

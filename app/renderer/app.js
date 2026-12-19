@@ -1467,6 +1467,7 @@ function marksCall(text) {
   void api.markCallButton().then(outcome => {
     if (outcome === 'marked') return sayOpen('Guardé dónde está el botón de llamada.')
     if (outcome === 'not-on-claude') return sayOpen('Pon el ratón sobre Hablar con Claude, en la app de Claude, y vuelve a decirlo.')
+    if (outcome === 'too-plain') return sayOpen('Ahí no veo ningún botón: pon el ratón justo encima del icono de Hablar con Claude y vuelve a decirlo.')
     sayOpen('No pude guardar el botón de llamada.')
   })
   return true

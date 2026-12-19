@@ -25,6 +25,8 @@ public struct POINT { public int X; public int Y; }
 '@
 # The patch is this many pixels a side, centred on the point.
 $PatchSide = 24
+# A patch whose bytes spread less than this (their standard deviation) is a flat spot, not a button.
+$PlainSpread = 15
 
 # Physical pixels for the cursor, the windows and the screen alike: -4 is per-monitor awareness, v2.
 if (-not [MastermindCall.User32]::SetProcessDpiAwarenessContext([IntPtr]-4)) { $null = [MastermindCall.User32]::SetProcessDPIAware() }
