@@ -52,7 +52,7 @@ Below the map, the shown session's chat: your messages and Claude's answers draw
 ### Talk to Claude by voice
 Say **"Narsil"**, or press the microphone, and dictate: the window transcribes your words with Gemini Live as you speak and sends them to the shown session when you stop. A short pause to think does not cut you off. You hear a rising chime as it opens and a falling one as it closes, and the window confirms "Recibido, arranco." (*got it, starting*) when the session takes it. After it reads you the answer, the microphone opens again by itself, so you can reply without saying "Narsil".
 
-"Narsil" is heard by Windows' own speech recognizer, on your computer, and only counts as a word said on purpose, so talk from a video or people nearby does not open a dictation. Microphone audio leaves the computer only during a dictation. A muted microphone stays muted across restarts and hears nothing at all.
+"Narsil" is heard by Windows' own speech recognizer, on your computer, and only counts as a word said on purpose and heard clearly enough, so talk from a video, the TV or people nearby does not open a dictation. Microphone audio leaves the computer only during a dictation. A muted microphone stays muted across restarts and hears nothing at all.
 
 ### Narsil reads to you
 The window reads aloud, with one Fish Audio voice:

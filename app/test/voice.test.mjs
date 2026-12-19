@@ -470,6 +470,35 @@ test('Narsil heard at Low keeps the strict rules: at most 2 s of voice after at 
   assert.equal(opens.length, 1)
 })
 
+test('Narsil heard at Low opens a dictation only with a score of at least 0.1: a video scores near zero', () => {
+  const { voice, opens, talk, traced } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  const said = (confidence, score) => {
+    for (let i = 0; i < 4; i++) talk(false)
+    for (let i = 0; i < 3; i++) talk(true)
+    talk(false)
+    voice.hear({ type: 'heard', word: 'wake', confidence, raw: score })
+  }
+  said('Low', 0.05)
+  said('Low', 0)
+  assert.equal(opens.length, 0)
+  assert.deepEqual(traced, ['wake refused: not sure enough (Low, 0.05)', 'wake refused: not sure enough (Low, 0)'])
+  said('Low', 0.11)
+  assert.equal(opens.length, 1)
+})
+
+test('Narsil heard at Medium opens a dictation whatever its score', () => {
+  const { voice, opens, talk } = setup()
+  voice.start()
+  voice.hear({ type: 'ready', language: 'es-MX' })
+  for (let i = 0; i < 4; i++) talk(false)
+  for (let i = 0; i < 3; i++) talk(true)
+  talk(false)
+  voice.hear({ type: 'heard', word: 'wake', confidence: 'Medium', raw: 0.05 })
+  assert.equal(opens.length, 1)
+})
+
 test('Narsil heard 3 s after its burst ended, or after 3.2 s of voice, opens nothing', () => {
   const { voice, opens, talk } = setup()
   voice.start()
