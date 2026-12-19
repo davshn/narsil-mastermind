@@ -1,10 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 
 import placement from '../placement.cjs'
 
-const { parseCenter, displayFor, placeWindow, findClaudeCenter, bringClaudeForward, pressEnterInClaude } = placement
+const { parseCenter, displayFor, placeWindow, findClaudeCenter, bringClaudeForward, pressEnterInClaude, readScreen, saveScreen, savedDisplay } = placement
 
 // Two screens side by side, the right one at 150 %: physical pixels are 1.5 DIPs there.
 const LEFT = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
@@ -16,6 +18,7 @@ const screen = {
   },
   screenToDipPoint: point => (point.x >= 1920 ? { x: 1920 + (point.x - 1920) / 1.5, y: point.y / 1.5 } : point),
   getDisplayNearestPoint: point => (point.x >= 1920 ? RIGHT : LEFT),
+  getAllDisplays: () => [LEFT, RIGHT],
 }
 
 test("the locator's answer is the centre of Claude's window, or nothing", () => {
@@ -116,4 +119,34 @@ test("the send script presses Enter only after it has seen Claude's own main win
   const guards = [/\$ownerName -ne 'claude'/, /\$front -ne \$window/, /\$owner -ne \$claude\.Id/, /MainWindowTitle -notlike 'Claude\*'/]
   for (const guard of guards) assert.equal(before.some(line => guard.test(line)), true, String(guard))
   assert.equal(lines.slice(press).some(line => /\bexit 2\b/.test(line)), false)
+})
+
+test('the screen kept is found among those connected by its id, else by its work area; one gone is none', () => {
+  assert.equal(savedDisplay([LEFT, RIGHT], { id: 2, workArea: RIGHT.workArea }), RIGHT)
+  assert.equal(savedDisplay([LEFT, { ...RIGHT, id: 9 }], { id: 2, workArea: RIGHT.workArea }).id, 9)
+  assert.equal(savedDisplay([LEFT], { id: 2, workArea: RIGHT.workArea }), undefined)
+  assert.equal(savedDisplay([LEFT, RIGHT], undefined), undefined)
+})
+
+test('the window opens on the screen it was last on while it is connected, without asking where Claude is', async () => {
+  let asked = 0
+  const window = fakeWindow()
+  await placeWindow(window, { screen, saved: { id: 2, workArea: RIGHT.workArea }, findCenter: async () => (asked++, { x: 100, y: 100 }) })
+  assert.deepEqual(window.calls, [['setBounds', RIGHT.workArea], ['maximize'], ['show']])
+  assert.equal(asked, 0)
+  const gone = fakeWindow()
+  await placeWindow(gone, { screen, saved: { id: 7, workArea: { x: 9000, y: 0, width: 100, height: 100 } }, findCenter: async () => ({ x: 4000, y: 700 }) })
+  assert.deepEqual(gone.calls, [['setBounds', RIGHT.workArea], ['maximize'], ['show']])
+})
+
+test('the screen is kept in the app folder across restarts; a missing or broken file is none', t => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mastermind-screen-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  assert.equal(readScreen(dir), undefined)
+  assert.equal(saveScreen(dir, RIGHT), true)
+  assert.deepEqual(readScreen(dir), { id: 2, workArea: RIGHT.workArea })
+  writeFileSync(path.join(dir, 'window-screen.json'), '{"id":')
+  assert.equal(readScreen(dir), undefined)
+  writeFileSync(path.join(dir, 'window-screen.json'), JSON.stringify({ id: 'x', workArea: {} }))
+  assert.equal(readScreen(dir), undefined)
 })

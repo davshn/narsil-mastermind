@@ -35,7 +35,7 @@ const { isLocalDirectory, isLocalFolder } = require('./local-folder.cjs')
 const { PAGE_SCHEME, PAGE_URL, pageResponse } = require('./page-protocol.cjs')
 const { allowsPermission, cpuPercent } = require('./camera.cjs')
 const { createMagnifier } = require('./magnifier.cjs')
-const { bringClaudeForward, placeWindow, pressEnterInClaude } = require('./placement.cjs')
+const { bringClaudeForward, placeWindow, pressEnterInClaude, readScreen, saveScreen } = require('./placement.cjs')
 const { followPresence } = require('./presence.cjs')
 const { listRepos, projectsDir } = require('./repos.cjs')
 const { createProjectReader } = require('./project.cjs')
@@ -408,7 +408,13 @@ function openWindow() {
     return
   }
 
-  void placeWindow(window, { screen }).catch(() => window.show())
+  void placeWindow(window, { screen, saved: readScreen(app.getPath('userData')) }).catch(() => window.show())
+  // The screen it is on, kept each time it is moved and as it closes, for the next start to open there.
+  const keepScreen = () => {
+    if (!window.isDestroyed() && window.isVisible()) saveScreen(app.getPath('userData'), screen.getDisplayMatching(window.getBounds()))
+  }
+  window.on('moved', keepScreen)
+  window.on('close', keepScreen)
   void hub.beat()
   const beat = setInterval(() => void hub.beat(), BEAT_MS)
   window.on('closed', () => clearInterval(beat))
