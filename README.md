@@ -37,7 +37,7 @@ It is an **open source** Claude Code mod, released under the [MIT](#license) lic
 ## Features
 
 ### Every session in one window
-The window opens on its own when a conversation of the Claude desktop app starts, maximized on the screen where Claude is. **Conversaciones** (*conversations*) lists every session with its state in narsil-pet's words and colors: **TRABAJANDO** (*working*), **TE NECESITA** (*needs you*), **TERMINADA** (*done*), **PARADA** (*idle*) or **ERROR**, its name (its repository's, and its worktree's when two share one), how full its context window is, and how long its prompt cache stays warm ("🧊 42 min"). A click shows that conversation; its arrow opens it in the Claude app; its ✕ removes it and archives it there; the + opens a new conversation in a repository you pick.
+The window opens on its own when a conversation of the Claude desktop app starts, maximized on the screen it was last on while that screen is connected, else on the screen where Claude is. **Conversaciones** (*conversations*) lists every session with its state in narsil-pet's words and colors: **TRABAJANDO** (*working*), **TE NECESITA** (*needs you*), **TERMINADA** (*done*), **PARADA** (*idle*) or **ERROR**, its name (its repository's, and its worktree's when two share one), how full its context window is, and how long its prompt cache stays warm ("🧊 42 min"). A click shows that conversation; its arrow opens it in the Claude app; its ✕ removes it and archives it there; the + opens a new conversation in a repository you pick.
 
 The session shown stays put: it changes only when you pick another. While you write or dictate a message, nothing changes it, so the message goes where you meant it.
 
