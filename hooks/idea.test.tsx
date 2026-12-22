@@ -368,6 +368,78 @@ test('a concept image is copied into the record folder', async ($, on) => {
   expect(JSON.parse(mod.saved('docs/project/project.json') ?? '{}').concept.file).toBe('docs/project/concept.png')
 })
 
+test('closing shortens a name Anduril would refuse and keeps the whole text in the description', async ($, on) => {
+  engine(on)
+  const tasks: Array<Record<string, unknown>> = []
+  on('tool.call', { tool: 'mcp__anduril__save_task' } as never, (_, e) => {
+    tasks.push({ ...(e as Record<string, unknown>) })
+    return { result: 'Task saved.' } as never
+  })
+  await start($, on)
+  const call = caller($)
+  const long = `Measure ${'the desk and '.repeat(20)}write it down`
+  const unbroken = 'x'.repeat(250)
+  const exact = 'y'.repeat(200)
+
+  await call('project_mode', { action: 'open', name: 'Desk Shelf' })
+  await call('add_idea', { text: exact })
+  await call('save_plan', { steps: [long] })
+  await call('set_next_steps', { steps: [unbroken] })
+  await call('project_mode', { action: 'close' })
+
+  const [next, plan, idea] = tasks
+  expect(next?.name).toBe(`${'x'.repeat(199)}…`)
+  expect(next?.description).toBe(`${unbroken}\n\nSiguiente paso del proyecto "Desk Shelf" (Narsil Mastermind).`)
+  const name = String(plan?.name)
+  expect(name.length <= 200).toBe(true)
+  expect(name.endsWith('…')).toBe(true)
+  expect(long.startsWith(`${name.slice(0, -1)} `)).toBe(true)
+  expect(plan?.description).toBe(`${long}\n\nPaso 1 de 1 del plan del proyecto "Desk Shelf" (Narsil Mastermind).`)
+  expect(idea?.name).toBe(exact)
+  expect(idea?.description).toBe('Idea (abierta) del proyecto "Desk Shelf" (Narsil Mastermind).')
+})
+
+test('closing names each task Anduril refuses, saves the others and sends only the refused ones next time', async ($, on) => {
+  const mod = engine(on)
+  let isRefusing = true
+  const tasks: string[] = []
+  on('tool.call', { tool: 'mcp__anduril__save_task' } as never, (_, e) => {
+    const name = String((e as { name?: string }).name)
+    if (isRefusing && name === 'Buy plywood') return { result: 'Input validation error', isError: true } as never
+    if (isRefusing && name === 'Castle towers') return { deny: 'the list is full' } as never
+    tasks.push(name)
+    return { result: 'Task saved.' } as never
+  })
+  await start($, on)
+  const call = caller($)
+
+  await call('project_mode', { action: 'open', name: 'Desk Shelf' })
+  const id = (await call('add_idea', { text: 'Castle towers' })).match(/Idea (\w+) added/)?.[1]
+  await call('save_plan', { steps: ['Measure the desk'] })
+  await call('set_next_steps', { steps: ['Buy plywood'] })
+
+  const partial = await call('project_mode', { action: 'close' })
+  expect(partial).toBe(
+    [
+      'Facilitator mode closed. The record stays in docs/project/.',
+      'Sent 1 task to Anduril under the project "Desk Shelf": 1 plan step.',
+      'Anduril did not save 2 tasks; closing again sends them:',
+      '- Buy plywood (Input validation error)',
+      '- Castle towers (the list is full)',
+    ].join('\n'),
+  )
+  const sent = () => JSON.parse(mod.saved('docs/project/project.json') ?? '{}').sentToAnduril
+  expect(sent()).toEqual(['plan:Measure the desk'])
+
+  isRefusing = false
+  const rest = await call('project_mode', { action: 'close' })
+  expect(rest).toBe(
+    'Facilitator mode closed. The record stays in docs/project/.\nSent 2 tasks to Anduril under the project "Desk Shelf": 1 next step and 1 idea.',
+  )
+  expect(tasks).toEqual(['Measure the desk', 'Buy plywood', 'Castle towers'])
+  expect(sent()).toEqual(['plan:Measure the desk', 'next:Buy plywood', id])
+})
+
 test('closing without sending leaves Anduril alone until a later close sends', async ($, on) => {
   engine(on)
   const tasks: string[] = []

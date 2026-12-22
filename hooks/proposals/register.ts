@@ -9,6 +9,7 @@ import type { EngineInterface } from 'claude-code'
 import type { Proposal, ProposalsSession } from '../../types'
 import { hubFetch } from '../hub'
 import { toolName } from '../idea/record'
+import { answerText, refusalOf } from '../tool-answer'
 
 export const PROPOSE_TOOL_NAME = toolName('propose_idea')
 const SAVE_TOOL = 'mcp__anduril__save_task'
@@ -54,15 +55,6 @@ export function projectName(path: string): string {
   const parent = parts[parts.length - 2] ?? ''
   if (parent.length > '-worktrees'.length && parent.endsWith('-worktrees')) return parent.slice(0, -'-worktrees'.length)
   return parts[parts.length - 1] ?? ''
-}
-
-/** The text a tool call answered with: core's joined text, or the hook's own result. */
-function answerText(done: Record<string, unknown>): string {
-  if (typeof done.text === 'string') return done.text
-  const { result } = done
-  if (typeof result === 'string') return result
-  const blocks = Array.isArray(result) ? result : result && typeof result === 'object' && Array.isArray((result as { content?: unknown }).content) ? (result as { content: unknown[] }).content : []
-  return blocks.map(block => (block && typeof block === 'object' && typeof (block as { text?: unknown }).text === 'string' ? (block as { text: string }).text : '')).join('')
 }
 
 /** Anduril's list_tasks answer: the open tasks of the project, its name matched without case. */
@@ -186,8 +178,7 @@ async function save($: EngineInterface, idea: Proposal, folder: string): Promise
   const project = idea.project ?? folder
   if (!project) return 'no project folder to file it under'
   try {
-    const done = (await $.tool.call({ tool: SAVE_TOOL, name: idea.name, description: idea.description, project } as never)) as Record<string, unknown>
-    return 'deny' in done && typeof done.deny === 'string' && done.deny ? done.deny : undefined
+    return refusalOf((await $.tool.call({ tool: SAVE_TOOL, name: idea.name, description: idea.description, project } as never)) as Record<string, unknown>)
   } catch (error) {
     return error instanceof Error ? error.message : String(error)
   }
