@@ -6,6 +6,7 @@ import type { CommandRunResult, EngineInterface, PromptComposeSection, Register 
 
 import type { Idea, IdeaSession, IdeaStatus, Project } from '../../types'
 import { hubFetch } from '../hub'
+import { refusalOf } from '../tool-answer'
 import { showWindow as showSession } from '../window'
 import type { Shown } from '../window'
 import {
@@ -39,6 +40,7 @@ const FORCE_WORDS = new Set(['forzar', 'force'])
 const QUIET = /\b(sin enviar|no enviar|no send)\b/
 // Anduril's to-do list ("Pendientes"): a task's project groups it, and a new name starts a new project.
 const ANDURIL_TASK = 'mcp__anduril__save_task'
+const REASON_MAX = 200
 const IMAGE_WORDS = new Set(['imagen', 'image'])
 
 // Change the tag when IdeaSession's fields change: it declines what an earlier
@@ -60,7 +62,7 @@ type Io = {
   // Asks the window to show this conversation, starting it when it is closed.
   showWindow: () => Promise<Shown>
   submit: (text: string) => Promise<void>
-  callTool: (input: Record<string, unknown>) => Promise<{ deny?: string }>
+  callTool: (input: Record<string, unknown>) => Promise<Record<string, unknown>>
 }
 
 // Older engines answer a registration without dispose: the tool then stays
@@ -106,7 +108,7 @@ function ioFor($: EngineInterface, kind: IoKind): Io {
             })
           }
         : async () => undefined,
-    callTool: kind === 'record' ? async () => { throw new Error('only closing calls other tools') } : async input => await $.tool.call(input as never),
+    callTool: kind === 'record' ? async () => { throw new Error('only closing calls other tools') } : async input => (await $.tool.call(input as never)) as Record<string, unknown>,
   }
 }
 
@@ -326,31 +328,35 @@ async function requestImage(io: Io): Promise<CommandRunResult> {
 }
 
 // Sends each task not sent before to Anduril under the project's name.
-// Anduril is optional: without it the tasks wait for the next close.
+// Anduril is optional: without it the tasks wait for the next close, as does a
+// task it refuses, which does not hold back the others.
 async function sendToAnduril(io: Io, project: Project): Promise<string> {
   const sent = new Set(project.sentToAnduril ?? [])
   const pending = tasksFor(project).filter(task => !sent.has(task.key))
   if (pending.length === 0) return ''
   const counts: Record<TaskKind, number> = { 'next step': 0, 'plan step': 0, idea: 0 }
+  const refused: string[] = []
   let failure = ''
   for (const task of pending) {
     try {
-      const done = await io.callTool({ tool: ANDURIL_TASK, name: task.name, project: project.name, description: task.description })
-      if (done.deny) failure = done.deny
-      else {
+      const refusal = refusalOf(await io.callTool({ tool: ANDURIL_TASK, name: task.name, project: project.name, description: task.description }))
+      if (refusal === undefined) {
         sent.add(task.key)
         counts[task.kind]++
+      } else {
+        refused.push(`- ${task.name} (${refusal.replace(/\s+/g, ' ').slice(0, REASON_MAX)})`)
       }
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error)
+      break
     }
-    if (failure) break
   }
   const count = counts['next step'] + counts['plan step'] + counts.idea
   if (count > 0) await saveProject(io, { ...project, sentToAnduril: [...sent] })
   const parts = (Object.keys(counts) as TaskKind[]).filter(kind => counts[kind] > 0).map(kind => plural(counts[kind], kind))
   const lines = count > 0 ? [`Sent ${plural(count, 'task')} to Anduril under the project "${project.name}": ${listing(parts)}.`] : []
-  if (failure) lines.push(`Anduril did not take ${count > 0 ? 'the rest of the tasks' : 'the tasks'} (${failure}); closing again sends them.`)
+  if (refused.length > 0) lines.push(`Anduril did not save ${plural(refused.length, 'task')}; closing again sends ${refused.length === 1 ? 'it' : 'them'}:`, ...refused)
+  if (failure) lines.push(`Anduril did not take ${count + refused.length > 0 ? 'the rest of the tasks' : 'the tasks'} (${failure}); closing again sends them.`)
   return lines.join('\n')
 }
 

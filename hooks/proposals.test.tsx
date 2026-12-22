@@ -15,7 +15,7 @@ const LIST = 'mcp__anduril__list_tasks'
 const SAVE = 'mcp__anduril__save_task'
 
 // A string from tasks or save is Anduril refusing the call, as a closed Anduril does.
-type Options = { cwd?: string; tasks?: () => unknown; save?: () => string | undefined }
+type Options = { cwd?: string; tasks?: () => unknown; save?: () => string | { result: unknown; isError?: true } | undefined }
 
 function engine(on: On, options: Options = {}) {
   const reports: Array<Record<string, unknown>> = []
@@ -42,7 +42,7 @@ function engine(on: On, options: Options = {}) {
   })
   on('tool.call', { tool: SAVE } as never, (_, e) => {
     const refused = options.save?.()
-    if (refused) return { deny: refused } as never
+    if (refused) return (typeof refused === 'string' ? { deny: refused } : refused) as never
     const { name, description, project } = e as Record<string, unknown>
     saved.push({ name, description, project })
     return { result: 'Task saved.' } as never
@@ -169,6 +169,24 @@ test('an approval Anduril refuses keeps the idea, with the reason and a new id t
   expect(String(kept?.error)).toContain('Anduril is closed')
   expect(kept?.id === id).toBe(false)
 })
+
+for (const [shape, answer] of [
+  ['an answer marked as an error', { result: 'Input validation error', isError: true }],
+  ["the server's own error", { result: { isError: true, content: [{ type: 'text', text: 'Input validation error' }] } }],
+] as const)
+  test(`an approval Anduril fails keeps the idea too: ${shape}`, async ($, on) => {
+    const { mod, clock } = await started($, on, { save: () => answer as { result: unknown; isError?: true } })
+    await propose($, { name: 'Cache the audit', description: '' })
+    await clock.settle()
+
+    mod.decide({ id: proposals(mod.last())[0]?.id, approve: true })
+    await clock.advance(5000)
+    await clock.settle()
+
+    const [kept] = proposals(mod.last())
+    expect(kept?.name).toBe('Cache the audit')
+    expect(kept?.error).toBe('Input validation error')
+  })
 
 test("a worktree's ideas go to its repository's project", async ($, on) => {
   const { mod, clock } = await started($, on, { cwd: 'E:/Proyectos/landing-worktrees/fix-header' })

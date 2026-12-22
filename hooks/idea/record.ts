@@ -67,6 +67,16 @@ export function listing(parts: string[]): string {
 export type TaskKind = 'next step' | 'plan step' | 'idea'
 export type OutgoingTask = { key: string; kind: TaskKind; name: string; description: string }
 
+// Anduril takes no longer name: the whole text then goes in the description.
+const TASK_NAME_MAX = 200
+
+function named(whole: string, source: string): Pick<OutgoingTask, 'name' | 'description'> {
+  if (whole.length <= TASK_NAME_MAX) return { name: whole, description: source }
+  const space = whole.lastIndexOf(' ', TASK_NAME_MAX - 1)
+  const end = space >= TASK_NAME_MAX / 2 ? space : TASK_NAME_MAX - 1
+  return { name: `${whole.slice(0, end)}…`, description: `${whole}\n\n${source}` }
+}
+
 // What closing hands to Anduril, most actionable first: the next steps, the plan
 // in order, then the open and chosen ideas. Each has a key in sentToAnduril
 // (an idea by its id, a step by its text), so closing again sends only what is new.
@@ -75,20 +85,18 @@ const IDEA_STATUS = { open: 'abierta', chosen: 'elegida', discarded: 'descartada
 export function tasksFor(project: Project): OutgoingTask[] {
   const of = `del proyecto "${project.name}" (Narsil Mastermind).`
   return [
-    ...project.nextSteps.map(step => ({ key: `next:${step}`, kind: 'next step' as const, name: step, description: `Siguiente paso ${of}` })),
+    ...project.nextSteps.map(step => ({ key: `next:${step}`, kind: 'next step' as const, ...named(step, `Siguiente paso ${of}`) })),
     ...project.plan.map((step, index) => ({
       key: `plan:${step}`,
       kind: 'plan step' as const,
-      name: step,
-      description: `Paso ${index + 1} de ${project.plan.length} del plan ${of}`,
+      ...named(step, `Paso ${index + 1} de ${project.plan.length} del plan ${of}`),
     })),
     ...project.ideas
       .filter(entry => entry.status !== 'discarded')
       .map(entry => ({
         key: entry.id,
         kind: 'idea' as const,
-        name: entry.text,
-        description: `Idea (${IDEA_STATUS[entry.status]}) del proyecto "${project.name}" (Narsil Mastermind).`,
+        ...named(entry.text, `Idea (${IDEA_STATUS[entry.status]}) ${of}`),
       })),
   ]
 }

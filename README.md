@@ -156,7 +156,7 @@ For the voice, add your keys in `%LOCALAPPDATA%\narsil-mastermind` (see [Configu
 | `/idea <name>` | Starts a project in this folder and turns the facilitator on. |
 | `/idea` | Resumes the folder's project. |
 | `/idea imagen` | Asks Claude to make the project's concept image with Gemini. |
-| `/idea cerrar` | Leaves the facilitator and sends its tasks to Anduril; it asks for a plan and next steps first. |
+| `/idea cerrar` | Leaves the facilitator and sends its tasks to Anduril; it asks for a plan and next steps first. It names any task Anduril did not save, and closing again sends it. |
 | `/idea cerrar forzar` | Leaves it even without them. |
 | `/idea cerrar sin enviar` | Leaves it without sending anything to Anduril. |
 | `/orquestar` | Makes this conversation the orchestrator. |
