@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { ROOM, frameFor, promptFor, webpSize } from '../../tools/narsil-loop.mjs'
+import { ROOM, frameFor, promptFor, spanFilter, webpSize } from '../../tools/narsil-loop.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -19,6 +19,20 @@ test('every pose gets the same frame around her picture, room above and a little
   assert.equal(frame.w % 2, 0)
   assert.equal(frame.h % 2, 0)
   assert.deepEqual(frameFor({ ...first, x0: 90, x1: 629 }, 720, 1280).y, frame.y)
+})
+
+test('a whole video stops one frame short of the last, and a span of it plays there and back with no frame twice', () => {
+  assert.equal(spanFilter(192), 'trim=end_frame=191,setpts=PTS-STARTPTS')
+  const span = spanFilter(192, { from: 5.2, to: 8 })
+  assert.match(span, /^trim=start=5\.2:end=8,/)
+  assert.match(span, /reverse,trim=start_frame=1,/)
+  assert.match(span, /concat=n=2:v=1$/)
+  assert.match(spanFilter(192, { from: 5 }), /^trim=start=5,/)
+  assert.match(spanFilter(192, { to: 3 }), /^trim=start=0:end=3,/)
+  const around = spanFilter(192, { from: 6.8, to: 1 })
+  assert.match(around, /^trim=end_frame=191,/)
+  assert.match(around, /\[late\]trim=start=6\.8,.*\[early\]trim=end=1,.*\[l\]\[e\]concat=n=2:v=1,/)
+  assert.match(around, /reverse,trim=start_frame=1,/)
 })
 
 test('the frame stays inside the video', () => {
@@ -36,7 +50,37 @@ test("each pose's prompt asks for its own motion, silent, closed as a loop, and 
     assert.match(prompt, /#00FF00/)
   }
   assert.match(promptFor('parada'), /eyes stay CLOSED/)
+  assert.doesNotMatch(promptFor('parada'), /fins drift/)
   assert.notEqual(promptFor('hola'), promptFor('error'))
+})
+
+test('stages 1 to 4 are told she has no arms, hands or wings, and no motion hints at them', () => {
+  for (const stage of [1, 2, 3, 4]) {
+    for (const pose of ['hola', 'trabajando', 'necesita', 'parada', 'terminado', 'error']) {
+      const prompt = promptFor(pose, stage)
+      assert.match(prompt, /no arms, no hands, no legs and no wings/)
+      assert.doesNotMatch(prompt, /like a hand|claps|typing/)
+      assert.match(prompt, /no water line/)
+      assert.match(prompt, /coils and tail stay exactly where they are/)
+      assert.match(prompt, /no dissolves/)
+      assert.doesNotMatch(prompt, /whole body (sways|undulates)|wiggle of her whole body/)
+    }
+  }
+  assert.doesNotMatch(promptFor('trabajando', 3), /spots on her body glow|flutter/)
+  assert.match(promptFor('trabajando', 3), /keep their size, shape and color/)
+  assert.match(promptFor('trabajando', 3), /nothing under her splash/)
+  assert.match(promptFor('error', 3), /same face and the same eyes/)
+  assert.match(promptFor('error', 3), /no motion blur/)
+  assert.doesNotMatch(promptFor('trabajando', 5), /no arms/)
+  assert.match(promptFor('trabajando', 5), /keyboard/)
+})
+
+test("each stage's prompt names the gear she wears in its pictures, and stage 1 wears none", () => {
+  assert.doesNotMatch(promptFor('hola', 1), /She wears/)
+  assert.match(promptFor('hola', 2), /goggles/)
+  assert.match(promptFor('hola', 3), /backpack/)
+  assert.match(promptFor('hola', 4), /visor/)
+  assert.match(promptFor('hola', 5), /drones/)
 })
 
 test("a loop's size comes from its WebP header, and anything else is refused", () => {

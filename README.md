@@ -362,7 +362,7 @@ npm start
 - `app/vulns/`: the vulnerability audit, from narsil-check.
 - `docs/decisions/`: the owner's decisions about how the orchestrator works, one file per month.
 
-Narsil's art and sprite come from a narsil-pet checkout with `tools/port-narsil-sprite.mjs`, which also takes this repository's own sharper loops in `assets/narsil/etapa<n>/`. Those are made from 8-second Flow videos (Veo 3.1 Lite, her picture as the first and last frame) by `tools/narsil-loop.mjs`: `node tools/narsil-loop.mjs prompts <folder>` writes the prompt for each pose, and `node tools/narsil-loop.mjs encode <video> <stage> <pose> <theme>` turns a video into a 280 px loop at 20 frames a second (with ffmpeg).
+Narsil's art and sprite come from a narsil-pet checkout with `tools/port-narsil-sprite.mjs`, which also takes this repository's own sharper loops in `assets/narsil/etapa<n>/`. Those are made from 8-second Flow videos (Veo 3.1 Lite, her picture as the first and last frame) by `tools/narsil-loop.mjs`: `node tools/narsil-loop.mjs prompts <folder>` writes the prompt for each pose in an `etapa<n>` folder of sources, and `node tools/narsil-loop.mjs encode <video> <stage> <pose> <theme>` turns a video into a 280 px loop at 20 frames a second (with ffmpeg), or only the span between `--from` and `--to` seconds of it, played there and back. Stages 1 to 3 and the dark theme of stage 4 have them; the rest still use narsil-pet's small loops.
 
 ## Credits
 
